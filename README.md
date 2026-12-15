@@ -9,6 +9,19 @@
 
 使用之前，你的电脑可能需要安装 [.NET Framework](https://dotnet.microsoft.com/en-us/download/dotnet-framework) `4.8` 或更高的版本（一般Win10以上的系统不需要安装）。如果在启动 Tai 时没反应，请点击左侧链接下载安装。
 
+#### 从源码构建便携包
+
+1. 安装 Visual Studio 2022（或 MSBuild 构建工具）和 .NET Framework 4.8 开发组件，并还原解决方案中的 NuGet 包。
+2. 在仓库根目录运行：
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File .\Publish-Portable.ps1
+   ```
+
+3. 脚本会构建 `Release|x64`，并在 `publish\Tai-<版本>-x64-portable\` 下生成便携目录。该目录包含主程序、依赖、更新器和崩溃反馈工具，无需压缩，复制到其他 Windows 电脑即可运行。
+
+如果 MSBuild 不在自动检测路径中，可通过 `-MsBuildPath` 参数指定 `MSBuild.exe` 的完整路径。
+
 #### 使用
 
 1. 在 [releases](https://github.com/Planshit/Tai/releases) 中可以下载已经编译好的 exe 可执行文件压缩包。建议优选选择标记有 `Latest` 的版本，划到下方的 `Assets` 找到 `Taix.x.x.x.zip` 点击下载；
