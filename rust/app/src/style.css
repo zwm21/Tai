@@ -1,0 +1,619 @@
+/* Tai design system — tokens, base styles, utilities.
+   Spec: design/12-dense-varied.md (authoritative: DENSE shadcn — 12px body, 13px semibold card titles, 11px muted
+   descriptions, hero numeral ≤ 22px, KPI 18–20px, 10–11px ticks, card padding 12px, bento gap 8px, radius 8; the
+   saturated multi-hue shadcn chart palette) over 11-shadcn-bento.md (plain shadcn/ui web style — white cards, 1px zinc
+   border, flat charts, near-black primary BUTTONS; NO glow / gradients / glass) and 09-shadcn-random.md §2.
+
+   Runtime palette: lib/palette.ts applyPalette() writes <style id="tai-palette"> which overrides, for light and dark:
+     --primary-base --primary-text --primary-foreground (skipped under html.custom-accent), --chart-1..8,
+     --heat-0..4 (= --heat-alt-*), --heat-web-0..4 (= --heat-stand-*), --web, --web-text, --palette-primary.
+   The values below are DEFAULTS (the TimeTrail logo palette, 13 §3) so the app looks right before JS runs.
+   --primary is the DATA primary (logo orange by default, re-rolled by the palette); chrome buttons / switches use
+   --btn-primary (near-black zinc-900 / zinc-50 in dark) like shadcn.
+   Every other colour token derives from those via var()/color-mix(), so a re-roll re-themes everything.
+
+   Legacy token NAMES are kept so nothing breaks:
+     --move*     = app / screen-time data   = primary         --stand*  = web data = --web
+     --exercise* = positive / success (green)                --coral*, --red, --destructive = red
+     --*-end and --grad-* are SOLID colours (no gradients on chrome). */
+
+:root {
+  /* ================================================================ palette-driven (defaults; palette.ts overrides) */
+  --primary-base: #ff6a2b;               /* logo orange (data primary / accent, design/13 §3) */
+  --primary-text: #c2410c;               /* orange-700: ≥ 4.5:1 on the card */
+  --primary-foreground: #09090b;
+  --palette-primary: var(--primary-base);
+  --web: #3b3f8f;                        /* logo navy: everything 网页 */
+  --web-text: #3b3f8f;
+  /* chart colours: the logo palette (palette.ts LOGO_DEFAULT writes the same values) */
+  --chart-1: #ff6a2b;                    /* logo orange */
+  --chart-2: #3b3f8f;                    /* logo navy */
+  --chart-3: #e8123a;                    /* logo red head */
+  --chart-4: #f2b21f;                    /* logo amber */
+  --chart-5: #1f9e8a;                    /* teal partner */
+  --chart-6: #8b5cf6;                    /* violet partner */
+  --chart-7: #2f8fdf;                    /* sky partner */
+  --chart-8: #6ba539;                    /* green partner */
+  /* heat ramp from the primary hue: neutral → FULL logo orange; 0 = no data */
+  --heat-0: #f4f4f5;
+  --heat-1: #ffd3c3;
+  --heat-2: #ffb499;
+  --heat-3: #ff926a;
+  --heat-4: #ff6a2b;
+  /* web heat ramp from the web hue (navy) */
+  --heat-web-0: #f4f4f5;
+  --heat-web-1: #d5dcff;
+  --heat-web-2: #9ca5df;
+  --heat-web-3: #6972b7;
+  --heat-web-4: #3b3f8f;
+  /* legacy ramp names (palette.ts writes them too) */
+  --heat-alt-0: var(--heat-0);
+  --heat-alt-1: var(--heat-1);
+  --heat-alt-2: var(--heat-2);
+  --heat-alt-3: var(--heat-3);
+  --heat-alt-4: var(--heat-4);
+  --heat-stand-0: var(--heat-web-0);
+  --heat-stand-1: var(--heat-web-1);
+  --heat-stand-2: var(--heat-web-2);
+  --heat-stand-3: var(--heat-web-3);
+  --heat-stand-4: var(--heat-web-4);
+
+  /* ================================================================ surfaces (shadcn zinc) */
+  --background: #fafafa;                 /* page canvas */
+  --foreground: #09090b;
+  --card: #ffffff;
+  --card-foreground: #09090b;
+  --card-border: #e4e4e7;                /* 1px border on every card / tile */
+  --tile: #ffffff;
+  --tile-raised: #fafafa;                /* tile nested in a tile */
+  --popover: #ffffff;
+  --popover-foreground: #09090b;
+  --muted: #f4f4f5;
+  --muted-foreground: #71717a;
+  --subtle-foreground: #a1a1aa;          /* 3rd-level text: placeholders, hints */
+  --border: #e4e4e7;
+  --border-soft: #f4f4f5;                /* row separators inside tables / lists */
+  --separator: #e4e4e7;
+  --input: #e4e4e7;
+  --input-strong: #d4d4d8;               /* checkbox / switch-off */
+  --input-bg: #ffffff;
+  --hover: rgba(9, 9, 11, 0.04);         /* = muted on white */
+  --hover-strong: rgba(9, 9, 11, 0.075);
+  --pill-bg: #ffffff;                    /* active item in tabs / segmented / capsule nav */
+  --secondary: #f4f4f5;
+  --secondary-foreground: #18181b;
+  /* shadcn chrome primary: near-black button / switch / active control (NOT the data colour) */
+  --btn-primary: #18181b;
+  --btn-primary-hover: #27272a;
+  --btn-primary-foreground: #fafafa;
+
+  /* ================================================================ primary (derived) */
+  --primary: var(--primary-base);
+  --primary-hover: color-mix(in oklab, var(--primary) 90%, black);
+  --primary-soft: color-mix(in oklab, var(--primary) 12%, transparent);
+  --primary-softer: color-mix(in oklab, var(--primary) 6%, transparent);
+  --ring: #a1a1aa;                       /* shadcn ring: neutral zinc-400 */
+  --ring-soft: rgba(161, 161, 170, 0.35);
+  --accent: var(--primary);              /* legacy alias = brand */
+  --switch-on: var(--btn-primary);
+  --web-soft: color-mix(in oklab, var(--web) 13%, transparent);
+
+  /* ================================================================ semantic (fixed, saturated) */
+  --success: #16a34a;
+  --success-soft: color-mix(in oklab, #16a34a 12%, transparent);
+  --warning: #b45309;                    /* amber-700 as text */
+  --warning-soft: color-mix(in oklab, #f59e0b 16%, transparent);
+  --destructive: #dc2626;
+  --destructive-foreground: #ffffff;
+  --destructive-soft: color-mix(in oklab, #dc2626 11%, transparent);
+  --positive: #16a34a;
+  --negative: #dc2626;
+  --delta-up: var(--foreground);         /* Δ badges: dashboard-01 outline, neutral text (↗ / ↘ icon carries direction) */
+  --delta-up-soft: transparent;
+  --delta-down: var(--foreground);
+  --delta-down-soft: transparent;
+
+  /* ================================================================ legacy data names → palette roles */
+  /* move = apps / screen time = primary */
+  --move: var(--primary);
+  --move-end: var(--move);
+  --move-text: var(--primary-text);
+  --move-soft: color-mix(in oklab, var(--move) 12%, transparent);
+  --move-track: color-mix(in oklab, var(--move) 10%, transparent);
+  /* exercise = positive */
+  --exercise: #22c55e;
+  --exercise-end: var(--exercise);
+  --exercise-text: var(--success);
+  --exercise-bar: var(--exercise);
+  --exercise-soft: color-mix(in oklab, var(--exercise) 14%, transparent);
+  --exercise-track: color-mix(in oklab, var(--exercise) 10%, transparent);
+  /* stand = web */
+  --stand: var(--web);
+  --stand-end: var(--stand);
+  --stand-text: var(--web-text);
+  --stand-bar: var(--web);
+  --stand-soft: var(--web-soft);
+  --stand-track: color-mix(in oklab, var(--web) 10%, transparent);
+  --ring-track-alpha: 10%;
+  --coral: var(--negative);
+  --coral-text: #b91c1c;
+  --coral-soft: var(--destructive-soft);
+  /* "system" colour names (tailwind 500s) */
+  --yellow: #f59e0b;
+  --orange: #f97316;
+  --blue: #3b82f6;
+  --purple: #8b5cf6;
+  --teal: #14b8a6;
+  --gray: #71717a;
+  --red: #ef4444;
+  --green: #22c55e;
+  --indigo: #6366f1;
+  --yellow-text: #b45309;
+  --yellow-soft: color-mix(in oklab, var(--yellow) 16%, transparent);
+  /* legacy gradient tokens → solid */
+  --grad-move: var(--move);
+  --grad-exercise: var(--exercise);
+  --grad-stand: var(--stand);
+
+  /* ================================================================ chart chrome (shadcn charts) */
+  --chart-other: #d4d4d8;                /* "其他" bucket */
+  --chart-uncategorized: #a1a1aa;        /* same as store.categoryOf fallback */
+  --chart-ink: #3f3f46;                  /* black/white icons (T3, GitHub, X…): neutral ink, no palette colour */
+  --chart-axis: #71717a;                 /* 11px muted axis labels */
+  --chart-grid: #e4e4e7;                 /* dashed horizontal gridlines (border colour) */
+  --chart-callout: #ffffff;
+  --chart-rule: rgba(9, 9, 11, 0.2);     /* vertical selection / cursor rule */
+  --chart-cursor: #f4f4f5;               /* shadcn bar tooltip cursor band (muted) */
+  --chart-avg: #a1a1aa;                  /* dashed 平均 line + label */
+  --chart-track: rgba(9, 9, 11, 0.05);   /* empty bar / track */
+  --chart-gap: var(--tile);              /* 1px separators between stacked segments = surface colour */
+
+  /* ================================================================ radius */
+  --radius-sm: 4px;                      /* badges, menu items, checkbox, kbd */
+  --radius-md: 6px;                      /* controls: button, input, select, tabs track, tooltip */
+  --radius-lg: 8px;                      /* popover, menu, toast */
+  --radius-xl: 10px;                     /* dialog */
+  --radius-full: 999px;
+  --radius-tile: 8px;                    /* EVERY card / tile / grouped list (12 §3: radius 8) */
+  --tile-radius: var(--radius-tile);
+  --card-radius: var(--radius-tile);
+
+  /* ================================================================ shadows */
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.04);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.05);   /* shadcn shadow-sm */
+  --shadow-tile: var(--shadow-card);
+  --shadow-tile-hover: 0 1px 3px rgba(0, 0, 0, 0.07);
+  --shadow-pop: 0 4px 12px -2px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.06);
+  --shadow-pill: 0 1px 2px rgba(0, 0, 0, 0.06), 0 0 0 0.5px rgba(0, 0, 0, 0.04);  /* active tab / segment pill */
+
+  /* ================================================================ typography */
+  --font: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
+  --font-display: "Segoe UI Variable Display", "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
+  --font-mono: "Cascadia Mono", Consolas, monospace;
+  /* 12 §3 density scale */
+  --fs-tick: 10.5px;  /* chart axis ticks / legends (10–11px) */
+  --fs-xs: 10.5px;    /* badge, kbd, footnotes */
+  --fs-sm: 11px;      /* labels, table header, muted secondary text */
+  --fs-desc: 11px;    /* CardDescription (muted) */
+  --fs-base: 12px;    /* body, controls, table cells */
+  --fs-md: 12px;      /* emphasized body */
+  --fs-lg: 14px;      /* page title, dialog title */
+  --fs-section: 13px; /* CardTitle / section titles (600) */
+  --fs-xl: 16px;      /* secondary numerals */
+  --fs-kpi: 19px;     /* KPI numerals (18–20 / 700) */
+  --fs-2xl: 19px;     /* legacy name = KPI numerals */
+  --fs-3xl: 22px;     /* largest KPI numeral */
+  --fs-hero: 22px;    /* hero numeral: the largest number on screen (≤ 22px) */
+  --lh-tight: 1.15;
+  --lh-snug: 1.3;
+  --lh-base: 1.45;
+  --fw-medium: 500;
+  --fw-semibold: 600;
+  --fw-bold: 700;
+  --fw-num: 700;      /* KPI numerals */
+
+  /* spacing scale */
+  --s-2: 2px; --s-4: 4px; --s-6: 6px; --s-8: 8px; --s-10: 10px; --s-12: 12px;
+  --s-14: 14px; --s-16: 16px; --s-20: 20px; --s-24: 24px;
+
+  /* ================================================================ density */
+  --h-sm: 24px;       /* compact controls (PeriodNav, toolbars) */
+  --h-md: 28px;       /* default controls */
+  --h-lg: 32px;       /* large (rare) */
+  --row-h: 26px;      /* DataTable dense row */
+  --row-h-comfy: 30px;
+  --group-row-h: 36px;
+  --topbar-h: 44px;
+  --subheader-h: 36px;
+  --page-max: 1920px;
+  --page-px: 12px;
+  --grid-gap: 8px;
+  --card-p: 12px 14px;   /* card padding (12 §3: header 12px 14px, content 8px 14px 12px) */
+  --tile-p: 12px 14px;
+  --card-hd-p: 12px 14px 0;
+  --card-bd-p: 8px 14px 12px;
+  --list-row-h: 26px;   /* horizontal list rows */
+  --bar-h: 14px;        /* horizontal bar / meter thickness in lists (14–16px) */
+
+  /* z-index layers */
+  --z-sticky: 10;
+  --z-topbar: 20;
+  --z-popover: 40;
+  --z-menu: 50;
+  --z-dialog: 60;
+  --z-toast: 70;
+  --z-tooltip: 80;
+
+  /* motion */
+  --dur-1: 120ms;     /* hover colour / bg */
+  --dur-2: 160ms;     /* popover / menu / dialog fade, route fade */
+  --dur-3: 200ms;     /* sliding indicators, switch thumb, palette cross-fade */
+  --dur-4: 300ms;     /* meter widths, chart motion (11: 300ms) */
+  --dur-ring: 240ms;  /* legacy */
+  --ease-out: cubic-bezier(0.25, 0.1, 0.25, 1);
+  --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-spring: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  /* legacy aliases (do not use in new code) */
+  --bg: var(--background);
+  --panel: var(--card);
+  --panel-2: var(--muted);
+  --text: var(--foreground);
+  --text-2: var(--muted-foreground);
+  --text-3: var(--subtle-foreground);
+  --accent-text: var(--primary-text);
+  --accent-soft: var(--primary-soft);
+  --accent-softer: var(--primary-softer);
+  --danger: var(--destructive);
+  --ok: var(--success);
+  --shadow: var(--shadow-xs);
+  --radius: var(--radius-lg);
+
+  color-scheme: light;
+}
+
+/* dark = shadcn zinc-950 */
+html.dark {
+  --primary-base: #ff7a3d;               /* logo orange, lifted */
+  --primary-text: #ff7a3d;
+  --primary-foreground: #09090b;
+  --web: #7b80e6;                        /* logo navy lifted to periwinkle so it stays visible */
+  --web-text: #7b80e6;
+  --chart-1: #ff7a3d;
+  --chart-2: #7b80e6;
+  --chart-3: #ff4d6a;
+  --chart-4: #ffc94d;
+  --chart-5: #2ec4b0;
+  --chart-6: #a78bfa;
+  --chart-7: #5aaaf0;
+  --chart-8: #8cc653;
+  --heat-0: #27272a;
+  --heat-1: #5d3728;
+  --heat-2: #904d30;
+  --heat-3: #c66338;
+  --heat-4: #ff7a3d;
+  --heat-web-0: #27272a;
+  --heat-web-1: #3c3f62;
+  --heat-web-2: #50548c;
+  --heat-web-3: #656ab8;
+  --heat-web-4: #7b80e6;
+
+  --background: #09090b;
+  --foreground: #fafafa;
+  --card: #09090b;
+  --card-foreground: #fafafa;
+  --card-border: #27272a;
+  --tile: #09090b;
+  --tile-raised: #18181b;
+  --popover: #09090b;
+  --popover-foreground: #fafafa;
+  --muted: #27272a;
+  --muted-foreground: #a1a1aa;
+  --subtle-foreground: #71717a;
+  --border: #27272a;
+  --border-soft: #1f1f23;
+  --separator: #27272a;
+  --input: #27272a;
+  --input-strong: #3f3f46;
+  --input-bg: transparent;
+  --hover: rgba(250, 250, 250, 0.06);
+  --hover-strong: rgba(250, 250, 250, 0.1);
+  --pill-bg: #09090b;
+  --secondary: #27272a;
+  --secondary-foreground: #fafafa;
+  --btn-primary: #fafafa;
+  --btn-primary-hover: #e4e4e7;
+  --btn-primary-foreground: #18181b;
+
+  --primary-hover: color-mix(in oklab, var(--primary) 88%, white);
+  --primary-soft: color-mix(in oklab, var(--primary) 16%, transparent);
+  --primary-softer: color-mix(in oklab, var(--primary) 8%, transparent);
+  --ring: #71717a;
+  --ring-soft: rgba(113, 113, 122, 0.4);
+  --web-soft: color-mix(in oklab, var(--web) 16%, transparent);
+
+  --success: #22c55e;
+  --success-soft: color-mix(in oklab, #22c55e 15%, transparent);
+  --warning: #fbbf24;
+  --warning-soft: color-mix(in oklab, #f59e0b 16%, transparent);
+  --destructive: #f87171;
+  --destructive-foreground: #09090b;
+  --destructive-soft: color-mix(in oklab, #ef4444 16%, transparent);
+  --positive: #22c55e;
+  --negative: #f87171;
+
+  --move-soft: color-mix(in oklab, var(--move) 16%, transparent);
+  --move-track: color-mix(in oklab, var(--move) 12%, transparent);
+  --exercise: #4ade80;
+  --exercise-soft: color-mix(in oklab, var(--exercise) 16%, transparent);
+  --exercise-track: color-mix(in oklab, var(--exercise) 12%, transparent);
+  --stand-track: color-mix(in oklab, var(--web) 12%, transparent);
+  --ring-track-alpha: 12%;
+  --coral-text: #fca5a5;
+
+  --yellow: #fbbf24;
+  --orange: #fb923c;
+  --blue: #60a5fa;
+  --purple: #a78bfa;
+  --teal: #2dd4bf;
+  --gray: #a1a1aa;
+  --red: #f87171;
+  --green: #4ade80;
+  --indigo: #818cf8;
+  --yellow-text: #fcd34d;
+
+  --chart-other: #3f3f46;
+  --chart-uncategorized: #71717a;
+  --chart-ink: #d4d4d8;
+  --chart-axis: #a1a1aa;
+  --chart-grid: #27272a;
+  --chart-callout: #09090b;
+  --chart-rule: rgba(250, 250, 250, 0.22);
+  --chart-cursor: #18181b;
+  --chart-avg: #71717a;
+  --chart-track: rgba(250, 250, 250, 0.07);
+
+  --shadow-xs: 0 0 #0000;
+  --shadow-sm: 0 0 #0000;
+  --shadow-card: 0 0 #0000;              /* not `none`, so `var(--shadow-card), inset …` stays valid */
+  --shadow-tile-hover: 0 0 #0000;
+  --shadow-pop: 0 8px 24px -6px rgba(0, 0, 0, 0.6);
+  --shadow-pill: 0 0 0 1px #27272a;
+
+  color-scheme: dark;
+}
+/* Guard: a scoped `:global(html.dark) .x {}` rule compiles to plain `html.dark {}` (the `.x` part is dropped),
+   so a component filter meant for one element dims/brightens the whole app. Never filter the root. */
+html.dark, html { filter: none !important; }
+/* custom ThemeColor (Settings) overrides the generated primary only; data colours keep following the palette */
+html.custom-accent {
+  --primary: var(--user-accent);
+  --primary-foreground: #ffffff;
+  --primary-text: color-mix(in oklab, var(--user-accent) 82%, black);
+}
+html.dark.custom-accent {
+  --primary: color-mix(in oklab, var(--user-accent) 78%, #fafafa);   /* lift for zinc-950 */
+  --primary-foreground: #09090b;
+  --primary-text: var(--primary);
+}
+/* palette / theme cross-fade (09 §2): colours only, never layout. palette.ts toggles the class for ~260ms. */
+html.tai-palette-fade *,
+html.tai-palette-fade *::before,
+html.tai-palette-fade *::after {
+  transition: background-color 200ms ease, color 200ms ease, border-color 200ms ease, fill 200ms ease, stroke 200ms ease !important;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html, body, #app { margin: 0; height: 100%; overflow: hidden; }
+body {
+  font-family: var(--font); font-size: var(--fs-base); line-height: var(--lh-base);
+  color: var(--foreground); background: var(--background);
+  -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
+  user-select: none; cursor: default;
+}
+h1, h2, h3, h4, p { margin: 0; font-weight: inherit; font-size: inherit; }
+input, textarea, select, button { font: inherit; color: inherit; }
+button { cursor: pointer; background: none; border: 0; padding: 0; }
+button:disabled { cursor: default; }
+img { -webkit-user-drag: none; }
+a { color: var(--primary-text); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+/* text selection only where it makes sense */
+input, textarea, .selectable { user-select: text; cursor: text; }
+::selection { background: color-mix(in oklab, var(--primary) 25%, transparent); color: inherit; }
+
+/* focus: keyboard only */
+:focus { outline: none; }
+:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; border-radius: var(--radius-sm); }
+/* inputs draw their own ring (see Input) */
+input:focus-visible, textarea:focus-visible { outline: none; }
+
+/* thin scrollbars */
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: color-mix(in oklab, var(--muted-foreground) 30%, transparent);
+  border-radius: var(--radius-full); border: 2px solid transparent; background-clip: content-box;
+}
+::-webkit-scrollbar-thumb:hover { background-color: color-mix(in oklab, var(--muted-foreground) 55%, transparent); }
+.scroll-thin::-webkit-scrollbar { width: 6px; height: 6px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; }
+}
+
+/* ================================================================ utilities */
+
+/* numbers */
+.tnum { font-variant-numeric: tabular-nums; }
+.num { font-variant-numeric: tabular-nums; font-family: var(--font-display); }
+.kpi-num {
+  font-family: var(--font-display); font-size: var(--fs-kpi); font-weight: var(--fw-num); line-height: var(--lh-tight);
+  letter-spacing: -0.02em; font-variant-numeric: tabular-nums;
+}
+/* Apple-style unit after a numeral: 6h 39m → "6<u>h</u>" */
+.num-unit, .kpi-num small, .hero-num small, .num small { font-size: 0.6em; font-weight: var(--fw-medium); color: var(--muted-foreground); margin-left: 1px; letter-spacing: 0; }
+.hero-num {
+  font-family: var(--font-display); font-size: var(--fs-hero); font-weight: var(--fw-num); line-height: 1.05; color: var(--foreground);
+  letter-spacing: -0.02em; font-variant-numeric: tabular-nums;
+}
+.mono { font-family: var(--font-mono); font-size: 0.94em; }
+
+/* text */
+.fs-xs { font-size: var(--fs-xs); }
+.fs-sm { font-size: var(--fs-sm); }
+.fs-base { font-size: var(--fs-base); }
+.fs-md { font-size: var(--fs-md); }
+.fs-lg { font-size: var(--fs-lg); }
+.fs-xl { font-size: var(--fs-xl); }
+.fs-2xl { font-size: var(--fs-2xl); }
+.fw-medium { font-weight: var(--fw-medium); }
+.fw-semibold { font-weight: var(--fw-semibold); }
+.text-fg { color: var(--foreground); }
+.text-muted { color: var(--muted-foreground); }
+.text-subtle { color: var(--subtle-foreground); }
+.text-primary { color: var(--primary-text); }
+.text-coral { color: var(--coral-text); }
+.text-success { color: var(--success); }
+.text-warning { color: var(--warning); }
+.text-destructive { color: var(--destructive); }
+.text-move { color: var(--move-text); }
+.text-exercise { color: var(--exercise-text); }
+.text-stand { color: var(--stand-text); }
+.text-yellow { color: var(--yellow-text); }
+.bg-move-soft { background: var(--move-soft); }
+.bg-exercise-soft { background: var(--exercise-soft); }
+.bg-stand-soft { background: var(--stand-soft); }
+.truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.nowrap { white-space: nowrap; }
+.lh-tight { line-height: var(--lh-tight); }
+.lh-snug { line-height: var(--lh-snug); }
+.label { font-size: var(--fs-sm); color: var(--muted-foreground); line-height: var(--lh-snug); }
+/* legacy text helpers (retuned) */
+.muted { color: var(--muted-foreground); }
+.faint { color: var(--subtle-foreground); }
+.small { font-size: var(--fs-sm); }
+.ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+
+/* layout */
+.page { max-width: var(--page-max); margin: 0 auto; padding: 2px var(--page-px) 12px; }
+/* canvas page variant (extra top breathing room) */
+.page.canvas { padding-top: 6px; }
+.page-header {
+  position: sticky; top: 0; z-index: var(--z-sticky); height: var(--subheader-h);
+  display: flex; align-items: center; gap: 8px; background: var(--background); margin-bottom: 4px;
+}
+.page-title { font-size: var(--fs-lg); font-weight: var(--fw-semibold); letter-spacing: -0.01em; line-height: var(--lh-snug); white-space: nowrap; }
+/* section title = CardTitle: 13/600, no border */
+.section-title { font-size: var(--fs-section); font-weight: var(--fw-semibold); line-height: var(--lh-snug); letter-spacing: -0.005em; color: var(--foreground); }
+.page-subtitle { font-size: var(--fs-sm); color: var(--muted-foreground); }
+.grid-12 { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--grid-gap); align-items: stretch; }
+.grid-12.tight { gap: 6px; }
+.span-1 { grid-column: span 1; }
+.span-2 { grid-column: span 2; }
+.span-3 { grid-column: span 3; }
+.span-4 { grid-column: span 4; }
+.span-5 { grid-column: span 5; }
+.span-6 { grid-column: span 6; }
+.span-7 { grid-column: span 7; }
+.span-8 { grid-column: span 8; }
+.span-9 { grid-column: span 9; }
+.span-10 { grid-column: span 10; }
+.span-11 { grid-column: span 11; }
+.span-12 { grid-column: span 12; }
+.span-full { grid-column: 1 / -1; }
+.row-span-2 { grid-row: span 2; }
+@media (max-width: 1100px) {
+  .sm-span-4 { grid-column: span 4; }
+  .sm-span-6 { grid-column: span 6; }
+  .sm-span-12 { grid-column: span 12; }
+}
+.v-stack { display: flex; flex-direction: column; gap: var(--grid-gap); min-width: 0; }
+.v-stack-16 { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.v-stack-8 { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.row-6 { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.row-4 { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.cluster { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap; }
+.spacer { flex: 1; }
+.ml-auto { margin-left: auto; }
+.hairline { border-top: 1px solid var(--border-soft); }
+
+/* route transition */
+.fade-enter-active, .fade-leave-active { transition: opacity var(--dur-2) var(--ease-out); }
+.fade-enter-from, .fade-leave-to { opacity: 0; }
+
+/* ================================================================ bento + shadcn card utilities (09 §1) */
+/* .bento = 12-col grid that fills its height; rows set per page via grid-template-rows (default 6 equal rows).
+   Tiles: .bento > .tile (or .b-tile anywhere) = shadcn Card: radius 8, 1px border, tiny shadow (light) / none (dark).
+   `.bento > .tile` is a size container (cqw/cqh + @container queries); `.b-tile` an inline-size one. */
+.bento {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-template-rows: repeat(6, minmax(0, 1fr));
+  gap: var(--grid-gap);
+  min-height: 0;
+}
+.bento > .tile, .bento > .b-tile, .b-tile {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: var(--tile-p);
+  border-radius: var(--radius-tile);
+  background: var(--tile);
+  border: 1px solid var(--card-border);
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+  container-type: inline-size;
+  transition: background-color var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out);
+}
+.bento > .tile, .bento > .b-tile { container-type: size; animation: tile-in 200ms var(--ease-out) both; }
+.tile.interactive, .b-tile.interactive { cursor: pointer; }
+/* hover = border + faint muted tint, no lift */
+.tile.interactive:hover, .b-tile.interactive:hover {
+  background: color-mix(in oklab, var(--tile) 97%, var(--foreground));
+  border-color: color-mix(in oklab, var(--card-border) 70%, var(--muted-foreground));
+}
+/* legacy shape modifiers: everything is the same rectangle */
+.tile.round, .b-tile.round { justify-content: center; }
+.tile.pill, .b-tile.pill { flex-direction: row; align-items: center; gap: 10px; }
+.tile.tight, .b-tile.tight { padding: 10px 12px; }
+.tile.flush, .b-tile.flush { padding: 0; }
+/* legacy washes: no-ops (no tinted tiles) */
+.tile.wash-app, .b-tile.wash-app, .tile.wash-web, .b-tile.wash-web { background: var(--tile); }
+/* card typography (12 §3): CardTitle 13/600, CardDescription 11 muted, label 11 muted */
+.card-title, .tile-title { font-size: var(--fs-section); line-height: var(--lh-snug); font-weight: var(--fw-semibold); color: var(--foreground); letter-spacing: -0.005em; }
+.card-desc { font-size: var(--fs-desc); line-height: var(--lh-snug); color: var(--muted-foreground); }
+.card-head { display: flex; align-items: flex-start; gap: 8px; min-width: 0; margin-bottom: 6px; }
+.card-head > .card-head-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
+.card-head > .card-head-action { margin-left: auto; display: flex; align-items: center; gap: 6px; flex: none; }
+.tile-label { font-size: var(--fs-sm); line-height: var(--lh-snug); color: var(--muted-foreground); font-weight: var(--fw-medium); }
+.tile-num {
+  font-family: var(--font-display); font-weight: var(--fw-num); line-height: 1.05; letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums; font-size: clamp(18px, 8cqw, var(--fs-hero)); color: var(--foreground);
+}
+.tile-num small { font-size: 0.52em; font-weight: var(--fw-medium); color: var(--muted-foreground); margin: 0 2px 0 1px; letter-spacing: 0; }
+/* legacy gradient-text classes: plain foreground numerals */
+.grad-app, .grad-web { color: var(--foreground); background: none; }
+/* chart legend (shadcn charts): small colour squares below the chart */
+.dot-legend { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px 12px; font-size: var(--fs-tick); line-height: 14px; color: var(--muted-foreground); }
+.dot-legend > * { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.dot-legend i { width: 8px; height: 8px; border-radius: 2px; flex: none; }
+/* Δ badge utility (dashboard-01: outline, neutral text; same look as Badge variant="delta") */
+.delta { display: inline-flex; align-items: center; gap: 3px; height: 18px; padding: 0 6px; border-radius: var(--radius-sm); border: 1px solid var(--border); font-size: var(--fs-sm); font-weight: var(--fw-medium); font-variant-numeric: tabular-nums; line-height: 1; white-space: nowrap; color: var(--foreground); background: transparent; }
+.delta.up, .delta.down { color: var(--foreground); }
+/* shadcn CardFooter trend: "Trending up by 5.2% this month ↗" + muted line */
+.card-trend { display: flex; align-items: center; gap: 5px; font-size: var(--fs-sm); line-height: 14px; font-weight: var(--fw-medium); color: var(--foreground); }
+.card-note { font-size: var(--fs-sm); line-height: 14px; color: var(--muted-foreground); }
+/* 12 §2: Δ colour (up = success green, down = destructive red) for small badges / footers that want direction colour */
+.delta.pos { color: var(--success); border-color: color-mix(in oklab, var(--success) 35%, var(--border)); background: var(--success-soft); }
+.delta.neg { color: var(--destructive); border-color: color-mix(in oklab, var(--destructive) 35%, var(--border)); background: var(--destructive-soft); }
+/* category colour square (legend / list rows) */
+.cat-sq { display: inline-block; width: 8px; height: 8px; border-radius: 2px; flex: none; background: var(--c, var(--chart-1)); }
+@keyframes tile-in { from { opacity: 0; } }
+@media (max-height: 640px) {
+  .bento { height: auto !important; grid-auto-rows: minmax(120px, auto); }
+}

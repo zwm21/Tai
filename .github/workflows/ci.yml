@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  push:
+    branches: [master, rust-tauri]
+    paths:
+      - 'rust/**'
+      - '.github/workflows/ci.yml'
+  pull_request:
+    paths:
+      - 'rust/**'
+      - '.github/workflows/ci.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: rust/app/package-lock.json
+
+      # rust/rust-toolchain.toml pins the exact toolchain (and clippy); rustup is preinstalled on the runner.
+      # Install it before the cache key is computed.
+      - name: Install pinned toolchain
+        working-directory: rust
+        run: rustup toolchain install
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: 'rust -> target'
+
+      # The lockfile's resolved URLs point at a mirror; fetch from npmjs (same integrity hashes).
+      - name: Install frontend dependencies
+        working-directory: rust/app
+        env:
+          npm_config_registry: https://registry.npmjs.org/
+          npm_config_replace_registry_host: always
+        run: npm ci
+
+      - name: Typecheck frontend
+        working-directory: rust/app
+        run: npx vue-tsc --noEmit
+
+      # Also needed by clippy: tauri's build script requires frontendDist (rust/app/dist) to exist.
+      - name: Build frontend
+        working-directory: rust/app
+        run: npx vite build
+
+      - name: Test tai-core
+        working-directory: rust
+        run: cargo test -p tai-core
+
+      - name: Clippy
+        working-directory: rust
+        run: cargo clippy --workspace

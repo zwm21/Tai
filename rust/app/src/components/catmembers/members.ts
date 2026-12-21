@@ -1,0 +1,160 @@
+// 分类成员页 (design 16 §8) — page-local data shapes and wording shared by the catmembers cards.
+// Data comes from lib/categories (period words, merge keys, undo) + lib/catalog (period sums); nothing here talks to
+// the backend. Seconds everywhere; days "yyyy-MM-dd".
+import type { CatalogKind, MemberChange, NearItem } from "../../lib/api";
+import { itemKey, mergeItems, nameKey } from "../../lib/categories";
+import { shortName, type CatalogItem } from "../../lib/catalog";
+import { parseYmd, today } from "../../lib/time";
+
+/** One members-table row: records with the same display name (+ §8.2 接替 pairs) merged, biggest record first. */
+export interface MRow {
+  key: string;
+  /** `ids[0]` = icon / detail page; move them all. */
+  ids: number[];
+  name: string;
+  short: string;
+  /** Muted second text: `2 个版本（含 WeChat）`, else the process / domain when it differs from the name. */
+  sub: string;
+  iconFile: string;
+  period: number;
+  prev: number;
+  total: number;
+  firstDay: string;
+  lastDay: string;
+  items: CatalogItem[];
+}
+
+/** One 同目录 / 同域名 candidate row (§8.3). */
+export interface NearRow {
+  key: string;
+  ids: number[];
+  name: string;
+  short: string;
+  iconFile: string;
+  /** `2 个程序 · 未分类 · 在 企业微信 目录下`. */
+  sub: string;
+  period: number;
+  prev: number;
+  total: number;
+  lastDay: string;
+  /** Category it is in now (0 = 未分类). */
+  catId: number;
+  /** Short name of the member whose folder / domain it shares. */
+  via: string;
+}
+
+/** Drag payload between the 从未分类里加 rows and the members table. */
+export const DRAG_MIME = "application/x-tai-cat-items";
+export interface DragLoad { ids: number[]; label: string }
+
+/** Members of one category: catalogue rows (+ never-used records as zero rows) merged by display name, then the
+ *  接替 pairs of `changes` folded into the newer record's row. Period seconds first, then all-time. */
+export function memberRows(items: CatalogItem[], known: Set<number>, changes: MemberChange[]): MRow[] {
+  const merged = mergeItems(items, known);
+  // 接替 pairs: fold the old record's row into the new one's (the new one stays the row's face)
+  const rowOf = (id: number) => merged.findIndex((m) => m.ids.includes(id));
+  for (const c of changes) {
+    if (c.kind !== "swap" || c.oldId == null) continue;
+    const a = rowOf(c.id);
+    const b = rowOf(c.oldId);
+    if (a < 0 || b < 0 || a === b) continue;
+    const A = merged[a];
+    const B = merged[b];
+    A.ids = [...A.ids, ...B.ids];
+    A.items = [...A.items, ...B.items];
+    A.period += B.period;
+    A.prev += B.prev;
+    A.total += B.total;
+    if (B.firstDay && (!A.firstDay || B.firstDay < A.firstDay)) A.firstDay = B.firstDay;
+    if (B.lastDay > A.lastDay) A.lastDay = B.lastDay;
+    merged.splice(b, 1);
+  }
+  const rows: MRow[] = merged.map((m) => {
+    const big = m.items[0];
+    const others = m.items.filter((x) => nameKey(x.name) !== nameKey(big.name));
+    const sub =
+      m.ids.length > 1
+        ? `${m.ids.length} 个版本` + (others.length ? `（含 ${shortName(others[0].name)}）` : "")
+        : big.sub && !nameKey(big.name).includes(nameKey(big.sub.replace(/\.exe$/i, "")))
+          ? big.sub
+          : "";
+    return {
+      key: m.key,
+      ids: m.ids,
+      name: m.name,
+      short: m.short,
+      sub,
+      iconFile: m.iconFile,
+      period: m.period,
+      prev: m.prev,
+      total: m.total,
+      firstDay: m.firstDay,
+      lastDay: m.lastDay,
+      items: m.items,
+    };
+  });
+  rows.sort((a, b) => b.period - a.period || b.total - a.total || a.ids[0] - b.ids[0]);
+  return rows;
+}
+
+/** 同目录 / 同域名 rows (§8.3) from `category_near`, with period sums from the catalogue. */
+export function nearRows(
+  kind: CatalogKind,
+  near: NearItem[],
+  byId: Map<number, CatalogItem>,
+  catName: (id: number) => string,
+  nameOf: (id: number) => string,
+): NearRow[] {
+  return near.map((n) => {
+    const its = n.ids.map((id) => byId.get(id)).filter((x): x is CatalogItem => !!x);
+    const head = its[0];
+    const via = shortName(nameOf(n.viaId));
+    const where = kind === "app" ? `在 ${via} 目录下` : `和 ${via} 同在 ${n.domain ?? ""}`.trim();
+    return {
+      key: head ? itemKey(head) : `n${n.id}`,
+      ids: n.ids,
+      name: n.name,
+      short: shortName(n.name),
+      iconFile: head?.iconFile ?? "",
+      sub: (n.ids.length > 1 ? `${n.ids.length} 个${kind === "app" ? "程序" : "网站"} · ` : "") + `${catName(n.catId)} · ${where}`,
+      period: its.reduce((s, x) => s + x.period, 0),
+      prev: its.reduce((s, x) => s + x.prev, 0),
+      total: n.total,
+      lastDay: n.lastDay,
+      catId: n.catId,
+      via,
+    };
+  });
+}
+
+// ------------------------------------------------------------------ wording
+
+/** Exact to the minute (facts): `12h 1m` · `44m` · `<1m` · `0`. */
+export function durx(sec: number): string {
+  if (sec <= 0) return "0";
+  const m = Math.round(sec / 60);
+  if (m < 1) return "<1m";
+  if (m < 60) return `${m}m`;
+  const h = Math.floor(m / 60);
+  const mm = m % 60;
+  if (h >= 100) return `${Math.round(m / 60)}h`;
+  return mm ? `${h}h ${mm}m` : `${h}h`;
+}
+/** All-time totals: `1030h` (>= 10 h), else exact. */
+export const durBig = (sec: number) => (sec >= 36000 ? `${Math.round(sec / 3600)}h` : durx(sec));
+/** `2024/5/24`. */
+export const ymdText = (d: string) => (d ? `${+d.slice(0, 4)}/${+d.slice(5, 7)}/${+d.slice(8, 10)}` : "—");
+/** Change-list date: `11/19` this year, `2025/5` before. */
+export function whenText(d: string, now: Date = today()): string {
+  if (!d) return "";
+  const x = parseYmd(d);
+  return x.getFullYear() === now.getFullYear() ? `${x.getMonth() + 1}/${x.getDate()}` : `${x.getFullYear()}/${x.getMonth() + 1}`;
+}
+/** `早上 9 点` / `中午 12 点` / `下午 3 点` / `晚上 10 点`. */
+export function clockWord(h: number): string {
+  if (h < 12) return `早上 ${h} 点`;
+  if (h === 12) return "中午 12 点";
+  return `${h < 18 ? "下午" : "晚上"} ${h - 12} 点`;
+}
+/** 上期 column header: `上周这时` reads `上周同期` in a column (§8.3), the rest as the facts word. */
+export const prevHeader = (prev: string) => (prev === "上周这时" ? "上周同期" : prev);

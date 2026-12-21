@@ -1,0 +1,140 @@
+name: Release
+
+# Push a tag like v2.0.1 to build and create a DRAFT GitHub release (installer + portable zip).
+# Run it manually (workflow_dispatch) for a test build: the files are uploaded as workflow artifacts only.
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: rust/app/package-lock.json
+
+      # rust/rust-toolchain.toml pins the exact toolchain (and clippy); rustup is preinstalled on the runner.
+      # Install it before the cache key is computed.
+      - name: Install pinned toolchain
+        working-directory: rust
+        run: rustup toolchain install
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: 'rust -> target'
+
+      # The lockfile's resolved URLs point at a mirror; fetch from npmjs (same integrity hashes).
+      - name: Install frontend dependencies
+        working-directory: rust/app
+        env:
+          npm_config_registry: https://registry.npmjs.org/
+          npm_config_replace_registry_host: always
+        run: npm ci
+
+      - name: Check versions
+        id: version
+        shell: pwsh
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          $conf = (Get-Content rust/app/src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          $pkg = (Get-Content rust/app/package.json -Raw | ConvertFrom-Json).version
+          $toml = Get-Content rust/Cargo.toml -Raw
+          $m = [regex]::Match($toml, '(?ms)^\[workspace\.package\]\s*$[^\[]*?^version\s*=\s*"([^"]+)"')
+          if (-not $m.Success) { Write-Error 'rust/Cargo.toml: no version in [workspace.package]'; exit 1 }
+          $cargo = $m.Groups[1].Value
+          Write-Host "tauri.conf.json: $conf"
+          Write-Host "package.json:    $pkg"
+          Write-Host "Cargo.toml:      $cargo"
+          if ($conf -ne $pkg -or $conf -ne $cargo) {
+            Write-Error "Version mismatch (tauri.conf.json=$conf, package.json=$pkg, Cargo.toml=$cargo). Run: node rust/scripts/set-version.mjs <version>"
+            exit 1
+          }
+          if ($env:REF_TYPE -eq 'tag') {
+            $tag = $env:REF_NAME
+            if ($tag -ne "v$conf") {
+              Write-Error "Tag $tag does not match app version $conf (expected v$conf). Run: node rust/scripts/set-version.mjs $($tag.TrimStart('v'))"
+              exit 1
+            }
+          }
+          "version=$conf" >> $env:GITHUB_OUTPUT
+
+      - name: Build and create draft release
+        if: github.ref_type == 'tag'
+        uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          projectPath: rust/app
+          tagName: ${{ github.ref_name }}
+          releaseName: 'Tai v__VERSION__'
+          releaseDraft: true
+          prerelease: false
+          generateReleaseNotes: true
+          releaseBody: |
+            - 安装版：下载 `Tai___VERSION___x64-setup.exe` 安装
+            - 免安装版：下载 `Tai___VERSION___x64_portable.zip`，解压即用
+            - 从 1.x 升级：启动后会自动提示导入旧数据
+            - 需要 WebView2 运行时，安装包会自动下载
+
+      - name: Build
+        if: github.ref_type != 'tag'
+        uses: tauri-apps/tauri-action@v1
+        with:
+          projectPath: rust/app
+
+      # The portable build is the same release exe in a "Tai" folder; data is kept next to the exe.
+      # The installer and the zip are also staged in one folder for the workflow artifact.
+      - name: Make portable zip
+        id: portable
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          $v = $env:VERSION
+          $exe = 'rust/target/release/tai-app.exe'
+          if (-not (Test-Path $exe)) { Write-Error "$exe not found"; exit 1 }
+          $setup = @(Get-ChildItem 'rust/target/release/bundle/nsis/*-setup.exe' -ErrorAction SilentlyContinue)
+          if ($setup.Count -eq 0) { Write-Error 'no NSIS installer in rust/target/release/bundle/nsis'; exit 1 }
+          $stage = Join-Path $env:RUNNER_TEMP 'portable/Tai'
+          New-Item -ItemType Directory -Force $stage | Out-Null
+          Copy-Item $exe $stage
+          $out = Join-Path $env:RUNNER_TEMP 'out'
+          New-Item -ItemType Directory -Force $out | Out-Null
+          $zip = Join-Path $out "Tai_${v}_x64_portable.zip"
+          Compress-Archive -Path $stage -DestinationPath $zip -Force
+          Copy-Item $setup.FullName $out
+          "zip=$zip" >> $env:GITHUB_OUTPUT
+          "out=$out" >> $env:GITHUB_OUTPUT
+
+      - name: Upload portable zip to release
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+          ZIP: ${{ steps.portable.outputs.zip }}
+        run: gh release upload $env:TAG $env:ZIP --clobber --repo $env:GITHUB_REPOSITORY
+
+      - name: Upload workflow artifacts
+        if: github.ref_type != 'tag'
+        uses: actions/upload-artifact@v7
+        with:
+          name: Tai_${{ steps.version.outputs.version }}_x64
+          path: ${{ steps.portable.outputs.out }}
+          if-no-files-found: error

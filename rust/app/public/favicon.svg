@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<title>时迹 TimeTrail · 打点纸带</title>
+<defs>
+<linearGradient id="tt-bg" x1="0" y1="0" x2="0.7" y2="1"><stop offset="0" stop-color="#FFC94D"/><stop offset="1" stop-color="#FF6A2B"/></linearGradient>
+<linearGradient id="tt-hi" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF" stop-opacity=".25"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></linearGradient>
+<linearGradient id="tt-tape" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#FFEBD6"/></linearGradient>
+<linearGradient id="tt-head" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#3B3F8F"/><stop offset="1" stop-color="#22255C"/></linearGradient>
+<linearGradient id="tt-rec" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FF6A84"/><stop offset="1" stop-color="#E8123A"/></linearGradient>
+<clipPath id="tt-plate"><rect x="16" y="16" width="480" height="480" rx="112"/></clipPath>
+</defs>
+<rect x="16" y="16" width="480" height="480" rx="112" fill="url(#tt-bg)"/>
+<rect x="16" y="16" width="480" height="250" rx="112" fill="url(#tt-hi)"/>
+<g clip-path="url(#tt-plate)">
+<g transform="rotate(-20 256 256)">
+<rect x="-60" y="233" width="640" height="150" fill="#C2410C" opacity=".35"/>
+<rect x="-60" y="221" width="640" height="150" fill="url(#tt-tape)"/>
+<g fill="#262A66"><circle cx="60" cy="296" r="28"/><circle cx="138" cy="296" r="28"/><circle cx="216" cy="296" r="28"/></g>
+<rect x="294" y="-40" width="68" height="268" rx="34" fill="#7A2A08" opacity=".3"/>
+<rect x="284" y="-40" width="68" height="256" rx="34" fill="url(#tt-head)"/>
+<circle cx="318" cy="296" r="52" fill="#262A66"/>
+<circle cx="318" cy="296" r="37" fill="url(#tt-rec)"/>
+</g>
+</g>
+</svg>

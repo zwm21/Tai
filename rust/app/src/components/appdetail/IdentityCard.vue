@@ -1,0 +1,346 @@
+<script setup lang="ts">
+// Left column, top (vA gen.py ident()): icon + name (pencil = 设别名) + process, the exe path (click = copy), one action
+// row (改分类 select · 打开所在文件夹 · 忽略 · ⋯ with 启动 / 复制 / 白名单 / 清空统计), then 全部记录 — plain key/value rows
+// that ignore the period. Rows that do not fit the card are dropped from the end; spare room stretches them (≤ 30 px).
+import { computed, ref } from "vue";
+import { api, type App, type DetailFacts, type IgnoreState } from "../../lib/api";
+import { clearAppData, displayName, editAppAlias, toggleIgnoreApp, toggleWhiteApp } from "../../lib/actions";
+import { appCats } from "../../lib/charts";
+import { fail, state, toast } from "../../lib/store";
+import { ym } from "../../lib/time";
+import { copyText, openMenu } from "../../lib/ui";
+import AppIcon from "../AppIcon.vue";
+import Icon from "../Icon.vue";
+import { useSize } from "../overview/useSize";
+import { Select, type SelectOption } from "../ui";
+import { identityFacts } from "./facts";
+import { narrow } from "./geo";
+
+const props = defineProps<{
+  app: App;
+  facts: DetailFacts;
+  ig: IgnoreState | null;
+  /** A day inside the page period: its month is offered in "清空 M 月统计". */
+  monthAnchor: Date;
+}>();
+const emit = defineEmits<{ changed: []; cleared: [] }>();
+
+const name = computed(() => displayName(props.app));
+const UNCAT = "var(--chart-uncategorized)";
+const catOptions = computed<SelectOption<number>[]>(() => {
+  const cats = appCats();
+  return [
+    { value: 0, label: "未分类", color: UNCAT },
+    ...state.categories.map((c) => ({ value: c.id, label: c.name, color: cats.find((x) => x.id === c.id)?.color ?? UNCAT })),
+  ];
+});
+const catValue = computed(() => (state.categories.some((c) => c.id === props.app.categoryId) ? props.app.categoryId : 0));
+const whiteOn = computed(() => !!state.config?.Behavior.IsWhiteList);
+
+async function setCategory(v: string | number | null) {
+  const cid = Number(v ?? 0);
+  if (cid === catValue.value) return;
+  try {
+    await api.setAppCategory([props.app.id], cid);
+    toast("已更新分类");
+    emit("changed");
+  } catch (e) {
+    fail(e);
+  }
+}
+async function alias() {
+  if (await editAppAlias(props.app)) emit("changed");
+}
+async function copyPath() {
+  if (!props.app.file) return;
+  await copyText(props.app.file).catch(fail);
+  toast("已复制路径");
+}
+function reveal() {
+  if (props.app.file) api.revealInFolder(props.app.file).catch(fail);
+}
+async function toggleIgnore() {
+  await toggleIgnoreApp(props.app, !props.ig?.ignored);
+  emit("changed");
+}
+function more(ev: MouseEvent) {
+  const a = props.app;
+  const m = props.monthAnchor;
+  openMenu(ev, [
+    { label: "启动应用", icon: "play", disabled: !a.file, run: () => api.openPath(a.file).catch(fail) },
+    { label: "设置别名…", icon: "edit", run: alias },
+    { label: "复制进程名", icon: "copy", run: () => copyText(a.name).then(() => toast("已复制")) },
+    { label: "复制应用路径", icon: "copy", disabled: !a.file, run: () => copyText(a.file).then(() => toast("已复制")) },
+    ...(whiteOn.value
+      ? [
+          {
+            label: props.ig?.whiteListed ? "移出白名单" : "加入白名单",
+            icon: "shield",
+            run: async () => {
+              await toggleWhiteApp(a, !props.ig?.whiteListed);
+              emit("changed");
+            },
+          },
+        ]
+      : []),
+    "-",
+    {
+      label: `清空 ${m.getMonth() + 1} 月统计`,
+      icon: "trash",
+      danger: true,
+      run: async () => {
+        if (await clearAppData(a, ym(m))) emit("cleared");
+      },
+    },
+    {
+      label: "清空全部统计",
+      icon: "trash",
+      danger: true,
+      run: async () => {
+        if (await clearAppData(a)) emit("cleared");
+      },
+    },
+  ]);
+}
+
+const facts = computed(() => identityFacts(props.facts, narrow.value));
+const box = ref<HTMLElement>();
+const { h } = useSize(box);
+const ROWH = computed(() => (narrow.value ? 21 : 24));
+const shown = computed(() => facts.value.slice(0, Math.max(1, Math.floor((h.value || 999) / ROWH.value))));
+const rowH = computed(() => (h.value ? Math.min(30, h.value / Math.max(1, shown.value.length)) : ROWH.value));
+</script>
+
+<template>
+  <section class="idc" :class="{ nar: narrow }">
+    <div class="idh">
+      <AppIcon :file="app.iconFile" :name="name" :size="30" />
+      <div class="idt">
+        <div class="nmx">
+          <span class="truncate" :title="name">{{ name }}</span>
+          <button type="button" class="pen" title="设置别名" @click="alias"><Icon name="edit" :size="12" /></button>
+          <span v-if="ig?.ignored" class="badge">{{ ig.byRegex ? "被正则忽略" : "已忽略" }}</span>
+          <span v-if="whiteOn && ig?.whiteListed" class="badge">白名单</span>
+        </div>
+        <div class="sub mono truncate">{{ app.name }}</div>
+      </div>
+    </div>
+    <button type="button" class="path" :disabled="!app.file" :title="app.file ? app.file + '\n点击复制路径' : '没有记录到程序路径'" @click="copyPath">
+      <span class="mono">{{ app.file || "没有记录到程序路径" }}</span>
+      <Icon v-if="app.file" name="copy" :size="11" />
+    </button>
+    <div class="acts">
+      <div class="cat"><Select :model-value="catValue" :options="catOptions" size="sm" width="100%" searchable @update:model-value="setCategory" /></div>
+      <button type="button" class="btn" :class="{ ic1: narrow }" :disabled="!app.file" title="打开所在文件夹" @click="reveal">
+        <Icon name="folder" :size="12" /><span v-if="!narrow">打开所在文件夹</span>
+      </button>
+      <button
+        v-if="!ig?.byRegex"
+        type="button"
+        class="btn ic1"
+        :title="ig?.ignored ? '取消忽略，恢复记录' : '忽略这个应用，不再记录'"
+        @click="toggleIgnore"
+      >
+        <Icon :name="ig?.ignored ? 'eye' : 'eyeoff'" :size="12" />
+      </button>
+      <button type="button" class="btn ic1" title="更多" @click="more"><Icon name="more" :size="12" /></button>
+    </div>
+    <div class="fh"><span>全部记录</span><span class="m">不跟着上面的日期变</span></div>
+    <div ref="box" class="facts">
+      <div v-for="r in shown" :key="r.k" class="fr" :style="{ height: rowH + 'px' }">
+        <span class="k">{{ r.k }}</span>
+        <span class="v">{{ r.v }}<b v-if="r.b">{{ r.b }}</b><span v-if="r.m" class="m">{{ r.m }}</span></span>
+      </div>
+    </div>
+  </section>
+</template>
+
+<style scoped>
+.idc {
+  min-height: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 14px 14px 8px;
+  background: var(--card);
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
+  box-shadow: var(--shadow-card);
+}
+.idh {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.idt {
+  min-width: 0;
+  flex: 1;
+}
+.nmx {
+  font-size: 17px;
+  font-weight: 650;
+  line-height: 22px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  white-space: nowrap;
+}
+.nar .nmx {
+  font-size: 16px;
+}
+.pen {
+  flex: none;
+  color: var(--subtle-foreground);
+  display: grid;
+  place-items: center;
+  border-radius: 4px;
+  padding: 2px;
+}
+.pen:hover {
+  color: var(--foreground);
+  background: var(--hover);
+}
+.badge {
+  flex: none;
+  font-size: 10.5px;
+  font-weight: 500;
+  padding: 0 6px;
+  height: 17px;
+  display: inline-flex;
+  align-items: center;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px var(--border);
+  color: var(--muted-foreground);
+}
+.sub {
+  margin-top: 1px;
+  color: var(--muted-foreground);
+}
+.mono {
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+.path {
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  color: var(--subtle-foreground);
+  background: var(--muted);
+  border-radius: 6px;
+  padding: 4px 8px;
+  text-align: left;
+}
+.path:not(:disabled):hover {
+  color: var(--foreground);
+}
+.path .mono {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  direction: rtl;
+  text-align: left;
+  font-size: 10.5px;
+  color: var(--muted-foreground);
+}
+.acts {
+  display: flex;
+  gap: 6px;
+  margin-top: 10px;
+  min-width: 0;
+}
+.cat {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.btn {
+  flex: none;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 1px var(--border);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  white-space: nowrap;
+  color: var(--foreground);
+}
+.btn:hover:not(:disabled) {
+  background: var(--hover);
+}
+.btn:disabled {
+  opacity: 0.5;
+}
+.btn :deep(svg) {
+  color: var(--muted-foreground);
+}
+.btn.ic1 {
+  width: 26px;
+  padding: 0;
+  justify-content: center;
+}
+.fh {
+  flex: none;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-top: 16px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+  font-weight: 600;
+}
+.nar .fh {
+  margin-top: 12px;
+}
+.fh .m {
+  font-weight: 400;
+  font-size: 10.5px;
+  color: var(--subtle-foreground);
+}
+.facts {
+  flex: 1;
+  min-height: 0;
+  margin-top: 2px;
+  overflow: hidden;
+}
+.fr {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  border-bottom: 1px solid var(--border-soft);
+  gap: 8px;
+  white-space: nowrap;
+}
+.nar .fr {
+  font-size: 11.5px;
+}
+.fr:last-child {
+  border-bottom: 0;
+}
+.fr .k {
+  flex: none;
+  color: var(--muted-foreground);
+}
+.fr .v {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+.fr .v b {
+  font-weight: 600;
+}
+.fr .m {
+  color: var(--muted-foreground);
+}
+</style>
