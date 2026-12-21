@@ -1,53 +1,25 @@
 ﻿[CmdletBinding()]
 param(
-    [string]$MsBuildPath
+    [string]$Toolchain
 )
 
 Set-StrictMode -Version 2.0
 $ErrorActionPreference = 'Stop'
 
-function Resolve-MSBuild {
-    param([string]$ConfiguredPath)
-
-    if (-not [string]::IsNullOrWhiteSpace($ConfiguredPath)) {
-        if (Test-Path -LiteralPath $ConfiguredPath -PathType Leaf) {
-            return (Resolve-Path -LiteralPath $ConfiguredPath).Path
-        }
-        throw "指定的 MSBuild 不存在: $ConfiguredPath"
-    }
-
-    $command = Get-Command MSBuild.exe -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($null -ne $command) {
-        return $command.Source
-    }
-
-    $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
-    if (Test-Path -LiteralPath $vswhere -PathType Leaf) {
-        $found = & $vswhere -latest -products * -requires Microsoft.Component.MSBuild -find 'MSBuild\**\Bin\MSBuild.exe' |
-            Select-Object -First 1
-        if (-not [string]::IsNullOrWhiteSpace($found)) {
-            return $found
-        }
-    }
-
-    $candidates = @(
-        'E:\Program Files\Microsoft\VisualStudio\2022\BuildTools\MSBuild\Current\Bin\MSBuild.exe',
-        'E:\Program Files\Microsoft\VisualStudio\2022\Professional\MSBuild\Current\Bin\MSBuild.exe',
-        'E:\Program Files\Microsoft\VisualStudio\2022\Enterprise\MSBuild\Current\Bin\MSBuild.exe',
-        'E:\Program Files\Microsoft\VisualStudio\2022\Community\MSBuild\Current\Bin\MSBuild.exe',
-        'C:\Program Files\Microsoft Visual Studio\2022\BuildTools\MSBuild\Current\Bin\MSBuild.exe',
-        'C:\Program Files\Microsoft Visual Studio\2022\Professional\MSBuild\Current\Bin\MSBuild.exe',
-        'C:\Program Files\Microsoft Visual Studio\2022\Enterprise\MSBuild\Current\Bin\MSBuild.exe',
-        'C:\Program Files\Microsoft Visual Studio\2022\Community\MSBuild\Current\Bin\MSBuild.exe'
+function Resolve-Tool {
+    param(
+        [string[]]$Names,
+        [string]$Hint
     )
 
-    foreach ($candidate in $candidates) {
-        if (Test-Path -LiteralPath $candidate -PathType Leaf) {
-            return $candidate
+    foreach ($name in $Names) {
+        $command = Get-Command $name -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($null -ne $command) {
+            return $command.Source
         }
     }
 
-    throw '未找到 MSBuild。请安装 Visual Studio 2022 的 MSBuild 工具，或使用 -MsBuildPath 指定路径。'
+    throw $Hint
 }
 
 function Remove-TreeToRecycleBin {
@@ -60,35 +32,6 @@ function Remove-TreeToRecycleBin {
             [Microsoft.VisualBasic.FileIO.UIOption]::OnlyErrorDialogs,
             [Microsoft.VisualBasic.FileIO.RecycleOption]::SendToRecycleBin
         )
-    }
-}
-
-function Copy-OutputTree {
-    param(
-        [string]$Source,
-        [string]$Destination
-    )
-
-    if (-not (Test-Path -LiteralPath $Source -PathType Container)) {
-        throw "构建输出目录不存在: $Source"
-    }
-
-    $sourceRoot = (Resolve-Path -LiteralPath $Source).Path.TrimEnd('\')
-    Get-ChildItem -LiteralPath $sourceRoot -Recurse -File | ForEach-Object {
-        $relativePath = $_.FullName.Substring($sourceRoot.Length).TrimStart('\')
-        if ($relativePath -match '^(Data|Log|Update)(\\|/)') {
-            return
-        }
-        if ($_.Extension -ieq '.pdb' -or $_.Extension -ieq '.xml') {
-            return
-        }
-
-        $targetPath = Join-Path $Destination $relativePath
-        $targetParent = Split-Path -Parent $targetPath
-        if (-not (Test-Path -LiteralPath $targetParent)) {
-            New-Item -ItemType Directory -Path $targetParent -Force | Out-Null
-        }
-        Copy-Item -LiteralPath $_.FullName -Destination $targetPath -Force
     }
 }
 
@@ -107,37 +50,162 @@ function Assert-File {
     }
 }
 
+function Get-JsonVersion {
+    param(
+        [string]$Path,
+        [string]$Label
+    )
+
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
+        throw "找不到文件: $Path"
+    }
+    $json = Get-Content -LiteralPath $Path -Raw -Encoding UTF8 | ConvertFrom-Json
+    $value = [string]$json.version
+    if ([string]::IsNullOrWhiteSpace($value)) {
+        throw "无法从 $Label 读取版本号"
+    }
+    return $value.Trim()
+}
+
+function Get-CargoWorkspaceVersion {
+    param([string]$Path)
+
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
+        throw "找不到文件: $Path"
+    }
+    $text = (Get-Content -LiteralPath $Path -Raw -Encoding UTF8) -replace "`r`n", "`n"
+    $match = [regex]::Match(
+        $text,
+        '(?ms)^\[workspace\.package\][ \t]*\n(?:(?!^\[).)*?^version[ \t]*=[ \t]*"([^"]+)"'
+    )
+    if (-not $match.Success) {
+        throw "无法从 rust/Cargo.toml 的 [workspace.package] 读取版本号"
+    }
+    return $match.Groups[1].Value.Trim()
+}
+
+function Get-PinnedRustChannel {
+    param([string]$Path)
+
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
+        return $null
+    }
+    $text = (Get-Content -LiteralPath $Path -Raw -Encoding UTF8) -replace "`r`n", "`n"
+    $match = [regex]::Match($text, '(?m)^channel[ \t]*=[ \t]*"([^"]+)"')
+    if (-not $match.Success) {
+        return $null
+    }
+    return $match.Groups[1].Value.Trim()
+}
+
+function Get-PeMachine {
+    param([string]$Path)
+
+    $stream = [System.IO.File]::OpenRead($Path)
+    try {
+        $reader = New-Object System.IO.BinaryReader($stream)
+        if ($reader.ReadUInt16() -ne 0x5A4D) {
+            throw "文件不是有效的 PE 可执行文件: $Path"
+        }
+        $stream.Seek(0x3C, [System.IO.SeekOrigin]::Begin) | Out-Null
+        $peOffset = $reader.ReadInt32()
+        $stream.Seek($peOffset, [System.IO.SeekOrigin]::Begin) | Out-Null
+        if ($reader.ReadUInt32() -ne 0x00004550) {
+            throw "文件缺少有效的 PE 签名: $Path"
+        }
+        return $reader.ReadUInt16()
+    }
+    finally {
+        $stream.Dispose()
+    }
+}
+
+$originalToolchain = $env:RUSTUP_TOOLCHAIN
+$hasOriginalToolchain = Test-Path Env:RUSTUP_TOOLCHAIN
+
 try {
     $repoRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
-    $solution = Join-Path $repoRoot 'Tai.sln'
-    if (-not (Test-Path -LiteralPath $solution -PathType Leaf)) {
-        throw "找不到解决方案: $solution"
+    $rustRoot = Join-Path $repoRoot 'rust'
+    $appRoot = Join-Path $rustRoot 'app'
+    $tauriRoot = Join-Path $appRoot 'src-tauri'
+
+    $cargoToml = Join-Path $rustRoot 'Cargo.toml'
+    $packageJson = Join-Path $appRoot 'package.json'
+    $tauriConf = Join-Path $tauriRoot 'tauri.conf.json'
+    $toolchainToml = Join-Path $rustRoot 'rust-toolchain.toml'
+    $nodeModules = Join-Path $appRoot 'node_modules'
+    $tauriBin = Join-Path (Join-Path $nodeModules '.bin') 'tauri.cmd'
+
+    if (-not (Test-Path -LiteralPath $rustRoot -PathType Container)) {
+        throw "找不到 rust 目录: $rustRoot"
+    }
+    if (-not (Test-Path -LiteralPath $nodeModules -PathType Container) -or
+        -not (Test-Path -LiteralPath $tauriBin -PathType Leaf)) {
+        throw '未找到 rust\app\node_modules 或项目本地 Tauri CLI，请先在 rust\app 目录执行 npm ci。'
     }
 
-    $packagesRoot = Join-Path $repoRoot 'packages'
-    if (-not (Test-Path -LiteralPath $packagesRoot -PathType Container)) {
-        throw '未找到 packages 目录，请先还原解决方案的 NuGet 包。'
+    $node = Resolve-Tool -Names @('node.exe', 'node') -Hint '未找到 Node.js，请先安装 Node.js 20.19+ 或 22.12+。'
+    $npm = Resolve-Tool -Names @('npm.cmd', 'npm') -Hint '未找到 npm，请确认 Node.js 已正确安装并加入 PATH。'
+    $cargo = Resolve-Tool -Names @('cargo.exe', 'cargo') -Hint '未找到 cargo，请先安装 Rust 工具链（https://www.rust-lang.org/tools/install）。'
+    $rustupCmd = Get-Command rustup.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+
+    $confVersion = Get-JsonVersion -Path $tauriConf -Label 'rust/app/src-tauri/tauri.conf.json'
+    $pkgVersion = Get-JsonVersion -Path $packageJson -Label 'rust/app/package.json'
+    $cargoVersion = Get-CargoWorkspaceVersion -Path $cargoToml
+
+    Write-Host "tauri.conf.json: $confVersion"
+    Write-Host "package.json:    $pkgVersion"
+    Write-Host "Cargo.toml:      $cargoVersion"
+
+    if ($confVersion -ne $pkgVersion -or $confVersion -ne $cargoVersion) {
+        throw "版本号不一致（tauri.conf.json=$confVersion, package.json=$pkgVersion, Cargo.toml=$cargoVersion）。请先运行: node rust/scripts/set-version.mjs <version>"
     }
 
-    $msbuild = Resolve-MSBuild -ConfiguredPath $MsBuildPath
-    Write-Host "使用 MSBuild: $msbuild"
-    Write-Host '开始构建 Release|x64...'
-
-    & $msbuild $solution /t:Rebuild /p:Configuration=Release /p:Platform=x64 /m /nologo /v:minimal
-    if ($LASTEXITCODE -ne 0) {
-        throw "MSBuild 构建失败，退出码: $LASTEXITCODE"
+    $version = $confVersion
+    if ($version -notmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$') {
+        throw "版本号格式无效: $version"
     }
 
-    $coreOutput = Join-Path $repoRoot 'Core\bin\x64\Release'
-    $uiOutput = Join-Path $repoRoot 'UI\bin\x64\Release'
-    $taiBugOutput = Join-Path $repoRoot 'TaiBug\bin\Release'
-    $updaterOutput = Join-Path $repoRoot 'Updater\bin\Release'
-    $builtTai = Join-Path $uiOutput 'Tai.exe'
+    Write-Host "使用 Node.js: $node"
+    Write-Host "使用 npm: $npm"
+    Write-Host "使用 cargo: $cargo"
 
-    Assert-File -Root $uiOutput -RelativePath 'Tai.exe'
-    $version = (Get-Item -LiteralPath $builtTai).VersionInfo.FileVersion
-    if ([string]::IsNullOrWhiteSpace($version) -or $version -notmatch '^\d+\.\d+\.\d+\.\d+$') {
-        throw "无法从 Tai.exe 读取有效版本号: $version"
+    if (-not [string]::IsNullOrWhiteSpace($Toolchain)) {
+        $env:RUSTUP_TOOLCHAIN = $Toolchain.Trim()
+        Write-Host "使用指定 Rust 工具链: $env:RUSTUP_TOOLCHAIN"
+    }
+    else {
+        $pinnedChannel = Get-PinnedRustChannel -Path $toolchainToml
+        if (-not [string]::IsNullOrWhiteSpace($pinnedChannel) -and $null -ne $rustupCmd) {
+            $installed = @(& $rustupCmd.Source toolchain list)
+            $pattern = '^' + [regex]::Escape($pinnedChannel) + '(-|\s|$)'
+            $matched = @($installed | Where-Object { $_ -match $pattern })
+            if ($matched.Count -eq 0) {
+                Write-Host "提示: rust/rust-toolchain.toml 指定的工具链 $pinnedChannel 尚未安装，rustup 将自动下载；如需改用已安装工具链，可传入 -Toolchain <名称>。"
+            }
+        }
+    }
+
+    Write-Host "开始构建 Tai 2.0 ($version) Release 免安装版..."
+
+    Push-Location -LiteralPath $appRoot
+    try {
+        & $npm run tauri -- build --no-bundle --ci
+        if ($LASTEXITCODE -ne 0) {
+            throw "Tauri 构建失败，退出码: $LASTEXITCODE"
+        }
+    }
+    finally {
+        Pop-Location
+    }
+
+    $releaseDir = Join-Path (Join-Path $rustRoot 'target') 'release'
+    $builtExe = Join-Path $releaseDir 'tai-app.exe'
+    Assert-File -Root $releaseDir -RelativePath 'tai-app.exe'
+
+    $machine = Get-PeMachine -Path $builtExe
+    if ($machine -ne 0x8664) {
+        throw "构建产物不是 x64 可执行文件: $builtExe (Machine=0x$($machine.ToString('X4')))"
     }
 
     $folderName = "Tai-$version-x64-portable"
@@ -150,55 +218,39 @@ try {
     Remove-TreeToRecycleBin -Path $staging
     New-Item -ItemType Directory -Path $staging -Force | Out-Null
 
-    Copy-OutputTree -Source $coreOutput -Destination $staging
-    Copy-OutputTree -Source $uiOutput -Destination $staging
+    $stagedExe = Join-Path $staging 'tai-app.exe'
+    Copy-Item -LiteralPath $builtExe -Destination $stagedExe -Force
+    Assert-File -Root $staging -RelativePath 'tai-app.exe'
 
-    $helperFiles = @(
-        (Join-Path $taiBugOutput 'TaiBug.exe'),
-        (Join-Path $taiBugOutput 'TaiBug.exe.config'),
-        (Join-Path $updaterOutput 'Updater.exe'),
-        (Join-Path $updaterOutput 'Updater.exe.config')
-    )
-    foreach ($file in $helperFiles) {
-        if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
-            throw "找不到辅助程序文件: $file"
-        }
-        Copy-Item -LiteralPath $file -Destination (Join-Path $staging (Split-Path -Leaf $file)) -Force
+    $versionInfo = (Get-Item -LiteralPath $stagedExe).VersionInfo
+    $productVersion = [string]$versionInfo.ProductVersion
+    $fileVersion = [string]$versionInfo.FileVersion
+    $baseVersion = ($version -split '-')[0]
+    $versionOk = $false
+    if (-not [string]::IsNullOrWhiteSpace($productVersion)) {
+        $versionOk = ($productVersion -eq $version -or $productVersion -like "$version+*")
+    }
+    elseif (-not [string]::IsNullOrWhiteSpace($fileVersion)) {
+        $versionOk = ($fileVersion -eq $baseVersion -or $fileVersion -eq "$baseVersion.0")
+    }
+    if (-not $versionOk) {
+        throw "便携包版本校验失败，源码版本为 $version，tai-app.exe ProductVersion='$productVersion', FileVersion='$fileVersion'"
     }
 
-    $requiredFiles = @(
-        'Tai.exe',
-        'Tai.exe.config',
-        'Core.dll',
-        'Core.dll.config',
-        'Newtonsoft.Json.dll',
-        'TaiBug.exe',
-        'TaiBug.exe.config',
-        'Updater.exe',
-        'Updater.exe.config',
-        'EntityFramework.SqlServer.dll',
-        'SQLitePCLRaw.core.dll',
-        'System.Data.SQLite.dll',
-        'System.Data.SQLite.EF6.dll',
-        'System.Data.SQLite.Linq.dll',
-        'x64\SQLite.Interop.dll',
-        'x86\SQLite.Interop.dll'
-    )
-    foreach ($relativePath in $requiredFiles) {
-        Assert-File -Root $staging -RelativePath $relativePath
-    }
-
-    $stagedVersion = (Get-Item -LiteralPath (Join-Path $staging 'Tai.exe')).VersionInfo.FileVersion
-    if ($stagedVersion -ne $version) {
-        throw "便携包版本校验失败，目录版本为 $version，Tai.exe 版本为 $stagedVersion"
-    }
-
-    $files = Get-ChildItem -LiteralPath $staging -Recurse -File
+    $files = @(Get-ChildItem -LiteralPath $staging -Recurse -File)
     $fileCount = $files.Count
-    $totalSize = ($files | Measure-Object -Property Length -Sum).Sum
+    $totalSize = 0
+    if ($fileCount -gt 0) {
+        $totalSize = ($files | Measure-Object -Property Length -Sum).Sum
+    }
 
     if (Test-Path -LiteralPath $target) {
-        Write-Host "替换已有便携目录: $target"
+        if (Test-Path -LiteralPath (Join-Path $target 'Data')) {
+            Write-Host "注意: 已有目录包含 Data 目录，将整体移入回收站: $target"
+        }
+        else {
+            Write-Host "替换已有便携目录（旧目录移入回收站）: $target"
+        }
         Remove-TreeToRecycleBin -Path $target
     }
     Move-Item -LiteralPath $staging -Destination $target
@@ -212,8 +264,17 @@ try {
     Write-Host "版本: $version"
     Write-Host "文件数: $fileCount"
     Write-Host ("大小: {0:N2} MiB" -f ($totalSize / 1MB))
+    Write-Host '提示: 运行时数据保存在 tai-app.exe 同目录，目标电脑需具备 Microsoft Edge WebView2 运行时。'
 }
 catch {
     Write-Error "发布失败: $($_.Exception.Message)"
     exit 1
+}
+finally {
+    if ($hasOriginalToolchain) {
+        $env:RUSTUP_TOOLCHAIN = $originalToolchain
+    }
+    else {
+        Remove-Item Env:RUSTUP_TOOLCHAIN -ErrorAction SilentlyContinue
+    }
 }

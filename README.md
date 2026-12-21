@@ -162,20 +162,20 @@ cargo tauri build
 
 输出位置：`rust/target/release/bundle/nsis/Tai_<version>_x64-setup.exe`，程序本体是 `rust/target/release/tai-app.exe`
 
-### 从 1.x 源码构建便携包
+### 构建 2.0 便携目录
 
-仓库根目录的 `Publish-Portable.ps1` 用于构建保留的 1.x C# / WPF 版本，不参与 2.0 Tauri 打包。
+仓库根目录的 `Publish-Portable.ps1` 用于构建 2.0 Tauri 免安装目录。
 
-1. 安装 Visual Studio 2022（或 MSBuild 构建工具）和 .NET Framework 4.8 开发组件，并还原解决方案中的 NuGet 包。
+1. 按上面的环境要求准备好 Rust、Node.js、C++ 生成工具和 WebView2，并在 `rust/app` 目录执行 `npm ci`。
 2. 在仓库根目录运行：
 
    ```powershell
    powershell -ExecutionPolicy Bypass -File .\Publish-Portable.ps1
    ```
 
-3. 脚本会构建 `Release|x64`，并在 `publish\Tai-<版本>-x64-portable\` 下生成便携目录。该目录包含主程序、依赖、更新器和崩溃反馈工具，无需压缩，复制到其他 Windows 电脑即可运行。
+3. 脚本会校验 `tauri.conf.json`、`package.json`、`rust/Cargo.toml` 三处版本一致，调用 `npm run tauri -- build --no-bundle --ci` 构建前端与 Release 版 `tai-app.exe`，并在 `publish\Tai-<版本>-x64-portable\` 下生成便携目录（数据保存在 `tai-app.exe` 同目录，无需压缩；运行仍需 WebView2 运行时）。
 
-如果 MSBuild 不在自动检测路径中，可通过 `-MsBuildPath` 参数指定 `MSBuild.exe` 的完整路径。
+如需覆盖 `rust/rust-toolchain.toml` 指定的工具链，可通过 `-Toolchain` 参数指定（例如 `-Toolchain stable`）。如需构建保留的 1.x C# / WPF 版本便携包，旧版脚本保留在提交 `80b96ef` 中。
 
 ### 发布新版本
 
