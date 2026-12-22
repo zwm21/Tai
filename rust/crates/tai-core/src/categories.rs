@@ -30,7 +30,7 @@ use crate::catalog::{app_hours, de, ds, first_month, month_index, months_between
 use crate::db::Db;
 use crate::filter::{is_installer, is_local_site};
 use crate::models::{App, WebSite};
-use crate::store::{row_app, HOUR_CAP};
+use crate::store::{row_app, DAY_CAP, HOUR_CAP};
 use crate::web::{row_site, SITE_COLS};
 
 /// A category "was used" on a day with at least this many seconds (§6.1, §7.1).
@@ -255,18 +255,15 @@ pub fn app_display(name: &str, alias: &str, description: &str) -> String {
     if n.chars().count() > 40 { name.to_string() } else { n.to_string() }
 }
 
-/// Site display name (§12): alias, else the title unless it is junk (empty, digits only, `localhost…`, starts with a
-/// digit), else the domain.
+/// Site display name (§12): alias, else the title unless it is junk, else the domain. A title is junk when it is
+/// empty or the host is an IP / localhost (older builds stored "0 127" for `127.0.0.1:5173`, #220); real sites whose
+/// title starts with a digit ("52pojie", "4399") keep it. Same as `lib/actions.ts` `siteName`.
 pub fn site_display(title: &str, domain: &str, alias: &str) -> String {
     if !alias.trim().is_empty() {
         return alias.trim().to_string();
     }
     let t = title.trim();
-    let junk = t.is_empty()
-        || t.chars().all(|c| c.is_ascii_digit() || c == ' ')
-        || t.to_lowercase().starts_with("localhost")
-        || t.chars().next().is_some_and(|c| c.is_ascii_digit());
-    if junk { domain.to_string() } else { t.to_string() }
+    if t.is_empty() || crate::url::is_address_host(domain) { domain.to_string() } else { t.to_string() }
 }
 
 /// Registrable domain (§3.3-3): last two labels, three when the second-last is com / net / org / gov / edu and the
@@ -381,7 +378,7 @@ fn records(c: &Connection, kind: Kind) -> Result<(Vec<Rec>, BTreeSet<i64>)> {
             while let Some(r) = rows.next()? {
                 let g = |i: usize| -> rusqlite::Result<String> { Ok(r.get::<_, Option<String>>(i)?.unwrap_or_default()) };
                 let (proc_, alias, desc, file) = (g(1)?, g(2)?, g(3)?, g(4)?);
-                let name = app_display(&proc_, &alias, &desc);
+                let name = app_display(&proc_, &alias, crate::models::description_hint(&proc_).unwrap_or(&desc));
                 out.push(Rec {
                     id: r.get(0)?,
                     nkey: name_key(&name),
@@ -460,17 +457,32 @@ fn all_day_rows(db: &Db, c: &Connection, kind: Kind, hi: &str) -> Result<std::sy
     Ok(std::sync::Arc::new(all.iter().filter(|r| r.0 <= cut).copied().collect()))
 }
 
+impl Db {
+    /// `rows` without the apps left out of statistics (apps only); None when nothing is left out (use `rows`).
+    fn without_stats_hidden(&self, c: &Connection, kind: Kind, rows: &[(NaiveDate, i64, i64)]) -> Result<Option<Vec<(NaiveDate, i64, i64)>>> {
+        if kind != Kind::App {
+            return Ok(None);
+        }
+        let hidden = self.stats_hidden(c)?;
+        if hidden.is_empty() {
+            return Ok(None);
+        }
+        Ok(Some(rows.iter().filter(|r| !hidden.contains(&r.1)).copied().collect()))
+    }
+}
+
 /// `yyyy-MM-dd` prefix → date, parsing each distinct day once.
 fn day_cached(cache: &mut HashMap<[u8; 10], Option<NaiveDate>>, ts: &[u8]) -> Option<NaiveDate> {
     let key: [u8; 10] = ts.get(..10)?.try_into().ok()?;
     *cache.entry(key).or_insert_with(|| std::str::from_utf8(&key).ok().and_then(|s| NaiveDate::parse_from_str(s, "%Y-%m-%d").ok()))
 }
 
+/// App day rows, each app-day capped at 24 h like [`crate::store::merged_days`] (1.x left oversized day rows, #375).
 fn app_day_rows(c: &Connection, lo: &str, hi: &str) -> Result<Vec<(NaiveDate, i64, i64)>> {
-    let mut s = c.prepare(
-        "SELECT substr(Date,1,10), AppModelID, SUM(Time) FROM DailyLogModels
-         WHERE Date >= ?1 AND Date <= ?2 AND AppModelID <> 0 AND Time > 0 GROUP BY 1, 2",
-    )?;
+    let mut s = c.prepare(&format!(
+        "SELECT substr(Date,1,10), AppModelID, MIN(SUM(Time), {DAY_CAP}) FROM DailyLogModels
+         WHERE Date >= ?1 AND Date <= ?2 AND AppModelID <> 0 AND Time > 0 GROUP BY 1, 2"
+    ))?;
     let mut rows = s.query(params![lo, hi])?;
     let mut cache = HashMap::new();
     let mut out = Vec::new();
@@ -633,7 +645,9 @@ impl Db {
             x.months = vec![0; nm];
         }
         let rows_all = all_day_rows(self, &c, kind, &de(end))?;
-        let rows: &[(NaiveDate, i64, i64)] = &rows_all;
+        // Apps left out of statistics (HideIgnoredInStats) count in no category total.
+        let rows_kept = self.without_stats_hidden(&c, kind, &rows_all)?;
+        let rows: &[(NaiveDate, i64, i64)] = rows_kept.as_deref().unwrap_or(&rows_all);
         let first_d = rows.iter().map(|r| r.0).min();
         // (category, day) seconds and the biggest record of the day per category.
         let mut cday: HashMap<(i64, NaiveDate), (i64, i64, i64)> = HashMap::new(); // secs, top id, top secs
@@ -749,7 +763,11 @@ impl Db {
                     Kind::App => day_item_rows(&c, kind, &ds(y0), &de(hi))?,
                     Kind::Site => all_day_rows(self, &c, kind, &de(hi))?.iter().filter(|r| r.0 >= y0).copied().collect(),
                 };
+                let hidden = if kind == Kind::App { self.stats_hidden(&c)? } else { Default::default() };
                 for (d, id, v) in rows {
+                    if hidden.contains(&id) {
+                        continue;
+                    }
                     *per.entry(d).or_default().entry(cat_of.get(&id).copied().unwrap_or(0)).or_default() += v;
                 }
                 for (d, m) in per {
@@ -921,10 +939,11 @@ impl Db {
             Kind::App => app_hours(&c, &ds(start), &de(end), None)?,
             Kind::Site => site_hours(&c, &ds(start), &de(end), None)?,
         };
+        let hidden = if kind == Kind::App { self.stats_hidden(&c)? } else { Default::default() };
         // Per clock hour: (all, category).
         let mut per: HashMap<NaiveDateTime, (i64, i64)> = HashMap::new();
         for (id, t, v) in rows {
-            if v <= 0 {
+            if v <= 0 || hidden.contains(&id) {
                 continue;
             }
             let h = t.date().and_hms_opt(t.hour(), 0, 0).expect("hour");
@@ -1166,9 +1185,13 @@ mod tests {
         assert_eq!(app_display("ChatGPT", "", "Codex"), "Codex");
         assert_eq!(app_display("ChatGPT", " ", " "), "ChatGPT");
         assert_eq!(app_display("x", "", &"long ".repeat(10)), "x");
-        assert_eq!(site_display("12345", "a.com", ""), "a.com");
+        assert_eq!(site_display("0 127", "127.0.0.1:5173", ""), "127.0.0.1:5173");
         assert_eq!(site_display("localhost:3000", "localhost:3000", ""), "localhost:3000");
-        assert_eq!(site_display("1 新消息", "a.com", ""), "a.com");
+        assert_eq!(site_display("App", "dev.localhost", ""), "dev.localhost");
+        assert_eq!(site_display("", "a.com", ""), "a.com");
+        // real sites whose name starts with a digit keep their title
+        assert_eq!(site_display("52pojie", "www.52pojie.cn", ""), "52pojie");
+        assert_eq!(site_display("88code", "www.88code.ai", ""), "88code");
         assert_eq!(site_display("GitHub", "github.com", "Hub"), "Hub");
         assert_eq!(registrable_domain("www.bilibili.com").as_deref(), Some("bilibili.com"));
         assert_eq!(registrable_domain("news.sina.com.cn").as_deref(), Some("sina.com.cn"));

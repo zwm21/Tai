@@ -15,7 +15,7 @@ import { api, type AppInfo, type Config } from "../lib/api";
 import { state, fail, saveConfig, toast } from "../lib/store";
 import { confirm, copyText } from "../lib/ui";
 import { openLegacyImport } from "../lib/legacy";
-import { ymd, today, addDays } from "../lib/time";
+import { ymd, today, addDays, dur } from "../lib/time";
 import { Button, EmptyState, IconButton, SearchInput, Select, Skeleton, Switch, type SelectOption } from "../components/ui";
 import { durShort } from "../lib/charts";
 import { change } from "../lib/time";
@@ -102,7 +102,7 @@ watch(
 async function refreshInfo(manual = false) {
   infoBusy.value = true;
   try {
-    info.value = await api.info();
+    info.value = await api.info(manual);
     if (manual) toast(info.value.webServerRunning ? "网站统计服务运行中" : "服务仍未启动", info.value.webServerRunning ? "info" : "error");
   } catch (e) {
     if (manual) fail(e);
@@ -175,7 +175,9 @@ const indexDetail = computed<Partial<Record<SectionId, { t: string; c?: string; 
       : info.value
         ? info.value.webServerRunning
           ? { t: "运行中", c: "var(--success)", dot: true }
-          : { t: "未启动", c: "var(--destructive)", dot: true }
+          : info.value.sandbox
+            ? { t: "测试实例" }
+            : { t: "未启动", c: "var(--destructive)", dot: true }
         : { t: "…" },
     behavior: { t: String(b.IgnoreProcessList.length + b.IgnoreURLList.length) },
     links: { t: c.Links.length ? `${live}/${c.Links.length}` : "0" },
@@ -183,7 +185,7 @@ const indexDetail = computed<Partial<Record<SectionId, { t: string; c?: string; 
   };
 });
 
-const STATUS_TEXT: Record<string, string> = { tracking: "正在记录", idle: "空闲", away: "离开中", locked: "已锁屏", paused: "已暂停记录" };
+const STATUS_TEXT: Record<string, string> = { tracking: "正在记录", idle: "空闲", away: "离开中", locked: "已锁屏", paused: "已暂停记录", error: "记录出错" };
 const statusText = computed(() => STATUS_TEXT[state.status.state] ?? "空闲");
 
 // ------------------------------------------------------------------ scroll spy
@@ -330,7 +332,63 @@ async function copyDir() {
 function openDir() {
   if (info.value) api.openPath(info.value.dataDir).catch(fail);
 }
+/** `<data root>\Log` (the data dir is the root: Data/, Log/, AppIcons/ ... sit side by side). */
+const logDir = computed(() => (info.value ? `${info.value.dataDir.replace(/[\\/]+$/, "")}\\Log` : ""));
+function openLogDir() {
+  if (logDir.value) api.openPath(logDir.value).catch(fail);
+}
+const copyingDiag = ref(false);
+async function copyDiagnostics() {
+  copyingDiag.value = true;
+  try {
+    await copyText(await api.diagnosticsText());
+    toast("已复制，贴到 issue 前请看一眼（含应用名、网站域名和文件路径）");
+  } catch (e) {
+    fail(e);
+  } finally {
+    copyingDiag.value = false;
+  }
+}
 const openUrl = (u: string) => api.openUrl(u).catch(fail);
+/** Extension install pages (#294 #388): Chrome / Edge = the store links of the 1.x discussion, Firefox = the repo folder. */
+const EXT_CHROME = "https://github.com/Planshit/Tai/discussions/279";
+const EXT_FIREFOX = "https://github.com/woijfwefw/Tai/tree/master/WebExtensions/Firefox";
+
+// ------------------------------------------------------------------ 清空已忽略应用的记录 (#383)
+const clearingIgnored = ref(false);
+const ignoreRules = computed(() => {
+  const b = cfg.value?.Behavior;
+  return !!b && [...b.IgnoreProcessList, ...b.IgnoreURLList].some((s) => s.trim());
+});
+async function clearIgnored() {
+  if (pending) await doSave(); // the backend matches the saved lists
+  clearingIgnored.value = true;
+  try {
+    const d = await api.ignoredData();
+    const parts = [
+      ...(d.apps ? [`${d.apps} 个应用（共 ${dur(d.appSeconds)}）`] : []),
+      ...(d.sites ? [`${d.sites} 个网站（共 ${dur(d.siteSeconds)}）`] : []),
+    ];
+    if (!parts.length) {
+      toast("已忽略的应用和网址没有记录");
+      return;
+    }
+    const ok = await confirm(
+      "清空已忽略应用的记录",
+      `忽略名单匹配到 ${parts.join("、")}，将删除它们的全部记录。应用和网站本身会保留。此操作无法撤销。`,
+      { ok: "清空", danger: true },
+    );
+    if (!ok) return;
+    const r = await api.clearIgnored();
+    state.tick++;
+    reloadUsage();
+    toast(`已清空 ${r.apps + r.sites} 项的记录`);
+  } catch (e) {
+    fail(e);
+  } finally {
+    clearingIgnored.value = false;
+  }
+}
 
 const expRows = computed(() => sliceDays(usage.days.value, expStart.value, expEnd.value));
 const clearRows = computed(() => sliceDays(usage.days.value, clearStart.value, clearEnd.value));
@@ -488,20 +546,27 @@ const REGEX_FOOT = "条目包含 ^ $ . * + ? ( ) [ ] { } | \\ 等字符时按正
 
         <!-- 网站统计 -->
         <SettingSection id="web" :accent="SECTION_ACCENT.web" title="网站统计" description="浏览器扩展与本机服务" footer="浏览器扩展通过本机端口 8908 与 Tai 通信，数据只保存在本机。">
-          <SettingRow icon="globe" label="启用网站浏览统计" description="需要安装浏览器扩展（Chrome / Edge / Firefox）" keywords="浏览器 扩展 插件 网页">
+          <SettingRow icon="globe" label="启用网站浏览统计" keywords="浏览器 扩展 插件 网页 安装 chrome edge firefox 火狐">
+            <template #description>
+              需要安装浏览器扩展：<button type="button" class="lnk" @click="openUrl(EXT_CHROME)">Chrome / Edge</button> ·
+              <button type="button" class="lnk" @click="openUrl(EXT_FIREFOX)">Firefox</button>
+            </template>
             <template #control><Switch v-model="cfg.General.IsWebEnabled" size="sm" /></template>
           </SettingRow>
           <SettingRow
             v-if="cfg.General.IsWebEnabled"
             icon="activity"
-            :tone="info && !info.webServerRunning ? 'danger' : 'neutral'"
+            :tone="info && !info.webServerRunning && !info.sandbox ? 'danger' : 'neutral'"
             label="服务状态"
             keywords="端口 8908 websocket 服务"
           >
             <template #description>
               <span v-if="!info" class="stt muted"><span class="sd idle" />检测中…</span>
               <span v-else-if="info.webServerRunning" class="stt ok"><span class="sd" />运行中 · <span class="mono">ws://127.0.0.1:8908</span></span>
-              <span v-else class="stt bad"><span class="sd" />未启动 · 端口 8908 可能被占用</span>
+              <span v-else-if="info.sandbox" class="stt muted"><span class="sd idle" />测试实例不启动服务</span>
+              <span v-else-if="info.webError === 'inUse'" class="stt bad"><span class="sd" />未启动 · 端口 8908 被其他程序占用，关掉后点刷新</span>
+              <span v-else-if="info.webError === 'reserved'" class="stt bad"><span class="sd" />未启动 · 端口 8908 被系统保留或无权限（常见于开了 WSL / Hyper-V），详情见日志</span>
+              <span v-else class="stt bad"><span class="sd" />未启动 · 详情见日志</span>
             </template>
             <template #control>
               <Button size="sm" variant="ghost" icon="refresh" :loading="infoBusy" @click="refreshInfo(true)">刷新</Button>
@@ -514,6 +579,9 @@ const REGEX_FOOT = "条目包含 ^ $ . * + ? ( ) [ ] { } | \\ 等字符时按正
           <template #chart><RuleStats :rows="ruleRows" @pick="pickRule" /></template>
           <SettingRow icon="coffee" label="离开时停止计时" description="5 分钟无键鼠操作且没有声音播放时视为离开；锁屏、睡眠时始终停止计时" keywords="离开 空闲 睡眠 锁屏">
             <template #control><Switch v-model="cfg.Behavior.IsSleepWatch" size="sm" /></template>
+          </SettingRow>
+          <SettingRow icon="filter" label="统计里不算已忽略的应用" description="概览、排行、图表和分类总时长里去掉忽略名单中的应用；明细页仍可显示" keywords="忽略 统计 排行 总时长">
+            <template #control><Switch v-model="cfg.General.HideIgnoredInStats" size="sm" /></template>
           </SettingRow>
           <SettingRow data-rule="ignore-app" icon="eyeoff" label="忽略应用" description="匹配进程名或完整路径，支持正则表达式" :keywords="`忽略 进程 正则 ${cfg.Behavior.IgnoreProcessList.join(' ')}`" stack>
             <StringList
@@ -532,6 +600,17 @@ const REGEX_FOOT = "条目包含 ^ $ . * + ? ( ) [ ] { } | \\ 等字符时按正
               empty-text="没有忽略的网址"
               io
             />
+          </SettingRow>
+          <SettingRow
+            icon="trash"
+            tone="danger"
+            label="清空已忽略应用的记录"
+            :description="cfg.Behavior.IgnoreURLList.some((s) => s.trim()) ? '删除忽略名单匹配到的应用和网址的全部记录' : '删除忽略名单匹配到的应用的全部记录'"
+            keywords="忽略 清空 删除 记录 清除"
+          >
+            <template #control>
+              <Button size="sm" variant="destructive" icon="trash" :loading="clearingIgnored" :disabled="!ignoreRules" @click="clearIgnored">清空…</Button>
+            </template>
           </SettingRow>
           <SettingRow
             data-rule="whitelist"
@@ -554,7 +633,7 @@ const REGEX_FOOT = "条目包含 ^ $ . * + ? ( ) [ ] { } | \\ 等字符时按正
         </SettingSection>
 
         <!-- 关联 -->
-        <SettingSection id="links" :accent="SECTION_ACCENT.links" title="关联" :description="`${cfg.Links.length} 组 · ${cfg.Links.filter((l) => l.ProcessList.length >= 2).length} 组生效`" footer="关联中的任一应用在前台计时时，同组其他正在运行的应用也会同步计时。例如：写代码时同时统计终端。每组至少需要两个进程名才会生效。">
+        <SettingSection id="links" :accent="SECTION_ACCENT.links" title="关联" :description="`${cfg.Links.length} 组 · ${cfg.Links.filter((l) => l.ProcessList.length >= 2).length} 组生效`" footer="关联中的任一应用在前台计时时，同组其他正在运行的应用也会同步计时，例如写代码时同时统计终端。同步计的时间只显示在该应用的详情里，不算进总时长。每组至少需要两个进程名才会生效。">
           <LinkGroups v-model="cfg.Links" />
         </SettingSection>
 
@@ -631,6 +710,16 @@ const REGEX_FOOT = "条目包含 ^ $ . * + ? ( ) [ ] { } | \\ 等字符时按正
           </SettingRow>
           <SettingRow icon="code" label="项目主页" description="github.com/woijfwefw/Tai" keywords="github 主页" clickable external @click="openUrl('https://github.com/woijfwefw/Tai')" />
           <SettingRow icon="message" label="问题反馈" description="提交 Bug 或功能建议" keywords="issues bug 反馈" clickable external @click="openUrl('https://github.com/woijfwefw/Tai/issues')" />
+          <SettingRow icon="file" label="日志" description="每天一个文件，保留 30 天" keywords="日志 log 排查 诊断">
+            <template #control>
+              <Button size="sm" icon="folderopen" :disabled="!info" @click="openLogDir">打开日志目录</Button>
+            </template>
+          </SettingRow>
+          <SettingRow icon="copy" label="诊断信息" description="版本、系统、开关状态和最近 200 行日志，反馈问题时附上" keywords="诊断 日志 反馈 issue 排查">
+            <template #control>
+              <Button size="sm" icon="copy" :disabled="copyingDiag" @click="copyDiagnostics">复制诊断信息</Button>
+            </template>
+          </SettingRow>
           <SettingRow icon="power" tone="danger" label="退出 Tai" description="退出后将停止统计" keywords="退出 关闭">
             <template #control>
               <Button size="sm" variant="destructive" icon="power" @click="api.quit()">退出</Button>
@@ -786,6 +875,9 @@ const REGEX_FOOT = "条目包含 ^ $ . * + ? ( ) [ ] { } | \\ 等字符时按正
 .b-dot.paused {
   background: var(--negative);
 }
+.b-dot.error {
+  background: var(--destructive);
+}
 .ilist {
   display: flex;
   flex-direction: column;
@@ -868,6 +960,21 @@ const REGEX_FOOT = "条目包含 ^ $ . * + ? ( ) [ ] { } | \\ 等字符时按正
 }
 .sd.idle {
   background: var(--subtle-foreground);
+}
+.stt.muted {
+  color: var(--muted-foreground);
+}
+/* inline text link inside a row description */
+.lnk {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--primary);
+  cursor: pointer;
+}
+.lnk:hover {
+  text-decoration: underline;
 }
 .path {
   display: block;

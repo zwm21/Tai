@@ -1,8 +1,16 @@
 //! Plain data types shared by the core and the UI (serialized camelCase for the frontend).
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, Serializer};
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+/// Description shown instead of the stored one for processes whose own file description misleads. #408: WSLg windows
+/// (Linux GUI apps under WSL) run inside `msrdc`, the Remote Desktop client, so they showed up as "远程桌面" for people
+/// who never used Remote Desktop. Display only: never written to the database (1.x keeps reading the real one).
+pub fn description_hint(process: &str) -> Option<&'static str> {
+    process.eq_ignore_ascii_case("msrdc").then_some("WSL 或远程桌面窗口")
+}
+
+/// Serialized with [`description_hint`] applied to `description` (see the manual `Serialize` impl below).
+#[derive(Debug, Clone, Default, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct App {
     pub id: i64,
@@ -16,15 +24,48 @@ pub struct App {
 }
 
 impl App {
+    /// The description to show: [`description_hint`] when there is one, else the stored description.
+    pub fn shown_description(&self) -> &str {
+        description_hint(&self.name).unwrap_or(&self.description)
+    }
+
     /// Display name: alias, then description, then process name (same order as the C# UI).
     pub fn display_name(&self) -> &str {
         if !self.alias.is_empty() {
             &self.alias
-        } else if !self.description.is_empty() {
-            &self.description
+        } else if !self.shown_description().is_empty() {
+            self.shown_description()
         } else {
             &self.name
         }
+    }
+}
+
+impl Serialize for App {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        #[derive(Serialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Out<'a> {
+            id: i64,
+            name: &'a str,
+            alias: &'a str,
+            description: &'a str,
+            file: &'a str,
+            category_id: i64,
+            icon_file: &'a str,
+            total_time: i64,
+        }
+        Out {
+            id: self.id,
+            name: &self.name,
+            alias: &self.alias,
+            description: self.shown_description(),
+            file: &self.file,
+            category_id: self.category_id,
+            icon_file: &self.icon_file,
+            total_time: self.total_time,
+        }
+        .serialize(s)
     }
 }
 
@@ -78,6 +119,19 @@ impl AppUsage {
     }
 }
 
+/// What [`crate::Db::clear_ignored`] removes (or removed): apps matched by the ignore list that have recorded time,
+/// and sites with browse rows of URLs matched by the user's URL ignore list. Seconds are capped like every read.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IgnoredData {
+    pub apps: usize,
+    pub app_seconds: i64,
+    pub sites: usize,
+    pub site_seconds: i64,
+    /// The URL ignore list has usable rules (sites are part of the clear).
+    pub url_rules: bool,
+}
+
 /// A website with its total seconds in some range.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -128,4 +182,30 @@ pub struct PageVisit {
     pub title: String,
     pub log_time: String,
     pub seconds: i64,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// #408: msrdc shows the WSL hint (serialized and as display name) but keeps its stored description; an alias
+    /// still wins; other apps are untouched.
+    #[test]
+    fn msrdc_gets_a_description_hint() {
+        let a = App { id: 1, name: "msrdc".into(), description: "Remote Desktop".into(), ..Default::default() };
+        assert_eq!(a.display_name(), "WSL 或远程桌面窗口");
+        let v = serde_json::to_value(&a).unwrap();
+        assert_eq!(v["description"], "WSL 或远程桌面窗口");
+        assert_eq!(v["categoryId"], 0);
+        assert_eq!(v["totalTime"], 0);
+        assert_eq!(a.description, "Remote Desktop", "the stored value is unchanged");
+        let aliased = App { alias: "Ubuntu".into(), ..a.clone() };
+        assert_eq!(aliased.display_name(), "Ubuntu");
+        let other = App { name: "mstsc".into(), description: "远程桌面连接".into(), ..Default::default() };
+        assert_eq!(serde_json::to_value(&other).unwrap()["description"], "远程桌面连接");
+        assert_eq!(description_hint("MSRDC"), Some("WSL 或远程桌面窗口"));
+        // round trip through the frontend shape
+        let back: App = serde_json::from_value(v).unwrap();
+        assert_eq!(back.name, "msrdc");
+    }
 }

@@ -14,16 +14,17 @@ use crate::AppState;
 
 type R<T> = Result<T, String>;
 
-fn e<E: std::fmt::Display>(err: E) -> String {
-    format!("{err:#}")
+/// Error mapper: the message for the frontend, logged at warn with the command name (L7).
+fn e<E: std::fmt::Display>(cmd: &'static str) -> impl FnOnce(E) -> String {
+    crate::diagnostics::ipc_err(cmd)
 }
 
 fn d(s: &str) -> R<NaiveDate> {
-    NaiveDate::parse_from_str(s, "%Y-%m-%d").map_err(|_| format!("bad date: {s}"))
+    NaiveDate::parse_from_str(s, "%Y-%m-%d").map_err(|_| crate::diagnostics::ipc_fail("(argument)", format!("bad date: {s}")))
 }
 
 fn dt(s: &str) -> R<NaiveDateTime> {
-    tai_core::db::parse_dt(s).ok_or_else(|| format!("bad datetime: {s}"))
+    tai_core::db::parse_dt(s).ok_or_else(|| crate::diagnostics::ipc_fail("(argument)", format!("bad datetime: {s}")))
 }
 
 fn shared(st: &State<AppState>) -> Arc<Shared> {
@@ -45,8 +46,13 @@ pub fn get_config(st: State<AppState>) -> Config {
 #[tauri::command]
 pub fn save_config(app: AppHandle, st: State<AppState>, config: Config) -> R<()> {
     let old = st.shared.config.read().clone();
-    config.save(&st.config_path).map_err(e)?;
+    config.save(&st.config_path).map_err(e("save_config"))?;
+    let diff = config.switch_diff(&old);
+    if !diff.is_empty() {
+        log::info!("settings saved: {}", diff.join(", "));
+    }
     st.shared.set_config(config.clone());
+    crate::diagnostics::apply_level(&config);
     if old.general.is_startatboot != config.general.is_startatboot {
         crate::set_autostart(&app, config.general.is_startatboot);
     }
@@ -62,27 +68,44 @@ pub struct AppInfo {
     version: String,
     data_dir: String,
     web_server_running: bool,
+    /// Why the server did not start: "inUse" (another program holds 127.0.0.1:8908), "reserved" (Windows reserves the
+    /// port / access denied), "other"; None = running or switched off.
+    web_error: Option<&'static str>,
+    /// Test instance (`TAI_ROOT`): never starts the extension server.
+    sandbox: bool,
 }
 
+/// `retry`: when web stats are on and the server is not running, try to start it again first (设置 › 服务状态 ›
+/// 刷新, after the user freed the port).
 #[tauri::command]
-pub fn app_info(app: AppHandle, st: State<AppState>) -> AppInfo {
+pub fn app_info(app: AppHandle, st: State<AppState>, retry: Option<bool>) -> AppInfo {
+    if retry.unwrap_or(false) && !crate::is_sandbox() && st.web.lock().is_none() && st.shared.config.read().general.is_web_enabled {
+        log::info!("web server: retry start (manual refresh)");
+        crate::apply_web_server(&app, true);
+    }
     AppInfo {
         version: app.package_info().version.to_string(),
         data_dir: st.shared.data_dir.display().to_string(),
         web_server_running: st.web.lock().is_some(),
+        web_error: st.web_error.lock().map(crate::WebError::code),
+        sandbox: crate::is_sandbox(),
     }
 }
 
 // ------------------------------------------------------------------ apps
 
 #[tauri::command]
-pub fn app_usage(st: State<AppState>, start: String, end: String, take: Option<usize>, skip: Option<usize>) -> R<Vec<AppUsage>> {
-    shared(&st).db.app_usage(d(&start)?, d(&end)?, take, skip.unwrap_or(0)).map_err(e)
+/// `include_ignored`: also apps left out of statistics (明细 charts).
+pub fn app_usage(st: State<AppState>, start: String, end: String, take: Option<usize>, skip: Option<usize>, include_ignored: Option<bool>) -> R<Vec<AppUsage>> {
+    shared(&st)
+        .db
+        .app_usage_with(d(&start)?, d(&end)?, take, skip.unwrap_or(0), include_ignored.unwrap_or(false))
+        .map_err(e("app_usage"))
 }
 
 #[tauri::command]
 pub fn app_usage_in_hour(st: State<AppState>, hour: String) -> R<Vec<AppUsage>> {
-    shared(&st).db.app_usage_in_hour(dt(&hour)?).map_err(e)
+    shared(&st).db.app_usage_in_hour(dt(&hour)?).map_err(e("app_usage_in_hour"))
 }
 
 #[derive(Serialize)]
@@ -101,11 +124,11 @@ pub fn app_summary(st: State<AppState>, start: String, end: String, prev_start: 
     let db = &shared(&st).db;
     let (s, en, ps, pe) = (d(&start)?, d(&end)?, d(&prev_start)?, d(&prev_end)?);
     Ok(Summary {
-        total_seconds: db.total_seconds(s, en).map_err(e)?,
-        app_count: db.app_count(s, en).map_err(e)?,
-        prev_total_seconds: db.total_seconds(ps, pe).map_err(e)?,
-        prev_app_count: db.app_count(ps, pe).map_err(e)?,
-        top: db.app_usage(s, en, Some(1), 0).map_err(e)?.into_iter().next(),
+        total_seconds: db.total_seconds(s, en).map_err(e("app_summary"))?,
+        app_count: db.app_count(s, en).map_err(e("app_summary"))?,
+        prev_total_seconds: db.total_seconds(ps, pe).map_err(e("app_summary"))?,
+        prev_app_count: db.app_count(ps, pe).map_err(e("app_summary"))?,
+        top: db.app_usage(s, en, Some(1), 0).map_err(e("app_summary"))?.into_iter().next(),
     })
 }
 
@@ -118,9 +141,9 @@ pub fn app_series(st: State<AppState>, kind: String, start: String, end: String,
         "hour" => db.hourly(s, app_id),
         "day" => db.daily(s, d(&end)?, app_id),
         "month" => db.monthly(chrono::Datelike::year(&s), app_id),
-        _ => return Err(format!("bad kind {kind}")),
+        _ => return Err(crate::diagnostics::ipc_fail("(argument)", format!("bad kind {kind}"))),
     }
-    .map_err(e)
+    .map_err(e("app_series"))
 }
 
 #[tauri::command]
@@ -131,40 +154,40 @@ pub fn category_series(st: State<AppState>, kind: String, start: String, end: St
         "hour" => db.category_hourly(s),
         "day" => db.category_daily(s, d(&end)?),
         "month" => db.category_monthly(chrono::Datelike::year(&s)),
-        _ => return Err(format!("bad kind {kind}")),
+        _ => return Err(crate::diagnostics::ipc_fail("(argument)", format!("bad kind {kind}"))),
     }
-    .map_err(e)
+    .map_err(e("category_series"))
 }
 
 #[tauri::command]
 pub fn category_totals(st: State<AppState>, start: String, end: String) -> R<Vec<CategoryTotal>> {
-    shared(&st).db.category_totals(d(&start)?, d(&end)?).map_err(e)
+    shared(&st).db.category_totals(d(&start)?, d(&end)?).map_err(e("category_totals"))
 }
 
 #[tauri::command]
 pub fn all_apps(st: State<AppState>) -> R<Vec<App>> {
-    shared(&st).db.all_apps().map_err(e)
+    shared(&st).db.all_apps().map_err(e("all_apps"))
 }
 
 #[tauri::command]
 pub fn get_app(st: State<AppState>, id: i64) -> R<Option<App>> {
-    shared(&st).db.app_by_id(id).map_err(e)
+    shared(&st).db.app_by_id(id).map_err(e("get_app"))
 }
 
 #[tauri::command]
 pub fn apps_by_category(st: State<AppState>, category_id: i64) -> R<Vec<App>> {
-    shared(&st).db.apps_by_category(category_id).map_err(e)
+    shared(&st).db.apps_by_category(category_id).map_err(e("apps_by_category"))
 }
 
 #[tauri::command]
 pub fn set_app_category(st: State<AppState>, app_ids: Vec<i64>, category_id: i64) -> R<()> {
-    shared(&st).db.set_app_category(&app_ids, category_id).map_err(e)
+    shared(&st).db.set_app_category(&app_ids, category_id).map_err(e("set_app_category"))
 }
 
 #[tauri::command]
 pub fn set_app_alias(st: State<AppState>, app_id: i64, alias: String) -> R<()> {
     let alias: String = alias.trim().chars().take(15).collect();
-    shared(&st).db.set_app_alias(app_id, &alias).map_err(e)
+    shared(&st).db.set_app_alias(app_id, &alias).map_err(e("set_app_alias"))
 }
 
 /// Clear an app's stats; `month` = "yyyy-MM" for one month, None for everything.
@@ -177,7 +200,7 @@ pub fn clear_app(st: State<AppState>, app_id: i64, month: Option<String>) -> R<(
         }
         None => None,
     };
-    shared(&st).db.clear_app(app_id, m).map_err(e)
+    shared(&st).db.clear_app(app_id, m).map_err(e("clear_app"))
 }
 
 #[derive(Serialize)]
@@ -215,7 +238,7 @@ fn toggle_list(app: &AppHandle, st: &State<AppState>, which: &str, value: String
         "ignoreProcess" => &mut cfg.behavior.ignore_process_list,
         "ignoreUrl" => &mut cfg.behavior.ignore_url_list,
         "whiteList" => &mut cfg.behavior.process_white_list,
-        _ => return Err(format!("bad list {which}")),
+        _ => return Err(crate::diagnostics::ipc_fail("(argument)", format!("bad list {which}"))),
     };
     list.retain(|v| v != &value);
     if on {
@@ -246,7 +269,7 @@ pub fn add_to_link(app: AppHandle, st: State<AppState>, link_name: String, proce
 
 #[tauri::command]
 pub fn categories(st: State<AppState>) -> R<Vec<Category>> {
-    shared(&st).db.categories().map_err(e)
+    shared(&st).db.categories().map_err(e("categories"))
 }
 
 #[tauri::command]
@@ -256,33 +279,33 @@ pub fn save_category(st: State<AppState>, category: Category) -> R<i64> {
     if name.is_empty() {
         return Err("分类名称不能为空".into());
     }
-    if db.categories().map_err(e)?.iter().any(|c| c.name == name && c.id != category.id) {
+    if db.categories().map_err(e("save_category"))?.iter().any(|c| c.name == name && c.id != category.id) {
         return Err("分类名称已存在".into());
     }
     let c = Category { name: name.to_string(), ..category };
     if c.id == 0 {
-        db.create_category(&c).map_err(e)
+        db.create_category(&c).map_err(e("save_category"))
     } else {
-        db.update_category(&c).map_err(e)?;
+        db.update_category(&c).map_err(e("save_category"))?;
         Ok(c.id)
     }
 }
 
 #[tauri::command]
 pub fn delete_category(st: State<AppState>, id: i64) -> R<()> {
-    shared(&st).db.delete_category(id).map_err(e)
+    shared(&st).db.delete_category(id).map_err(e("delete_category"))
 }
 
 // ------------------------------------------------------------------ web
 
 #[tauri::command]
 pub fn site_usage(st: State<AppState>, start: String, end: String, take: Option<usize>, skip: Option<usize>) -> R<Vec<SiteUsage>> {
-    shared(&st).db.site_usage(d(&start)?, d(&end)?, take, skip.unwrap_or(0)).map_err(e)
+    shared(&st).db.site_usage(d(&start)?, d(&end)?, take, skip.unwrap_or(0)).map_err(e("site_usage"))
 }
 
 #[tauri::command]
 pub fn site_usage_in_hour(st: State<AppState>, hour: String) -> R<Vec<SiteUsage>> {
-    shared(&st).db.site_usage_in_hour(dt(&hour)?).map_err(e)
+    shared(&st).db.site_usage_in_hour(dt(&hour)?).map_err(e("site_usage_in_hour"))
 }
 
 #[derive(Serialize)]
@@ -299,8 +322,8 @@ pub struct WebSummary {
 #[tauri::command]
 pub fn web_summary(st: State<AppState>, start: String, end: String, prev_start: String, prev_end: String) -> R<WebSummary> {
     let db = &shared(&st).db;
-    let (t, s, p) = db.web_totals(d(&start)?, d(&end)?).map_err(e)?;
-    let (pt, ps, pp) = db.web_totals(d(&prev_start)?, d(&prev_end)?).map_err(e)?;
+    let (t, s, p) = db.web_totals(d(&start)?, d(&end)?).map_err(e("web_summary"))?;
+    let (pt, ps, pp) = db.web_totals(d(&prev_start)?, d(&prev_end)?).map_err(e("web_summary"))?;
     Ok(WebSummary { total_seconds: t, sites: s, pages: p, prev_total_seconds: pt, prev_sites: ps, prev_pages: pp })
 }
 
@@ -312,55 +335,55 @@ pub fn web_series(st: State<AppState>, kind: String, start: String, end: String,
         "hour" => db.web_series(s, s, site_id),
         "day" => db.web_series(s, d(&end)?, site_id),
         "month" => db.web_monthly(chrono::Datelike::year(&s), site_id),
-        _ => return Err(format!("bad kind {kind}")),
+        _ => return Err(crate::diagnostics::ipc_fail("(argument)", format!("bad kind {kind}"))),
     }
-    .map_err(e)
+    .map_err(e("web_series"))
 }
 
 #[tauri::command]
 pub fn web_category_series(st: State<AppState>, start: String, end: String) -> R<Vec<CategoryBucket>> {
-    shared(&st).db.web_category_series(d(&start)?, d(&end)?).map_err(e)
+    shared(&st).db.web_category_series(d(&start)?, d(&end)?).map_err(e("web_category_series"))
 }
 
 #[tauri::command]
 pub fn web_category_totals(st: State<AppState>, start: String, end: String) -> R<Vec<CategoryTotal>> {
-    shared(&st).db.web_category_totals(d(&start)?, d(&end)?).map_err(e)
+    shared(&st).db.web_category_totals(d(&start)?, d(&end)?).map_err(e("web_category_totals"))
 }
 
 #[tauri::command]
 pub fn get_site(st: State<AppState>, id: i64) -> R<Option<WebSite>> {
-    shared(&st).db.site_by_id(id).map_err(e)
+    shared(&st).db.site_by_id(id).map_err(e("get_site"))
 }
 
 #[tauri::command]
 pub fn page_visits(st: State<AppState>, start: String, end: String, site_id: i64) -> R<Vec<PageVisit>> {
-    shared(&st).db.page_visits(d(&start)?, d(&end)?, site_id).map_err(e)
+    shared(&st).db.page_visits(d(&start)?, d(&end)?, site_id).map_err(e("page_visits"))
 }
 
 #[tauri::command]
 pub fn all_sites(st: State<AppState>) -> R<Vec<WebSite>> {
-    shared(&st).db.all_sites().map_err(e)
+    shared(&st).db.all_sites().map_err(e("all_sites"))
 }
 
 #[tauri::command]
 pub fn sites_by_category(st: State<AppState>, category_id: i64) -> R<Vec<WebSite>> {
-    shared(&st).db.sites_by_category(category_id).map_err(e)
+    shared(&st).db.sites_by_category(category_id).map_err(e("sites_by_category"))
 }
 
 #[tauri::command]
 pub fn set_site_category(st: State<AppState>, site_ids: Vec<i64>, category_id: i64) -> R<()> {
-    shared(&st).db.set_site_category(&site_ids, category_id).map_err(e)
+    shared(&st).db.set_site_category(&site_ids, category_id).map_err(e("set_site_category"))
 }
 
 #[tauri::command]
 pub fn set_site_alias(st: State<AppState>, site_id: i64, alias: String) -> R<()> {
     let alias: String = alias.trim().chars().take(15).collect();
-    shared(&st).db.set_site_alias(site_id, &alias).map_err(e)
+    shared(&st).db.set_site_alias(site_id, &alias).map_err(e("set_site_alias"))
 }
 
 #[tauri::command]
 pub fn clear_site(st: State<AppState>, site_id: i64) -> R<()> {
-    shared(&st).db.clear_site(site_id).map_err(e)
+    shared(&st).db.clear_site(site_id).map_err(e("clear_site"))
 }
 
 #[tauri::command]
@@ -372,7 +395,7 @@ pub fn url_ignore_state(st: State<AppState>, domain: String) -> IgnoreState {
 
 #[tauri::command]
 pub fn web_categories(st: State<AppState>) -> R<Vec<WebCategory>> {
-    shared(&st).db.web_categories().map_err(e)
+    shared(&st).db.web_categories().map_err(e("web_categories"))
 }
 
 #[tauri::command]
@@ -382,7 +405,7 @@ pub fn save_web_category(st: State<AppState>, category: WebCategory) -> R<i64> {
     if name.is_empty() {
         return Err("分类名称不能为空".into());
     }
-    let all = db.web_categories().map_err(e)?;
+    let all = db.web_categories().map_err(e("save_web_category"))?;
     if all.iter().any(|c| c.name == name && c.id != category.id) {
         return Err("分类名称已存在".into());
     }
@@ -391,65 +414,79 @@ pub fn save_web_category(st: State<AppState>, category: WebCategory) -> R<i64> {
     }
     let c = WebCategory { name: name.to_string(), ..category };
     if c.id == 0 {
-        db.create_web_category(&c).map_err(e)
+        db.create_web_category(&c).map_err(e("save_web_category"))
     } else {
-        db.update_web_category(&c).map_err(e)?;
+        db.update_web_category(&c).map_err(e("save_web_category"))?;
         Ok(c.id)
     }
 }
 
 #[tauri::command]
 pub fn delete_web_category(st: State<AppState>, id: i64) -> R<()> {
-    shared(&st).db.delete_web_category(id).map_err(e)
+    shared(&st).db.delete_web_category(id).map_err(e("delete_web_category"))
 }
 
 // ------------------------------------------------------------------ data management
 
 #[tauri::command]
 pub fn clear_range(st: State<AppState>, start: String, end: String) -> R<()> {
-    shared(&st).db.clear_range(d(&start)?, d(&end)?).map_err(e)
+    shared(&st).db.clear_range(d(&start)?, d(&end)?).map_err(e("clear_range"))
+}
+
+/// What 清空已忽略应用的记录 would remove under the current ignore lists (#383).
+#[tauri::command]
+pub fn ignored_data(st: State<AppState>) -> R<IgnoredData> {
+    let rule = tai_core::filter::Filter::new(&st.shared.config.read().behavior);
+    shared(&st).db.ignored_data(&rule).map_err(e("ignored_data"))
+}
+
+/// Delete the records of the apps / sites currently matched by the ignore lists (#383); returns what was removed.
+#[tauri::command]
+pub fn clear_ignored(st: State<AppState>) -> R<IgnoredData> {
+    let rule = tai_core::filter::Filter::new(&st.shared.config.read().behavior);
+    shared(&st).db.clear_ignored(&rule).map_err(e("clear_ignored"))
 }
 
 #[tauri::command]
 pub fn export_data(st: State<AppState>, dir: String, start: String, end: String) -> R<Vec<String>> {
     tai_core::export::export(&shared(&st).db, std::path::Path::new(&dir), d(&start)?, d(&end)?)
         .map(|v| v.into_iter().map(|p| p.display().to_string()).collect())
-        .map_err(e)
+        .map_err(e("export_data"))
 }
 
 /// Read a user-picked text file (list import). Size-limited.
 #[tauri::command]
 pub fn read_text_file(path: String) -> R<String> {
-    let meta = std::fs::metadata(&path).map_err(e)?;
+    let meta = std::fs::metadata(&path).map_err(e("read_text_file"))?;
     if meta.len() > 4 * 1024 * 1024 {
         return Err("文件过大".into());
     }
-    std::fs::read_to_string(&path).map_err(e)
+    std::fs::read_to_string(&path).map_err(e("read_text_file"))
 }
 
 /// Write a user-picked text file (list export).
 #[tauri::command]
 pub fn write_text_file(path: String, content: String) -> R<()> {
-    std::fs::write(&path, content).map_err(e)
+    std::fs::write(&path, content).map_err(e("write_text_file"))
 }
 
 // ------------------------------------------------------------------ shell actions
 
 #[tauri::command]
 pub fn open_path(path: String) -> R<()> {
-    std::process::Command::new("explorer").arg(&path).spawn().map(|_| ()).map_err(e)
+    std::process::Command::new("explorer").arg(&path).spawn().map(|_| ()).map_err(e("open_path"))
 }
 
 #[tauri::command]
 pub fn reveal_in_folder(path: String) -> R<()> {
-    std::process::Command::new("explorer").arg(format!("/select,{path}")).spawn().map(|_| ()).map_err(e)
+    std::process::Command::new("explorer").arg(format!("/select,{path}")).spawn().map(|_| ()).map_err(e("reveal_in_folder"))
 }
 
 /// Open an http(s) URL in the default browser.
 #[tauri::command]
 pub fn open_url(url: String) -> R<()> {
     let url = if url.starts_with("http://") || url.starts_with("https://") { url } else { format!("http://{url}") };
-    std::process::Command::new("rundll32").args(["url.dll,FileProtocolHandler", &url]).spawn().map(|_| ()).map_err(e)
+    std::process::Command::new("rundll32").args(["url.dll,FileProtocolHandler", &url]).spawn().map(|_| ()).map_err(e("open_url"))
 }
 
 #[tauri::command]
@@ -460,6 +497,8 @@ pub fn show_main(app: AppHandle) {
 #[tauri::command]
 pub fn quit(app: AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
+        // Read the geometry while the window is still visible (#392); ExitRequested saves it.
+        crate::track_geometry(&w.as_ref().window());
         let _ = w.hide();
     }
     app.exit(0);

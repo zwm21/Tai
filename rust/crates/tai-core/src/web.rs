@@ -167,9 +167,10 @@ impl Db {
     pub fn delete_web_category(&self, id: i64) -> Result<()> {
         let mut c = self.conn();
         let tx = c.transaction()?;
-        tx.execute("UPDATE WebSiteModels SET CategoryID=0 WHERE CategoryID=?1", [id])?;
-        tx.execute("DELETE FROM WebSiteCategoryModels WHERE ID=?1", [id])?;
+        let moved = tx.execute("UPDATE WebSiteModels SET CategoryID=0 WHERE CategoryID=?1", [id])?;
+        let n = tx.execute("DELETE FROM WebSiteCategoryModels WHERE ID=?1", [id])?;
         tx.commit()?;
+        log::info!("delete site category {id}: {n} deleted, {moved} site(s) moved to uncategorized");
         Ok(())
     }
 
@@ -326,9 +327,11 @@ impl Db {
     pub fn clear_site(&self, site_id: i64) -> Result<()> {
         let mut c = self.conn();
         let tx = c.transaction()?;
-        tx.execute("DELETE FROM WebBrowseLogModels WHERE SiteId=?1", [site_id])?;
+        let domain: String = tx.query_row("SELECT Domain FROM WebSiteModels WHERE ID=?1", [site_id], |r| r.get(0)).unwrap_or_default();
+        let n = tx.execute("DELETE FROM WebBrowseLogModels WHERE SiteId=?1", [site_id])?;
         tx.execute("UPDATE WebSiteModels SET Duration=0 WHERE ID=?1", [site_id])?;
         tx.commit()?;
+        log::info!("clear site {site_id} ({domain}): {n} browse row(s) deleted");
         drop(c);
         self.web_changed();
         Ok(())

@@ -2,6 +2,7 @@
 import TopBar from "./components/TopBar.vue";
 import Overlay from "./components/Overlay.vue";
 import LegacyImport from "./components/LegacyImport.vue";
+import NewCategoryHost from "./components/NewCategoryHost.vue";
 import { computed, ref } from "vue";
 import { useRoute } from "vue-router";
 
@@ -30,6 +31,7 @@ function resetScroll() {
     </main>
     <Overlay />
     <LegacyImport />
+    <NewCategoryHost />
   </div>
 </template>
 

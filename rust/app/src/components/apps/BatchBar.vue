@@ -33,7 +33,7 @@ function pick(id: number | null) {
       <template #trigger="{ toggle }">
         <button type="button" class="bb" :disabled="busy" @click="toggle">改分类<Icon name="down" :size="10" :stroke="2.2" /></button>
       </template>
-      <CatPicker :cats="cats" :current="null" check @pick="pick" />
+      <CatPicker :cats="cats" :current="null" check create @pick="pick" />
     </Popover>
     <button type="button" class="bb ghost" :disabled="busy" @click="emit('ignore')">忽略</button>
     <button type="button" class="bb ghost" @click="emit('clear')">取消</button>

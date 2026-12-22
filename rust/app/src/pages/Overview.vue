@@ -207,6 +207,11 @@ function reload() {
   clearCaches();
   load(true);
 }
+// 「统计里不算已忽略的应用」 or the ignore list changed: every total / ranking / chart changes (tai-core recomputes)
+watch(
+  () => JSON.stringify([state.config?.General.HideIgnoredInStats, state.config?.Behavior.IgnoreProcessList]),
+  () => reload(),
+);
 
 // ------------------------------------------------------------------ shared derived
 /** week or custom range: multi-day views (a custom range is handled like the week, §9.8.5 E) */

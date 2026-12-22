@@ -10,7 +10,7 @@ use crate::AppState;
 type R<T> = Result<T, String>;
 
 fn d(s: &str) -> R<NaiveDate> {
-    NaiveDate::parse_from_str(s, "%Y-%m-%d").map_err(|_| format!("bad date: {s}"))
+    NaiveDate::parse_from_str(s, "%Y-%m-%d").map_err(|_| crate::diagnostics::ipc_fail("(argument)", format!("bad date: {s}")))
 }
 
 fn args(start: &str, end: &str, prev_start: &str, prev_end: &str, prev_cut_hour: Option<u32>) -> R<DetailArgs> {
@@ -36,7 +36,7 @@ pub fn app_detail(
     prev_cut_hour: Option<u32>,
 ) -> R<AppDetail> {
     let a = args(&start, &end, &prev_start, &prev_end, prev_cut_hour)?;
-    st.shared.db.app_detail(app_id, a).map_err(|e| format!("{e:#}"))
+    st.shared.db.app_detail(app_id, a).map_err(crate::diagnostics::ipc_err("app_detail"))
 }
 
 /// Everything the site detail page shows. A main-domain root site (`www.bilibili.com`) includes its sub-domains.
@@ -51,5 +51,5 @@ pub fn site_detail(
     prev_cut_hour: Option<u32>,
 ) -> R<SiteDetail> {
     let a = args(&start, &end, &prev_start, &prev_end, prev_cut_hour)?;
-    st.shared.db.site_detail(site_id, a).map_err(|e| format!("{e:#}"))
+    st.shared.db.site_detail(site_id, a).map_err(crate::diagnostics::ipc_err("site_detail"))
 }

@@ -58,6 +58,8 @@ pub enum State {
     Locked,
     /// Recording paused by the user.
     Paused,
+    /// Ticks keep failing (set by the tracker, never by the engine); recording may be off until it recovers.
+    Error,
 }
 
 #[derive(Debug, Clone)]
@@ -75,6 +77,10 @@ pub struct Engine {
     locked: bool,
     paused: bool,
     audio_since: Option<NaiveDateTime>,
+    /// Start of the current Away / Locked / Paused stretch (the moment nothing is counted from), None while counting.
+    asleep_since: Option<NaiveDateTime>,
+    /// Suspend gap `(last tick, this tick)` detected by the latest [`Engine::tick`].
+    gap: Option<(NaiveDateTime, NaiveDateTime)>,
 }
 
 impl Engine {
@@ -100,14 +106,30 @@ impl Engine {
         self.current.as_ref().map(|c| c.process.as_str())
     }
 
+    /// While Away / Locked / Paused: the moment counting stopped (away: the last input, so idle minutes before the
+    /// away threshold are included). None while tracking or idle-active. Browser time inside it is not counted
+    /// either (issue #326).
+    pub fn asleep_since(&self) -> Option<NaiveDateTime> {
+        self.asleep_since
+    }
+
+    /// Suspend gap `(last tick before, first tick after)` seen by the latest tick, if any.
+    pub fn last_gap(&self) -> Option<(NaiveDateTime, NaiveDateTime)> {
+        self.gap
+    }
+
     /// Feed one observation; returns finished segments to record.
     pub fn tick(&mut self, o: &Observation) -> Vec<Segment> {
         let mut out = Vec::new();
 
         // 1. Suspend/resume: the clock jumped, close at the last tick we saw.
+        self.gap = None;
         if let Some(last) = self.last_tick {
             if (o.now - last).num_seconds() > SUSPEND_GAP_SECS || o.now < last {
                 self.close(last.min(o.now), &mut out);
+                if o.now > last {
+                    self.gap = Some((last, o.now));
+                }
             }
         }
         self.last_tick = Some(o.now);
@@ -116,6 +138,7 @@ impl Engine {
         //    state is reset so resuming starts a fresh session from the resume tick.
         if o.paused {
             self.close(o.now, &mut out);
+            self.asleep_since.get_or_insert(o.now);
             self.paused = true;
             self.away = false;
             self.locked = false;
@@ -127,6 +150,7 @@ impl Engine {
         // 3. Lock screen.
         if o.locked {
             self.close(o.now, &mut out);
+            self.asleep_since.get_or_insert(o.now);
             self.locked = true;
             self.audio_since = None;
             return out;
@@ -147,6 +171,7 @@ impl Engine {
                     // Silent idle: drop the idle minutes. Audio for 2 h (C# rule): count up to now.
                     let end = if o.audio_playing { o.now } else { o.now - Duration::milliseconds(o.idle_ms as i64) };
                     self.close(end, &mut out);
+                    self.asleep_since.get_or_insert(end);
                     self.away = true;
                 }
                 return out;
@@ -161,6 +186,7 @@ impl Engine {
         if self.away {
             return out;
         }
+        self.asleep_since = None;
 
         // 5. Foreground app changes.
         let fg = o.foreground.as_ref().filter(|f| f.trackable);
@@ -433,6 +459,53 @@ mod tests {
         assert!(e.tick(&r).is_empty());
         assert_eq!(e.state(), State::Tracking);
         assert_eq!(total(&e.finish(t("10:00:12")), "a"), 10);
+    }
+
+    /// #326: the web side needs the moment counting stopped (away: the last input) and when it resumed.
+    #[test]
+    fn asleep_since_marks_away_lock_and_pause() {
+        let mut e = Engine::new();
+        e.tick(&obs("10:00:00", Some("a")));
+        assert_eq!(e.asleep_since(), None);
+        // away detected at 10:06:00 after 6 min without input -> stopped at 10:00:00
+        let mut away = run(&mut e, "10:00:01", 359, |o, _| app_a(o));
+        let mut o = obs("10:06:00", Some("a"));
+        o.idle_ms = 6 * 60 * 1000;
+        away.extend(e.tick(&o));
+        assert_eq!(e.state(), State::Away);
+        assert_eq!(e.asleep_since(), Some(t("10:00:00")));
+        // still away: unchanged
+        let mut o = obs("10:06:01", Some("a"));
+        o.idle_ms = 6 * 60 * 1000 + 1000;
+        e.tick(&o);
+        assert_eq!(e.asleep_since(), Some(t("10:00:00")));
+        // input again: counting resumes, no stretch
+        e.tick(&obs("10:06:02", Some("a")));
+        assert_eq!(e.state(), State::Tracking);
+        assert_eq!(e.asleep_since(), None);
+        // lock then pause keeps the earliest moment
+        let mut l = obs("10:06:03", Some("a"));
+        l.locked = true;
+        e.tick(&l);
+        assert_eq!(e.asleep_since(), Some(t("10:06:03")));
+        let mut p = obs("10:06:04", Some("a"));
+        p.paused = true;
+        e.tick(&p);
+        assert_eq!(e.state(), State::Paused);
+        assert_eq!(e.asleep_since(), Some(t("10:06:03")));
+        e.tick(&obs("10:06:05", Some("a")));
+        assert_eq!(e.asleep_since(), None);
+    }
+
+    #[test]
+    fn suspend_gap_is_reported_for_one_tick() {
+        let mut e = Engine::new();
+        run(&mut e, "10:00:00", 5, |o, _| app_a(o));
+        assert_eq!(e.last_gap(), None);
+        e.tick(&obs("11:00:00", Some("a")));
+        assert_eq!(e.last_gap(), Some((t("10:00:04"), t("11:00:00"))));
+        e.tick(&obs("11:00:01", Some("a")));
+        assert_eq!(e.last_gap(), None);
     }
 
     #[test]

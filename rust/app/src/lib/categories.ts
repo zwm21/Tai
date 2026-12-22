@@ -16,6 +16,7 @@ import {
   type UncHint,
   type WebCategory,
 } from "./api";
+import { siteName } from "./actions";
 import { catalogRange, durShort, loadCatalog, shortName, type CatalogItem, type CatalogRange } from "./catalog";
 import { appCats, webCats } from "./charts";
 import { state } from "./store";
@@ -43,12 +44,9 @@ export const LOW_DATA_SECS = 3600;
 /** Item merge key: lower case, no whitespace ("T3 Code" == "t3code"). Same as tai-core `name_key`. */
 export const nameKey = (s: string) => s.replace(/\s+/g, "").toLowerCase();
 /** Site display name for merging (16 §12, tai-core `site_display`): alias, else the stored title unless it is junk
- *  (empty, digits only, `localhost…`, starts with a digit), else the domain. */
+ *  (empty, or the host is an IP / localhost), else the domain. */
 export function siteDisplay(s: { title: string; domain: string; alias: string }): string {
-  if (s.alias?.trim()) return s.alias.trim();
-  const t = (s.title ?? "").trim();
-  if (!t || /^[\d ]+$/.test(t) || t.toLowerCase().startsWith("localhost") || /^\d/.test(t)) return s.domain;
-  return t;
+  return siteName(s);
 }
 /** The catalogue as the Categories pages name it: sites by `siteDisplay` (alias / stored site title / domain — the
  *  name tai-core merges and the hints use), not the 明细 list's top page title ("哔哩哔哩", not the home page title). */
@@ -62,6 +60,11 @@ export function catNamed(items: CatalogItem[]): CatalogItem[] {
 /** `loadCatalog` + `catNamed`. */
 export async function loadCatCatalog(kind: CatalogKind, range: CatalogRange): Promise<CatalogItem[]> {
   return catNamed(await loadCatalog(kind, range));
+}
+/** Items that count in the category totals: with 设置 › 行为 「统计里不算已忽略的应用」 on (default), ignored apps are
+ *  left out like tai-core leaves them out of every total (the 明细 list keeps them). Sites are unaffected. */
+export function statsItems(items: CatalogItem[]): CatalogItem[] {
+  return state.config?.General.HideIgnoredInStats === false ? items : items.filter((i) => i.kind !== "app" || !i.ignored);
 }
 /** Merge key of a catalogue item: the same display name tai-core merges by (apps: `item.name`; sites: `siteDisplay`). */
 export const itemKey = (it: CatalogItem) => nameKey(it.site ? siteDisplay(it.site) : it.name);
@@ -342,7 +345,8 @@ export function groupCatalog(kind: CatalogKind, items: CatalogItem[], timeline: 
 /** Everything the main page's ledger / mekko / unc card need for one (kind, period). */
 export async function loadCatPage(kind: CatalogKind, sel: Sel): Promise<CatPage> {
   const range = catalogRange(sel);
-  const [items, timeline] = await Promise.all([loadCatCatalog(kind, range), api.categoryTimeline(kind, ymd(today()), 3600)]);
+  const [all, timeline] = await Promise.all([loadCatCatalog(kind, range), api.categoryTimeline(kind, ymd(today()), 3600)]);
+  const items = statsItems(all);
   const rows = groupCatalog(kind, items, timeline);
   const period = rows.reduce((s, r) => s + r.period, 0);
   return {

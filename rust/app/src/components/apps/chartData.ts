@@ -41,11 +41,13 @@ export function metaOf(kind: CatalogKind, id: number, app?: App, site?: WebSite)
 
 export interface Use { item: Item; seconds: number }
 
-/** Items with time in [start, end], most first. Background apps / local sites dropped unless `showHidden`. */
+/** Items with time in [start, end], most first. Background apps / local sites dropped unless `showHidden`. Apps left
+ *  out of statistics are kept: the 明细 charts do not follow 「统计里不算已忽略的应用」 (like 常一起用的 and the
+ *  lifelines, which read unfiltered rows). */
 export async function usageOf(kind: CatalogKind, start: string, end: string, showHidden: boolean): Promise<Use[]> {
   if (end < start) return [];
   if (kind === "app") {
-    const rows = await api.appUsage(start, end);
+    const rows = await api.appUsage(start, end, undefined, undefined, true);
     return rows.filter((u) => u.seconds > 0 && (showHidden || !u.background)).map((u) => ({ item: appMeta(u.app), seconds: u.seconds }));
   }
   const rows = await api.siteUsage(start, end);

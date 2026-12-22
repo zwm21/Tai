@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use crate::db::{fmt_dt, parse_dt, Db};
 use crate::filter::{is_background_app, is_local_site, Filter};
 use crate::models::{App, WebSite};
-use crate::store::{merged_hours, row_app, HOUR_CAP};
+use crate::store::{merged_days, merged_hours, row_app, ALL_HI, ALL_LO, DAY_CAP, HOUR_CAP};
 use crate::web::{row_site, SITE_COLS};
 
 /// A gap between two active days at least this long is drawn as "停了 N 天".
@@ -313,8 +313,8 @@ fn day_rows(c: &Connection, kind: Kind, lo: &str, hi: &str, ids: Option<&[i64]>)
                 None => String::new(),
             };
             let mut s = c.prepare(&format!(
-                "SELECT AppModelID, Date, SUM(Time) FROM DailyLogModels
-                 WHERE Date >= ?1 AND Date <= ?2 AND AppModelID <> 0 AND Time > 0 {only} GROUP BY AppModelID, Date"
+                "SELECT AppModelID, Date, Time FROM ({}) WHERE Time > 0",
+                merged_days(&format!("AND AppModelID <> 0 AND Time > 0 {only}"))
             ))?;
             let mut rows = s.query(params![lo, hi])?;
             let mut acc: HashMap<(i64, NaiveDate), i64> = HashMap::new();
@@ -341,9 +341,9 @@ fn day_rows(c: &Connection, kind: Kind, lo: &str, hi: &str, ids: Option<&[i64]>)
 
 /// All-time totals for every app (no row for apps without logs).
 pub(crate) fn app_totals(c: &Connection) -> Result<HashMap<i64, i64>> {
-    let mut s = c.prepare("SELECT AppModelID, SUM(Time) FROM DailyLogModels WHERE AppModelID <> 0 GROUP BY AppModelID")?;
+    let mut s = c.prepare(&format!("SELECT AppModelID, SUM(Time) FROM ({}) GROUP BY AppModelID", merged_days("AND AppModelID <> 0")))?;
     let v = s
-        .query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, Option<i64>>(1)?.unwrap_or(0))))?
+        .query_map(params![ALL_LO, ALL_HI], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, Option<i64>>(1)?.unwrap_or(0))))?
         .collect::<rusqlite::Result<HashMap<_, _>>>()?;
     Ok(v)
 }
@@ -486,11 +486,12 @@ impl Db {
         let mut acc: HashMap<i64, Acc> = HashMap::new();
         // All-time: one pass over the (AppModelID, Date, Time) covering index.
         {
-            let mut s = c.prepare(
+            let mut s = c.prepare(&format!(
                 "SELECT AppModelID, MIN(Date), MAX(Date), COUNT(DISTINCT substr(Date,1,10)), SUM(Time)
-                 FROM DailyLogModels WHERE AppModelID <> 0 AND Time > 0 GROUP BY AppModelID",
-            )?;
-            let mut rows = s.query([])?;
+                 FROM ({}) WHERE Time > 0 GROUP BY AppModelID",
+                merged_days("AND AppModelID <> 0 AND Time > 0")
+            ))?;
+            let mut rows = s.query(params![ALL_LO, ALL_HI])?;
             while let Some(r) = rows.next()? {
                 let first = r.get::<_, Option<String>>(1)?.as_deref().and_then(day_of);
                 let last = r.get::<_, Option<String>>(2)?.as_deref().and_then(day_of);
@@ -501,9 +502,7 @@ impl Db {
             }
         }
         let range_sum = |lo: &str, hi: &str, f: &mut dyn FnMut(i64, i64)| -> Result<()> {
-            let mut s = c.prepare(
-                "SELECT AppModelID, SUM(Time) FROM DailyLogModels WHERE Date >= ?1 AND Date <= ?2 AND AppModelID <> 0 GROUP BY AppModelID",
-            )?;
+            let mut s = c.prepare(&format!("SELECT AppModelID, SUM(Time) FROM ({}) GROUP BY AppModelID", merged_days("AND AppModelID <> 0")))?;
             let mut rows = s.query(params![lo, hi])?;
             while let Some(r) = rows.next()? {
                 f(r.get(0)?, r.get::<_, Option<i64>>(1)?.unwrap_or(0));
@@ -951,9 +950,12 @@ impl Db {
             let hidden = hidden_ids(&c, kind)?;
             // (id, last active day, total) up to `end`, aggregated in SQL.
             let sql = match kind {
-                Kind::App => "SELECT AppModelID, MAX(Date), SUM(Time) FROM DailyLogModels
-                              WHERE Date <= ?1 AND AppModelID <> 0 AND Time > 0 GROUP BY AppModelID"
-                    .to_string(),
+                Kind::App => format!(
+                    "SELECT AppModelID, MAX(Date), SUM(Time) FROM (
+                       SELECT Date, AppModelID, MIN(SUM(Time), {DAY_CAP}) Time FROM DailyLogModels
+                       WHERE Date <= ?1 AND AppModelID <> 0 AND Time > 0 GROUP BY Date, AppModelID)
+                     GROUP BY AppModelID"
+                ),
                 Kind::Site => format!(
                     "SELECT SiteId, MAX(LogTime), SUM(s) FROM (
                        SELECT SiteId, LogTime, MIN(SUM(COALESCE(Duration,0)), {HOUR_CAP}) s FROM WebBrowseLogModels

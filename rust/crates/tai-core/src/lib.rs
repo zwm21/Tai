@@ -3,6 +3,7 @@
 
 pub mod config;
 pub mod db;
+pub mod diag;
 pub mod export;
 pub mod filter;
 pub mod catalog;

@@ -13,7 +13,7 @@ import { Tooltip } from "./ui";
 const st = computed(() => state.status.state);
 const paused = computed(() => st.value === "paused");
 const proc = computed(() => state.status.process ?? "");
-const WORD: Record<string, string> = { tracking: "记录中", idle: "记录中", away: "记录中", locked: "记录中", paused: "已停止" };
+const WORD: Record<string, string> = { tracking: "记录中", idle: "记录中", away: "记录中", locked: "记录中", paused: "已停止", error: "出错了" };
 const word = computed(() => WORD[st.value] ?? "记录中");
 const action = computed(() => (paused.value ? "开始记录" : "停止记录"));
 const hover = ref(false);
@@ -25,6 +25,8 @@ const tip = computed(() => {
       return `${proc.value ? `正在记录：${proc.value}` : "正在记录"} · 点击停止记录`;
     case "away":
       return "正在记录（你离开了，暂不计时）· 点击停止记录";
+    case "error":
+      return "记录出错，正在自动重试 · 可在 设置 › 关于 复制诊断信息";
     case "locked":
       return "正在记录（屏幕已锁定，暂不计时）· 点击停止记录";
     default:
@@ -120,6 +122,13 @@ async function toggle() {
 .rt.paused .sdot {
   background: transparent;
   box-shadow: inset 0 0 0 1.5px var(--muted-foreground);
+}
+/* error: red like the 设置 status dots, so a green dot never sits next to 出错了 */
+.rt.error .sdot {
+  background: var(--destructive);
+}
+.rt.error {
+  color: var(--destructive);
 }
 /* the action glyph: what a click does */
 .act {

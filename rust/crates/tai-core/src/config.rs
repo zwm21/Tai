@@ -15,6 +15,9 @@ pub struct General {
     pub is_save_window_size: bool,
     pub window_width: f64,
     pub window_height: f64,
+    /// The main window was maximized when last closed / quit (with `IsSaveWindowSize`); restored on start (#392).
+    /// `WindowWidth` / `WindowHeight` keep the size it returns to. New in the Rust version; 1.x ignores the key.
+    pub is_window_maximized: bool,
     /// 0 overview, 1 chart, 2 detail, 3 category.
     pub start_page: i32,
     pub is_startup_show_main_window: bool,
@@ -23,6 +26,47 @@ pub struct General {
     /// Option index: shows `value + 1` items.
     pub index_page_more_num: i32,
     pub is_web_enabled: bool,
+    /// Leave apps on the ignore list out of statistics (overview totals, rankings, charts, category totals).
+    /// New in the Rust version; 1.x ignores the unknown key.
+    pub hide_ignored_in_stats: bool,
+    /// Log level (`debug` / `info` / `warn`; empty = default Info). Hidden: no UI, written only when set; the
+    /// `TAI_LOG` environment variable wins over it. New in the Rust version; 1.x ignores the unknown key.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub log_level: String,
+}
+
+/// Smallest window size restored on start (the window's own minimum, `tauri.conf.json` minWidth / minHeight).
+pub const MIN_WINDOW_SIZE: (f64, f64) = (860.0, 560.0);
+
+impl General {
+    /// Store the window geometry; returns true when anything changed (so callers can skip a pointless save).
+    /// `size` is the logical size of the restored (non-maximized) window; None keeps the stored one (e.g. the
+    /// window was only ever shown maximized). Sizes below [`MIN_WINDOW_SIZE`] (a minimized window reports 0×0) are
+    /// ignored.
+    pub fn set_window(&mut self, size: Option<(f64, f64)>, maximized: bool) -> bool {
+        let mut changed = self.is_window_maximized != maximized;
+        self.is_window_maximized = maximized;
+        if let Some((w, h)) = size.filter(|&(w, h)| w >= MIN_WINDOW_SIZE.0 && h >= MIN_WINDOW_SIZE.1) {
+            let (w, h) = ((w * 10.0).round() / 10.0, (h * 10.0).round() / 10.0);
+            if (self.window_width - w).abs() > 0.05 || (self.window_height - h).abs() > 0.05 {
+                self.window_width = w;
+                self.window_height = h;
+                changed = true;
+            }
+        }
+        changed
+    }
+
+    /// `(size to restore, maximize)` on start: None when `IsSaveWindowSize` is off; the size is None when the stored
+    /// one is below [`MIN_WINDOW_SIZE`] (the default 815×585 of 1.x is).
+    pub fn window_to_restore(&self) -> Option<(Option<(f64, f64)>, bool)> {
+        if !self.is_save_window_size {
+            return None;
+        }
+        let size = (self.window_width >= MIN_WINDOW_SIZE.0 && self.window_height >= MIN_WINDOW_SIZE.1)
+            .then_some((self.window_width, self.window_height));
+        Some((size, self.is_window_maximized))
+    }
 }
 
 impl Default for General {
@@ -34,11 +78,14 @@ impl Default for General {
             is_save_window_size: false,
             window_width: 815.0,
             window_height: 585.0,
+            is_window_maximized: false,
             start_page: 0,
             is_startup_show_main_window: true,
             index_page_frequent_use_num: 2,
             index_page_more_num: 11,
             is_web_enabled: false,
+            hide_ignored_in_stats: true,
+            log_level: String::new(),
         }
     }
 }
@@ -132,6 +179,68 @@ impl Config {
     pub fn more_count(&self) -> usize {
         (self.general.index_page_more_num.max(0) + 1) as usize
     }
+
+    /// One line with the switches and list sizes, for the log and the diagnostics text. Never the list contents.
+    pub fn summary(&self) -> String {
+        let (g, b) = (&self.general, &self.behavior);
+        let on = |v: bool| if v { "on" } else { "off" };
+        format!(
+            "web stats {}, sleep watch {}, whitelist {} ({} entries), ignored apps {}, ignored urls {}, hide ignored in stats {}, links {} ({} active), autostart {}, log level {}",
+            on(g.is_web_enabled),
+            on(b.is_sleep_watch),
+            on(b.is_white_list),
+            b.process_white_list.len(),
+            b.ignore_process_list.len(),
+            b.ignore_url_list.len(),
+            on(g.hide_ignored_in_stats),
+            self.links.len(),
+            self.links.iter().filter(|l| l.process_list.len() >= 2).count(),
+            on(g.is_startatboot),
+            if g.log_level.is_empty() { "default" } else { g.log_level.as_str() },
+        )
+    }
+
+    /// What changed from `old` to `self`, for the log: switches by value, lists by size only (never their contents).
+    /// Window size and other cosmetic fields are left out. Empty = nothing worth logging.
+    pub fn switch_diff(&self, old: &Config) -> Vec<String> {
+        let mut out = Vec::new();
+        let mut flag = |name: &str, a: bool, b: bool| {
+            if a != b {
+                out.push(format!("{name} {} -> {}", if a { "on" } else { "off" }, if b { "on" } else { "off" }));
+            }
+        };
+        let (og, ng, ob, nb) = (&old.general, &self.general, &old.behavior, &self.behavior);
+        flag("autostart", og.is_startatboot, ng.is_startatboot);
+        flag("web stats", og.is_web_enabled, ng.is_web_enabled);
+        flag("sleep watch", ob.is_sleep_watch, nb.is_sleep_watch);
+        flag("whitelist", ob.is_white_list, nb.is_white_list);
+        flag("hide ignored in stats", og.hide_ignored_in_stats, ng.hide_ignored_in_stats);
+        flag("show window at startup", og.is_startup_show_main_window, ng.is_startup_show_main_window);
+        flag("save window size", og.is_save_window_size, ng.is_save_window_size);
+        let mut list = |name: &str, a: &[String], b: &[String]| {
+            if a != b {
+                out.push(format!("{name} {} -> {} entries", a.len(), b.len()));
+            }
+        };
+        list("ignored apps", &ob.ignore_process_list, &nb.ignore_process_list);
+        list("ignored urls", &ob.ignore_url_list, &nb.ignore_url_list);
+        list("whitelist entries", &ob.process_white_list, &nb.process_white_list);
+        if old.links != self.links {
+            let active = |c: &Config| c.links.iter().filter(|l| l.process_list.len() >= 2).count();
+            out.push(format!("links {} ({} active) -> {} ({} active)", old.links.len(), active(old), self.links.len(), active(self)));
+        }
+        if og.log_level != ng.log_level {
+            out.push(format!("log level '{}' -> '{}'", og.log_level, ng.log_level));
+        }
+        out
+    }
+
+    /// The rule for apps left out of statistics: the ignore list when `HideIgnoredInStats` is on and the list is not
+    /// empty, else None (every app counts).
+    pub fn stats_filter(&self) -> Option<crate::filter::Filter> {
+        (self.general.hide_ignored_in_stats && self.behavior.ignore_process_list.iter().any(|s| !s.trim().is_empty()))
+            .then(|| crate::filter::Filter::new(&self.behavior))
+    }
 }
 
 fn backup_path(path: &Path) -> PathBuf {
@@ -162,10 +271,64 @@ mod tests {
         assert!(out.contains("\"IsStartatboot\""));
     }
 
+    /// #392: geometry is stored only when it changed, a minimized / tiny size is ignored, maximized is kept apart
+    /// from the restored size, and nothing is restored with the switch off.
+    #[test]
+    fn window_geometry_round_trip() {
+        let mut g = General::default();
+        assert_eq!(g.window_to_restore(), None, "IsSaveWindowSize off");
+        g.is_save_window_size = true;
+        assert_eq!(g.window_to_restore(), Some((None, false)), "1.x default 815x585 is below the minimum");
+        assert!(g.set_window(Some((1200.04, 800.0)), false));
+        assert_eq!((g.window_width, g.window_height), (1200.0, 800.0));
+        assert!(!g.set_window(Some((1200.0, 800.0)), false), "same geometry: no save");
+        assert!(!g.set_window(Some((0.0, 0.0)), false), "minimized reports 0x0");
+        assert!(g.set_window(None, true), "maximized keeps the restored size");
+        assert_eq!(g.window_to_restore(), Some((Some((1200.0, 800.0)), true)));
+        let text = serde_json::to_string(&Config { general: g.clone(), ..Default::default() }).unwrap();
+        assert!(text.contains(r#""IsWindowMaximized":true"#), "{text}");
+        let old: Config = serde_json::from_str(r#"{"General":{"IsSaveWindowSize":true,"WindowWidth":1000.0,"WindowHeight":700.0}}"#).unwrap();
+        assert_eq!(old.general.window_to_restore(), Some((Some((1000.0, 700.0)), false)), "1.x config: not maximized");
+    }
+
+    #[test]
+    fn log_level_is_hidden_unless_set() {
+        let mut c = Config::default();
+        assert!(!serde_json::to_string(&c).unwrap().contains("LogLevel"));
+        c.general.log_level = "debug".into();
+        let text = serde_json::to_string(&c).unwrap();
+        assert!(text.contains(r#""LogLevel":"debug""#));
+        let back: Config = serde_json::from_str(&text).unwrap();
+        assert_eq!(back.general.log_level, "debug");
+    }
+
+    /// Diff and summary carry switches and counts, never list contents.
+    #[test]
+    fn diff_and_summary_keep_lists_private() {
+        let old = Config::default();
+        let mut new = old.clone();
+        new.general.is_web_enabled = true;
+        new.behavior.ignore_process_list = vec!["secretgame".into()];
+        new.behavior.ignore_url_list = vec!["private.example.com".into()];
+        new.links = vec![Link { name: "work".into(), process_list: vec!["code".into(), "term".into()] }];
+        new.general.window_width = 1000.0;
+        let d = new.switch_diff(&old);
+        assert_eq!(
+            d,
+            ["web stats off -> on", "ignored apps 0 -> 1 entries", "ignored urls 0 -> 1 entries", "links 0 (0 active) -> 1 (1 active)"]
+        );
+        let s = new.summary();
+        assert!(s.contains("web stats on") && s.contains("ignored apps 1") && s.contains("links 1 (1 active)"), "{s}");
+        let all = format!("{d:?} {s}");
+        assert!(!all.contains("secretgame") && !all.contains("private.example") && !all.contains("work"), "{all}");
+        assert!(old.switch_diff(&old).is_empty());
+    }
+
     #[test]
     fn missing_fields_use_defaults_and_corrupt_file_recovers() {
         let c: Config = serde_json::from_str(r#"{"General":{"Theme":1}}"#).unwrap();
         assert!(c.behavior.is_sleep_watch);
+        assert!(c.general.hide_ignored_in_stats, "a 1.x config (no key) hides ignored apps from statistics");
         assert_eq!(c.general.theme_color, "#2b20d9");
 
         let dir = tempfile::tempdir().unwrap();

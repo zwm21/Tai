@@ -20,13 +20,13 @@ fn root(st: &State<AppState>) -> PathBuf {
 }
 
 async fn blocking<T: Send + 'static>(f: impl FnOnce() -> R<T> + Send + 'static) -> R<T> {
-    tauri::async_runtime::spawn_blocking(f).await.map_err(|e| format!("{e}"))?
+    tauri::async_runtime::spawn_blocking(f).await.map_err(crate::diagnostics::ipc_err("legacy (blocking task)"))?
 }
 
 /// Marker state, whether 2.0 is a fresh install (no records older than 7 days) and whether it has any records.
 #[tauri::command]
 pub fn legacy_status(st: State<AppState>) -> R<LegacyStatus> {
-    legacy::status(&st.shared.db, &root(&st)).map_err(|e| format!("{e:#}"))
+    legacy::status(&st.shared.db, &root(&st)).map_err(crate::diagnostics::ipc_err("legacy_status"))
 }
 
 /// Every 1.x folder found on this machine, most days first (none in a sandbox without `TAI_LEGACY_DIRS`).
@@ -46,7 +46,7 @@ pub async fn legacy_inspect(st: State<'_, AppState>, dir: String) -> R<LegacyCan
 
 #[tauri::command]
 pub fn legacy_dismiss(st: State<AppState>) -> R<()> {
-    legacy::write_marker(&root(&st), "dismissed", None).map_err(|e| format!("{e:#}"))
+    legacy::write_marker(&root(&st), "dismissed", None).map_err(crate::diagnostics::ipc_err("legacy_dismiss"))
 }
 
 /// Turn off the 1.x autostart task. Ok(false) when Windows refused (no admin rights) or in a sandbox.
@@ -81,9 +81,12 @@ pub async fn legacy_import(app: AppHandle, dir: String) -> R<ImportSummary> {
         return Err("正在导入".into());
     }
     let h = app.clone();
-    let r = tauri::async_runtime::spawn_blocking(move || import(&h, Path::new(&dir))).await.map_err(|e| format!("{e}"));
+    let r = tauri::async_runtime::spawn_blocking(move || import(&h, Path::new(&dir))).await.map_err(crate::diagnostics::ipc_err("legacy_import (task)"));
     IMPORTING.store(false, Ordering::SeqCst);
     let r = r?;
+    if let Err(msg) = &r {
+        log::warn!("legacy import refused or failed: {msg}");
+    }
     if r.is_ok() {
         let _ = app.emit("tai://updated", ());
     }
@@ -146,6 +149,7 @@ fn import(app: &AppHandle, dir: &Path) -> R<ImportSummary> {
                 }
             });
         }
+        crate::diagnostics::apply_level(&cfg);
         shared.set_config(cfg);
         config_imported = true;
     }

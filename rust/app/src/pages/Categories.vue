@@ -20,6 +20,7 @@ import {
   knownCats,
   loadCatCatalog,
   loadCatPage,
+  statsItems,
   loadShareMonths,
   moveTo,
   undoMove,
@@ -115,7 +116,7 @@ async function load(withHints = true) {
     // 数据太少 (§4): the last 30 days for the mekko's right side
     if (isLowData(s, p.period)) {
       const r = fallbackRange(p.range);
-      const items = await loadCatCatalog(k, r);
+      const items = statsItems(await loadCatCatalog(k, r));
       if (my !== seq) return;
       const rows = groupCatalog(k, items, p.timeline);
       const days = await recordedDays(k, r.start, r.end);
@@ -146,6 +147,11 @@ watch(
     heatTick.value++;
     void load(false);
   },
+);
+// 「统计里不算已忽略的应用」 or the ignore list changed: the totals change
+watch(
+  () => JSON.stringify([state.config?.General.HideIgnoredInStats, state.config?.Behavior.IgnoreProcessList]),
+  () => void load(false),
 );
 onMounted(() => void load(true));
 

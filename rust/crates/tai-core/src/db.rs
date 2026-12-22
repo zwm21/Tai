@@ -5,7 +5,7 @@
 //! old C# build can still read what we write.
 
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
 use chrono::NaiveDateTime;
@@ -43,6 +43,18 @@ CREATE TABLE IF NOT EXISTS "WebBrowseLogModels" ([ID] INTEGER PRIMARY KEY,[UrlId
 CREATE TABLE IF NOT EXISTS "WebSiteModels" ([ID] INTEGER PRIMARY KEY,[Title] nvarchar NULL DEFAULT '',[Domain] nvarchar NULL DEFAULT '',[Alias] nvarchar NULL DEFAULT '',[CategoryID] int NULL DEFAULT 0,[IconFile] nvarchar NULL DEFAULT '',[Duration] int NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS "WebSiteCategoryModels" ([ID] INTEGER PRIMARY KEY,[Name] nvarchar NULL DEFAULT '',[IconFile] nvarchar NULL DEFAULT '',[Color] nvarchar NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS "WebUrlModels" ([ID] INTEGER PRIMARY KEY,[Title] nvarchar NULL DEFAULT '',[Url] nvarchar NULL DEFAULT '',[IconFile] nvarchar NULL DEFAULT '');
+"#;
+
+/// Tables only the Rust version uses. 1.x never reads them (it only touches its own tables), so adding them keeps the
+/// file openable by 1.x.
+///
+/// `LinkLogModels`: time credited to apps through a 关联 group while another app of the group was in the foreground
+/// (same shape as `HoursLogModels`, one row per app per clock hour, capped at 3600 s). It is kept out of
+/// `HoursLogModels` / `DailyLogModels` so it never adds to screen time, hourly / daily bars, category totals or
+/// rankings; only the linked app's own detail page shows it (issues #323 / #407).
+const RUST_SCHEMA: &str = r#"
+CREATE TABLE IF NOT EXISTS "LinkLogModels" ([ID] INTEGER PRIMARY KEY,[DataTime] datetime NULL DEFAULT '',[Time] int NULL DEFAULT 0,[AppModelID] int NULL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS idx_link_app_time ON LinkLogModels(AppModelID, DataTime, Time);
 "#;
 
 /// Indexes the C# version never had. Plain indexes are invisible to the old app,
@@ -88,25 +100,53 @@ pub struct Db {
     pub(crate) web_gen: std::sync::atomic::AtomicU64,
     /// Bumped when the whole content is replaced ([`Db::replace_from`]); part of every path-keyed cache key.
     pub(crate) epoch: std::sync::atomic::AtomicU64,
+    /// Apps left out of statistics (`General.HideIgnoredInStats` + the ignore list); None = nothing is left out.
+    /// Set by [`Db::set_stats_filter`] (the tracker's `Shared::set_config`).
+    pub(crate) stats_rule: parking_lot::RwLock<Option<std::sync::Arc<crate::filter::Filter>>>,
+    /// Bumped when the rule or the app rows it is matched against change (key of `stats_memo`).
+    pub(crate) stats_gen: std::sync::atomic::AtomicU64,
+    /// `((stats_gen, epoch), hidden app ids)`, see `store.rs` `stats_hidden`.
+    pub(crate) stats_memo: Mutex<Option<crate::store::StatsMemo>>,
 }
 
 impl Db {
     pub fn open(path: &Path) -> Result<Self> {
+        let t0 = Instant::now();
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir).with_context(|| format!("create {}", dir.display()))?;
         }
+        let existed = path.exists();
+        let size = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
         let conn = Connection::open_with_flags(
             path,
             OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_CREATE,
         )
         .with_context(|| format!("open {}", path.display()))?;
         conn.busy_timeout(Duration::from_secs(10))?;
-        migrate(&conn)?;
+        let opened = t0.elapsed();
+        let report = migrate(&conn).context("migrate")?;
+        log::info!(
+            "database {} ({}, {:.1} MB): opened in {} ms; {}",
+            path.display(),
+            if existed { "existing" } else { "new" },
+            size as f64 / 1_048_576.0,
+            opened.as_millis(),
+            report
+        );
         Ok(Self::with_conn(path.to_path_buf(), conn))
     }
 
     fn with_conn(path: PathBuf, conn: Connection) -> Self {
-        Self { path, conn: Mutex::new(conn), site_days: Mutex::new(None), web_gen: Default::default(), epoch: Default::default() }
+        Self {
+            path,
+            conn: Mutex::new(conn),
+            site_days: Mutex::new(None),
+            web_gen: Default::default(),
+            epoch: Default::default(),
+            stats_rule: Default::default(),
+            stats_gen: Default::default(),
+            stats_memo: Mutex::new(None),
+        }
     }
 
     /// In-memory database for tests.
@@ -114,6 +154,7 @@ impl Db {
         let conn = Connection::open_in_memory()?;
         conn.execute_batch(SCHEMA)?;
         conn.execute_batch(INDEXES)?;
+        conn.execute_batch(RUST_SCHEMA)?;
         Ok(Self::with_conn(PathBuf::from(":memory:"), conn))
     }
 
@@ -191,7 +232,8 @@ impl Db {
                     }
                 }
             }
-            migrate(&c)?;
+            let report = migrate(&c)?;
+            log::info!("database content replaced; {report}");
             let check: String = c.query_row("PRAGMA quick_check", [], |r| r.get(0))?;
             if check != "ok" {
                 anyhow::bail!("integrity check failed: {check}");
@@ -200,6 +242,7 @@ impl Db {
         })();
         // Whatever happened, cached results may describe the old content.
         *self.site_days.lock() = None;
+        *self.stats_memo.lock() = None;
         self.web_changed();
         self.epoch.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         result
@@ -225,16 +268,63 @@ pub(crate) fn open_tai_source(src: &Path) -> Result<Connection> {
     Ok(source)
 }
 
+/// What [`migrate`] did, for the log (issue #378: "migration stuck").
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct MigrateReport {
+    /// Tables that did not exist before.
+    pub new_tables: Vec<String>,
+    /// `Table.Column` added.
+    pub new_columns: Vec<String>,
+    /// Indexes that did not exist before.
+    pub new_indexes: Vec<String>,
+    pub tables_ms: u128,
+    pub indexes_ms: u128,
+}
+
+impl std::fmt::Display for MigrateReport {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let list = |v: &[String]| if v.is_empty() { "none".to_string() } else { v.join(", ") };
+        write!(
+            f,
+            "schema {} ms (new tables: {}; new columns: {}), indexes {} ms (new: {})",
+            self.tables_ms,
+            list(&self.new_tables),
+            list(&self.new_columns),
+            self.indexes_ms,
+            list(&self.new_indexes)
+        )
+    }
+}
+
+fn names_of(conn: &Connection, kind: &str) -> Result<std::collections::HashSet<String>> {
+    let mut s = conn.prepare("SELECT name FROM sqlite_master WHERE type=?1")?;
+    let v = s.query_map([kind], |r| r.get::<_, String>(0))?.collect::<rusqlite::Result<_>>()?;
+    Ok(v)
+}
+
 /// Create missing tables, late columns and indexes (keeps existing data).
-fn migrate(conn: &Connection) -> Result<()> {
-    conn.execute_batch(SCHEMA)?;
+fn migrate(conn: &Connection) -> Result<MigrateReport> {
+    let mut rep = MigrateReport::default();
+    let t0 = Instant::now();
+    let (tables0, indexes0) = (names_of(conn, "table")?, names_of(conn, "index")?);
+    conn.execute_batch(SCHEMA).context("create tables")?;
     for (table, column, ty) in LATE_COLUMNS {
         if !has_column(conn, table, column)? {
-            conn.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN [{column}] {ty}"))?;
+            conn.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN [{column}] {ty}")).with_context(|| format!("add {table}.{column}"))?;
+            rep.new_columns.push(format!("{table}.{column}"));
         }
     }
-    conn.execute_batch(INDEXES)?;
-    Ok(())
+    rep.tables_ms = t0.elapsed().as_millis();
+    let t1 = Instant::now();
+    conn.execute_batch(INDEXES).context("create indexes")?;
+    conn.execute_batch(RUST_SCHEMA).context("create 2.0 tables")?;
+    rep.indexes_ms = t1.elapsed().as_millis();
+    let (tables1, indexes1) = (names_of(conn, "table")?, names_of(conn, "index")?);
+    rep.new_tables = tables1.difference(&tables0).cloned().collect();
+    rep.new_tables.sort();
+    rep.new_indexes = indexes1.difference(&indexes0).filter(|n| !n.starts_with("sqlite_")).cloned().collect();
+    rep.new_indexes.sort();
+    Ok(rep)
 }
 
 fn has_column(conn: &Connection, table: &str, column: &str) -> Result<bool> {
@@ -273,5 +363,24 @@ mod tests {
         }
         let db = Db::open(&p).unwrap();
         assert!(has_column(&db.conn(), "AppModels", "Alias").unwrap());
+    }
+
+    /// The migration report names what was added (for the startup log), and nothing on a second run.
+    #[test]
+    fn migrate_reports_changes() {
+        let c = Connection::open_in_memory().unwrap();
+        c.execute_batch(
+            "CREATE TABLE AppModels ([ID] INTEGER PRIMARY KEY,[Name] nvarchar,[Description] nvarchar,[File] nvarchar,[CategoryID] int,[IconFile] nvarchar,[TotalTime] int);",
+        )
+        .unwrap();
+        let r = migrate(&c).unwrap();
+        assert_eq!(r.new_columns, ["AppModels.Alias"]);
+        assert!(r.new_tables.contains(&"LinkLogModels".to_string()) && !r.new_tables.contains(&"AppModels".to_string()));
+        assert!(r.new_indexes.contains(&"idx_hours_app_time".to_string()));
+        let text = r.to_string();
+        assert!(text.contains("new columns: AppModels.Alias"), "{text}");
+        let again = migrate(&c).unwrap();
+        assert!(again.new_tables.is_empty() && again.new_columns.is_empty() && again.new_indexes.is_empty());
+        assert!(again.to_string().contains("new tables: none"));
     }
 }

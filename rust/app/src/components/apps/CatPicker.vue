@@ -1,7 +1,9 @@
 <script setup lang="ts">
 // Category list used by the Apps-page list: the toolbar 分类 ▾ filter (with 全部分类 + member counts, final_cat.png),
 // the inline 分类 cell dropdown and the batch bar 改分类 ▾. 7 px colour dot (black / grey categories → neutral ink),
-// 未分类 = hollow ring, always last. Keyboard: ↑/↓ + Enter.
+// 未分类 = hollow ring, always last. Keyboard: ↑/↓ + Enter. `create` adds 新建分类… at the bottom (#160), which emits
+// `pick(NEW_CATEGORY)`; the caller opens the editor and assigns the new category.
+import { NEW_CATEGORY } from "../../lib/newCategory";
 import { computed, onMounted, ref } from "vue";
 import Icon from "../Icon.vue";
 import type { CatLook } from "./listCols";
@@ -18,8 +20,10 @@ const props = withDefaults(
     allCount?: number;
     /** Check mark instead of a filled highlight (pickers). */
     check?: boolean;
+    /** Show 新建分类… at the bottom (pickers that assign a category). */
+    create?: boolean;
   }>(),
-  { counts: null, allEntry: false, allCount: 0, check: false },
+  { counts: null, allEntry: false, allCount: 0, check: false, create: false },
 );
 const emit = defineEmits<{ pick: [id: number | null] }>();
 
@@ -35,7 +39,13 @@ const entries = computed(() => {
   }
   return list;
 });
-const flat = computed<(number | null)[]>(() => [...(props.allEntry ? [null] : []), ...entries.value.map((e) => e.id)]);
+const flat = computed<(number | null)[]>(() => [
+  ...(props.allEntry ? [null] : []),
+  ...entries.value.map((e) => e.id),
+  ...(props.create ? [NEW_CATEGORY] : []),
+]);
+/** Keyboard index of 新建分类… */
+const createIdx = computed(() => flat.value.length - 1);
 const active = ref(-1);
 const root = ref<HTMLElement>();
 onMounted(() => {
@@ -89,6 +99,21 @@ function onKey(e: KeyboardEvent) {
       <span v-if="counts" class="n tnum">{{ counts.get(c.id) ?? 0 }}</span>
       <Icon v-else-if="check && current === c.id" name="check" :size="12" class="ok" />
     </button>
+    <template v-if="create">
+      <div class="sep" />
+      <button
+        type="button"
+        class="ci new"
+        role="option"
+        :aria-selected="false"
+        :class="{ act: active === createIdx }"
+        @mousemove="active = createIdx"
+        @click="emit('pick', NEW_CATEGORY)"
+      >
+        <Icon name="plus" :size="12" class="pl" />
+        <span class="nm">新建分类…</span>
+      </button>
+    </template>
   </div>
 </template>
 
@@ -141,6 +166,13 @@ function onKey(e: KeyboardEvent) {
   width: 7px;
   height: 7px;
   border-radius: 50%;
+}
+.new {
+  color: var(--muted-foreground);
+}
+.pl {
+  flex: none;
+  margin-left: -2px;
 }
 .dot.none {
   box-shadow: inset 0 0 0 1px var(--subtle-foreground);

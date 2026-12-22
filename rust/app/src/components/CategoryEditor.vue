@@ -11,7 +11,8 @@ import Icon from "./Icon.vue";
 import { Button, Dialog, IconButton, Input, Switch } from "./ui";
 
 const props = defineProps<{ kind: "app" | "web"; value: Category | WebCategory | null }>();
-const emit = defineEmits<{ close: [saved: boolean] }>();
+/** `id` = the saved category's id (new or edited); absent after a delete or cancel. */
+const emit = defineEmits<{ close: [saved: boolean, id?: number] }>();
 
 /** Fixed hue swatches (stored values, not chrome): 12 saturated OKLCH hues 30° apart (chroma 0.17, never pastel —
  *  design/12 §2) plus a neutral, generated once so a category can keep a stable colour across palette rolls. The
@@ -65,6 +66,7 @@ const saving = ref(false);
 const pickingIcon = ref(false);
 const invalid = ref(false);
 let saved = false;
+let savedId: number | undefined;
 let suspended = false;
 
 const isPreset = computed(() => [...SWATCHES, ...paletteSwatches.value].some((s) => s.c === form.color.toLowerCase()));
@@ -77,7 +79,7 @@ const description = editing ? undefined : `新建一个${noun}分类，之后可
 function onClosed() {
   if (suspended) return;
   // let the leave transition play before the parent unmounts us
-  setTimeout(() => emit("close", saved), 140);
+  setTimeout(() => emit("close", saved, savedId), 140);
 }
 
 function pickEmoji(i: number) {
@@ -104,7 +106,7 @@ async function save() {
   saving.value = true;
   try {
     if (props.kind === "app") {
-      await api.saveCategory({
+      savedId = await api.saveCategory({
         id: form.id,
         name,
         iconFile: form.iconFile,
@@ -113,7 +115,7 @@ async function save() {
         directories: form.directories,
       });
     } else {
-      await api.saveWebCategory({ id: form.id, name, iconFile: form.iconFile, color: form.color });
+      savedId = await api.saveWebCategory({ id: form.id, name, iconFile: form.iconFile, color: form.color });
     }
     await loadCategories();
     toast(editing ? "已保存" : `已创建分类「${name}」`);
@@ -139,6 +141,7 @@ async function remove() {
   }
   suspended = false;
   try {
+    savedId = undefined;
     if (props.kind === "app") await api.deleteCategory(form.id);
     else await api.deleteWebCategory(form.id);
     await loadCategories();

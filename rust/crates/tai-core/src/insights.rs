@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use crate::db::{fmt_dt, parse_dt, Db};
 use crate::models::{App, Bucket, WebSite};
 use crate::web::{row_site, SITE_COLS};
-use crate::store::{app_cols, merged_hours};
+use crate::store::{app_cols, merged_days, merged_hours};
 use crate::timeutil::{hour_floor, year_range};
 
 /// An hour counts towards a focus block when it has at least this much usage.
@@ -227,12 +227,13 @@ fn apps_by_ids(c: &Connection, ids: &[i64]) -> rusqlite::Result<HashMap<i64, App
 
 /// Per-hour seconds in range: all apps (`app_id` None) or one app. Duplicate legacy rows of
 /// one app-hour are merged and capped (see [`merged_hours`]).
-fn hour_sums(c: &Connection, start: NaiveDate, end: NaiveDate, app_id: Option<i64>) -> Result<Vec<(NaiveDateTime, i64)>> {
+/// `excl` = [`Db::stats_excl`] for the all-apps sums.
+fn hour_sums(c: &Connection, start: NaiveDate, end: NaiveDate, app_id: Option<i64>, excl: &str) -> Result<Vec<(NaiveDateTime, i64)>> {
     if app_id == Some(PLACEHOLDER_APP_ID) {
         return Ok(Vec::new());
     }
-    let filter = if app_id.is_some() { "AND AppModelID = ?3" } else { "AND AppModelID <> ?3" };
-    let mut s = c.prepare(&format!("SELECT DataTime, SUM(Time) FROM ({}) GROUP BY DataTime", merged_hours(filter)))?;
+    let filter = if app_id.is_some() { "AND AppModelID = ?3".to_string() } else { format!("AND AppModelID <> ?3{}", excl) };
+    let mut s = c.prepare(&format!("SELECT DataTime, SUM(Time) FROM ({}) GROUP BY DataTime", merged_hours(&filter)))?;
     let mut rows = s.query(params![ds(start), de(end), app_id.unwrap_or(0)])?;
     let mut out = Vec::new();
     while let Some(r) = rows.next()? {
@@ -244,12 +245,12 @@ fn hour_sums(c: &Connection, start: NaiveDate, end: NaiveDate, app_id: Option<i6
     Ok(out)
 }
 
-/// Total seconds per app in range (apps with a positive total only).
-fn app_sums(c: &Connection, start: NaiveDate, end: NaiveDate) -> Result<HashMap<i64, i64>> {
-    let mut s = c.prepare(
-        "SELECT AppModelID, SUM(Time) AS secs FROM DailyLogModels
-         WHERE Date >= ?1 AND Date <= ?2 AND AppModelID <> 0 GROUP BY AppModelID HAVING secs > 0",
-    )?;
+/// Total seconds per app in range (apps with a positive total only). `excl` = [`Db::stats_excl`].
+fn app_sums(c: &Connection, start: NaiveDate, end: NaiveDate, excl: &str) -> Result<HashMap<i64, i64>> {
+    let mut s = c.prepare(&format!(
+        "SELECT AppModelID, SUM(Time) AS secs FROM ({}) GROUP BY AppModelID HAVING secs > 0",
+        merged_days(&format!("AND AppModelID <> 0{excl}"))
+    ))?;
     let v = s
         .query_map(params![ds(start), de(end)], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?)))?
         .collect::<rusqlite::Result<HashMap<_, _>>>()?;
@@ -328,7 +329,8 @@ fn today() -> NaiveDate {
 impl Db {
     /// 168 cells (weekday × hour, Monday first), zero-filled.
     pub fn punchcard(&self, start: NaiveDate, end: NaiveDate) -> Result<Vec<PunchCell>> {
-        let rows = hour_sums(&self.conn(), start, end, None)?;
+        let c = self.conn();
+        let rows = hour_sums(&c, start, end, None, &self.stats_excl(&c, "AppModelID")?)?;
         let mut out: Vec<PunchCell> = (0..7)
             .flat_map(|weekday| (0..24).map(move |hour| PunchCell { weekday, hour, seconds: 0 }))
             .collect();
@@ -342,7 +344,8 @@ impl Db {
     pub fn daily_rhythm(&self, start: NaiveDate, end: NaiveDate) -> Result<Vec<DayRhythm>> {
         let days = range_days(start, end);
         let mut grid = vec![[0i64; 24]; days.len()];
-        for (t, secs) in hour_sums(&self.conn(), start, end, None)? {
+        let c = self.conn();
+        for (t, secs) in hour_sums(&c, start, end, None, &self.stats_excl(&c, "AppModelID")?)? {
             if let Some(i) = day_index(start, t.date(), days.len()) {
                 grid[i][t.hour() as usize] += secs;
             }
@@ -370,12 +373,12 @@ impl Db {
         let c = self.conn();
         let mut s = c.prepare(&format!(
             "SELECT {cols}, t.secs FROM (
-                SELECT AppModelID, SUM(Time) AS secs FROM DailyLogModels
-                WHERE Date >= ?1 AND Date <= ?2 AND AppModelID <> 0
+                SELECT AppModelID, SUM(Time) AS secs FROM ({days})
                 GROUP BY AppModelID HAVING secs > 0) t
              JOIN AppModels a ON a.ID = t.AppModelID
              ORDER BY t.secs DESC, a.ID LIMIT ?3",
-            cols = app_cols("a")
+            cols = app_cols("a"),
+            days = merged_days(&format!("AND AppModelID <> 0{}", self.stats_excl(&c, "AppModelID")?))
         ))?;
         let mut out = s
             .query_map(params![ds(start), de(end), top as i64], |r| {
@@ -388,9 +391,8 @@ impl Db {
         let pos: HashMap<i64, usize> = out.iter().enumerate().map(|(i, t)| (t.app.id, i)).collect();
         let ids: Vec<i64> = pos.keys().copied().collect();
         let mut s = c.prepare(&format!(
-            "SELECT AppModelID, Date, SUM(Time) FROM DailyLogModels
-             WHERE Date >= ?1 AND Date <= ?2 AND AppModelID IN ({}) GROUP BY AppModelID, Date",
-            id_list(&ids)
+            "SELECT AppModelID, Date, Time FROM ({})",
+            merged_days(&format!("AND AppModelID IN ({})", id_list(&ids)))
         ))?;
         let mut rows = s.query(params![ds(start), de(end)])?;
         while let Some(r) = rows.next()? {
@@ -415,8 +417,9 @@ impl Db {
         top: usize,
     ) -> Result<Vec<AppCompare>> {
         let c = self.conn();
-        let cur = app_sums(&c, start, end)?;
-        let prev = app_sums(&c, prev_start, prev_end)?;
+        let excl = self.stats_excl(&c, "AppModelID")?;
+        let cur = app_sums(&c, start, end, &excl)?;
+        let prev = app_sums(&c, prev_start, prev_end, &excl)?;
         let mut ids: Vec<i64> = cur.keys().chain(prev.keys()).copied().collect();
         ids.sort_unstable();
         ids.dedup();
@@ -494,15 +497,15 @@ impl Db {
         let c = self.conn();
         let mut s = c.prepare(&format!(
             "SELECT {cols}, t.first, t.secs FROM (
-                SELECT AppModelID, MIN(Date) AS first, SUM(Time) AS secs FROM DailyLogModels
-                WHERE Date >= ?1 AND Date <= ?2 AND AppModelID <> 0 AND Time > 0
+                SELECT AppModelID, MIN(Date) AS first, SUM(Time) AS secs FROM ({days})
                 GROUP BY AppModelID) t
              JOIN AppModels a ON a.ID = t.AppModelID
              WHERE NOT EXISTS (
                 SELECT 1 FROM DailyLogModels p
                 WHERE p.AppModelID = t.AppModelID AND p.Date < ?1 AND p.Time > 0)
              ORDER BY t.first DESC, t.secs DESC, a.ID",
-            cols = app_cols("a")
+            cols = app_cols("a"),
+            days = merged_days(&format!("AND AppModelID <> 0 AND Time > 0{}", self.stats_excl(&c, "AppModelID")?))
         ))?;
         let rows = s
             .query_map(params![ds(start), de(end)], |r| {
@@ -537,7 +540,9 @@ impl Db {
         let days = day_count(start, end);
         let mut sums = [0i64; 24];
         if days > 0 {
-            for (t, secs) in hour_sums(&self.conn(), start, end, app_id)? {
+            let c = self.conn();
+            let excl = if app_id.is_none() { self.stats_excl(&c, "AppModelID")? } else { String::new() };
+            for (t, secs) in hour_sums(&c, start, end, app_id, &excl)? {
                 sums[t.hour() as usize] += secs;
             }
         }
@@ -554,7 +559,7 @@ impl Db {
         let mut grid = vec![[0i64; 24]; days.len()];
         // (day index, hour) -> [(app, seconds)]
         let mut per_app: HashMap<(usize, usize), Vec<(i64, i64)>> = HashMap::new();
-        let mut s = c.prepare(&merged_hours("AND AppModelID <> 0"))?;
+        let mut s = c.prepare(&merged_hours(&format!("AND AppModelID <> 0{}", self.stats_excl(&c, "AppModelID")?)))?;
         let mut rows = s.query(params![ds(start), de(end)])?;
         while let Some(r) = rows.next()? {
             let t: Option<String> = r.get(0)?;
@@ -615,13 +620,13 @@ impl Db {
         let c = self.conn();
         let mut s = c.prepare(&format!(
             "SELECT CASE WHEN c.ID IS NULL THEN 0 ELSE a.CategoryID END, {cols}, t.secs FROM (
-                SELECT AppModelID, SUM(Time) AS secs FROM DailyLogModels
-                WHERE Date >= ?1 AND Date <= ?2 AND AppModelID <> 0
+                SELECT AppModelID, SUM(Time) AS secs FROM ({days})
                 GROUP BY AppModelID HAVING secs > 0) t
              JOIN AppModels a ON a.ID = t.AppModelID
              LEFT JOIN CategoryModels c ON c.ID = a.CategoryID
              ORDER BY t.secs DESC, a.ID",
-            cols = app_cols("a")
+            cols = app_cols("a"),
+            days = merged_days(&format!("AND AppModelID <> 0{}", self.stats_excl(&c, "AppModelID")?))
         ))?;
         let rows = s
             .query_map(params![ds(start), de(end)], |r| {
@@ -650,7 +655,7 @@ impl Db {
     /// the lowest id, the same order those lists use. One range scan, folded here.
     pub fn hour_tops(&self, kind: &str, start: NaiveDate, end: NaiveDate, bucket: &str) -> Result<HourTops> {
         let sql = match kind {
-            "app" => merged_hours("AND AppModelID <> 0"),
+            "app" => merged_hours(&format!("AND AppModelID <> 0{}", self.stats_excl(&self.conn(), "AppModelID")?)),
             "site" => "SELECT LogTime, SiteId, Duration FROM WebBrowseLogModels \
                        WHERE LogTime >= ?1 AND LogTime <= ?2 AND SiteId <> 0 AND Duration > 0"
                 .to_string(),

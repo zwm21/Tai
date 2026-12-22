@@ -84,6 +84,7 @@ const STATUS: Record<string, { t: string; c: string }> = {
   away: { t: "离开中", c: "var(--warning)" },
   locked: { t: "已锁屏", c: "var(--subtle-foreground)" },
   paused: { t: "已暂停记录", c: "var(--negative)" },
+  error: { t: "记录出错", c: "var(--destructive)" },
 };
 const st = computed(() => STATUS[state.status.state] ?? STATUS.idle);
 const THEME = ["浅色", "深色", "跟随系统"];
@@ -92,7 +93,10 @@ const PAGE = ["概览", "应用", "网站", "分类"];
 const web = computed(() => {
   if (!props.cfg.General.IsWebEnabled) return { t: "已关闭", c: "var(--subtle-foreground)" };
   if (!props.info) return { t: "检测中…", c: "var(--subtle-foreground)" };
-  return props.info.webServerRunning ? { t: "运行中", c: "var(--success)" } : { t: "未启动", c: "var(--destructive)" };
+  if (props.info.webServerRunning) return { t: "运行中", c: "var(--success)" };
+  if (props.info.sandbox) return { t: "测试实例", c: "var(--subtle-foreground)" };
+  const t = props.info.webError === "inUse" ? "端口被占用" : props.info.webError === "reserved" ? "端口被系统保留" : "未启动";
+  return { t, c: "var(--destructive)" };
 });
 const links = computed(() => {
   const all = props.cfg.Links;

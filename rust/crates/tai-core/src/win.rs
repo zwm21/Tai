@@ -344,6 +344,49 @@ impl Default for AudioMeter {
     }
 }
 
+/// A `REG_SZ` / `REG_DWORD` value under `HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion`.
+fn nt_version_value(name: &str) -> Option<String> {
+    use windows::Win32::System::Registry::{RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_DWORD, RRF_RT_REG_SZ};
+    let key: Vec<u16> = "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\0".encode_utf16().collect();
+    let val: Vec<u16> = format!("{name}\0").encode_utf16().collect();
+    unsafe {
+        let mut buf = [0u16; 256];
+        let mut len = (buf.len() * 2) as u32;
+        if RegGetValueW(HKEY_LOCAL_MACHINE, PCWSTR(key.as_ptr()), PCWSTR(val.as_ptr()), RRF_RT_REG_SZ, None, Some(buf.as_mut_ptr() as *mut c_void), Some(&mut len)).is_ok() {
+            let n = (len as usize / 2).min(buf.len());
+            return Some(String::from_utf16_lossy(&buf[..n]).trim_end_matches('\0').to_string());
+        }
+        let mut dw = 0u32;
+        let mut len = 4u32;
+        if RegGetValueW(HKEY_LOCAL_MACHINE, PCWSTR(key.as_ptr()), PCWSTR(val.as_ptr()), RRF_RT_REG_DWORD, None, Some(&mut dw as *mut u32 as *mut c_void), Some(&mut len)).is_ok() {
+            return Some(dw.to_string());
+        }
+    }
+    None
+}
+
+/// `Windows 11 Home China 24H2 (build 26100.4061)`. The registry still says "Windows 10" on Windows 11; the build
+/// number (>= 22000) decides.
+pub fn os_version() -> String {
+    let product = nt_version_value("ProductName").unwrap_or_else(|| "Windows".into());
+    let build = nt_version_value("CurrentBuildNumber").or_else(|| nt_version_value("CurrentBuild")).unwrap_or_default();
+    let product = if build.parse::<u32>().is_ok_and(|b| b >= 22000) { product.replacen("Windows 10", "Windows 11", 1) } else { product };
+    let display = nt_version_value("DisplayVersion").or_else(|| nt_version_value("ReleaseId")).unwrap_or_default();
+    let ubr = nt_version_value("UBR").map(|u| format!(".{u}")).unwrap_or_default();
+    let arch = std::env::consts::ARCH;
+    format!("{product} {display} (build {build}{ubr}, {arch})").replace("  ", " ")
+}
+
+/// A modal error box (works before any window exists).
+pub fn error_box(title: &str, text: &str) {
+    use windows::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR, MB_OK, MB_SETFOREGROUND};
+    let t: Vec<u16> = format!("{text}\0").encode_utf16().collect();
+    let c: Vec<u16> = format!("{title}\0").encode_utf16().collect();
+    unsafe {
+        MessageBoxW(None, PCWSTR(t.as_ptr()), PCWSTR(c.as_ptr()), MB_OK | MB_ICONERROR | MB_SETFOREGROUND);
+    }
+}
+
 /// Initialize COM (multithreaded) for the current thread.
 pub fn com_init() {
     use windows::Win32::System::Com::{CoInitializeEx, COINIT_MULTITHREADED};

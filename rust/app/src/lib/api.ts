@@ -70,9 +70,21 @@ export interface WebSummary {
   prevPages: number;
 }
 /** Tracker state. "paused" = recording paused by the user (runtime only; a restart records again). */
-export interface Status { state: "idle" | "tracking" | "away" | "locked" | "paused"; process: string | null }
+/** `error`: the tracker's ticks keep failing (it keeps retrying; see the log). */
+export interface Status { state: "idle" | "tracking" | "away" | "locked" | "paused" | "error"; process: string | null }
 export interface IgnoreState { ignored: boolean; byRegex: boolean; whiteListed: boolean }
-export interface AppInfo { version: string; dataDir: string; webServerRunning: boolean }
+export interface AppInfo {
+  version: string;
+  dataDir: string;
+  webServerRunning: boolean;
+  /** Why the extension server did not start: `inUse` = another program holds 127.0.0.1:8908, `reserved` = Windows
+   *  reserves the port (Hyper-V / WSL) or access is denied, `other` = see the log; null = running or switched off. */
+  webError: "inUse" | "reserved" | "other" | null;
+  /** Test instance (TAI_ROOT): never starts the extension server. */
+  sandbox: boolean;
+}
+/** What 清空已忽略应用的记录 removes: apps with time + their seconds, sites with time + seconds (#383). */
+export interface IgnoredData { apps: number; appSeconds: number; sites: number; siteSeconds: number; urlRules: boolean }
 
 /** A Tai 1.x folder found on this machine (从 1.x 导入). Days are yyyy-MM-dd. */
 export interface LegacyCandidate {
@@ -118,11 +130,17 @@ export interface Config {
     IsSaveWindowSize: boolean;
     WindowWidth: number;
     WindowHeight: number;
+    /** Main window maximized when last closed / quit (new in 2.0; restored on start with IsSaveWindowSize). */
+    IsWindowMaximized?: boolean;
     StartPage: number;
     IsStartupShowMainWindow: boolean;
     IndexPageFrequentUseNum: number;
     IndexPageMoreNum: number;
     IsWebEnabled: boolean;
+    /** Leave apps on the ignore list out of statistics (new in 2.0, default true). */
+    HideIgnoredInStats: boolean;
+    /** Hidden log level ("debug" / "info" / "warn"); absent = default. No UI; kept as is on save. */
+    LogLevel?: string;
   };
   Behavior: {
     IsSleepWatch: boolean;
@@ -394,6 +412,8 @@ export interface AppDetail {
   /** Details of every app / site id referenced above. */
   apps: App[];
   sites: WebSite[];
+  /** 关联计时: seconds credited through a link group (period / all time). Never part of any total. */
+  linked: { period: number; total: number };
 }
 export interface SiteMember { id: number; domain: string; secs: number }
 /** 新网页还是回头看: one column per month (10, or 9 + "period" for day / week periods; a year: its 12 months).
@@ -470,10 +490,12 @@ export const api = {
   setPaused: (paused: boolean) => call<Status>("set_paused", { paused }),
   config: () => call<Config>("get_config"),
   saveConfig: (config: Config) => call<void>("save_config", { config }),
-  info: () => call<AppInfo>("app_info"),
+  /** `retry`: start the extension server again first when it should run but does not. */
+  info: (retry = false) => call<AppInfo>("app_info", { retry }),
 
-  appUsage: (start: string, end: string, take?: number, skip?: number) =>
-    call<AppUsage[]>("app_usage", { start, end, take, skip }),
+  /** `includeIgnored`: also apps left out of statistics (「统计里不算已忽略的应用」), for the 明细 charts. */
+  appUsage: (start: string, end: string, take?: number, skip?: number, includeIgnored?: boolean) =>
+    call<AppUsage[]>("app_usage", { start, end, take, skip, includeIgnored }),
   appUsageInHour: (hour: string) => call<AppUsage[]>("app_usage_in_hour", { hour }),
   appSummary: (start: string, end: string, prevStart: string, prevEnd: string) =>
     call<Summary>("app_summary", { start, end, prevStart, prevEnd }),
@@ -575,11 +597,17 @@ export const api = {
   legacyDisableAutostart: () => call<boolean>("legacy_disable_autostart"),
 
   clearRange: (start: string, end: string) => call<void>("clear_range", { start, end }),
+  ignoredData: () => call<IgnoredData>("ignored_data"),
+  clearIgnored: () => call<IgnoredData>("clear_ignored"),
   exportData: (dir: string, start: string, end: string) => call<string[]>("export_data", { dir, start, end }),
   openPath: (path: string) => call<void>("open_path", { path }),
   revealInFolder: (path: string) => call<void>("reveal_in_folder", { path }),
   openUrl: (url: string) => call<void>("open_url", { url }),
   quit: () => call<void>("quit"),
+  /** Write a frontend error / warning to the log file (the backend clips and rate-limits it). */
+  logFrontend: (level: "error" | "warn" | "info", message: string) => call<void>("log_frontend", { level, message }),
+  /** Version, system, switches (counts only) and the last 200 log lines, for 复制诊断信息. */
+  diagnosticsText: () => call<string>("diagnostics_text"),
 };
 
 /** URL for an icon stored as a path relative to the data root (`AppIcons\x.png`, `WebFavicons\y.ico`). */

@@ -55,13 +55,16 @@ function connect() {
     webSocket.onmessage = (event) => {
         console.log(event.data);
         if (event.data === 'sleep') {
+            //  Tai：离开 / 锁屏 / 暂停 / 睡眠，结算当前网页并停止计时
             isSleep = true;
             calDuration();
             console.log("睡眠");
         }
         else if (event.data === 'wake') {
+            //  Tai：恢复计时，从现在起重新统计当前网页（不用等切换标签页）
             isSleep = false;
             console.log("唤醒");
+            resumeActive();
         }
 
     };
@@ -246,6 +249,24 @@ function onActivePage(tab) {
     }
     else {
         setActive(tab);
+    }
+}
+
+/**
+ * 唤醒后重新开始统计当前焦点网页（浏览器有焦点时）
+ */
+async function resumeActive() {
+    try {
+        if (!(await isFocused())) {
+            isChromeFocused = false;
+            return;
+        }
+        isChromeFocused = true;
+        const tab = await getCurrentTab();
+        activePage = null;
+        onActivePage(tab);
+    } catch (e) {
+        console.warn("唤醒后获取当前网页失败", e);
     }
 }
 

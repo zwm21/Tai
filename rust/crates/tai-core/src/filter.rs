@@ -63,7 +63,10 @@ pub struct Filter {
     white_names: HashSet<String>,
     white_regs: Vec<Regex>,
     url_domains: HashSet<String>,
+    /// The user's URL regexes first, then the built-in ones ([`DEFAULT_IGNORE_URL`]).
     url_regs: Vec<Regex>,
+    /// How many of `url_regs` come from the user's list.
+    url_user_regs: usize,
 }
 
 impl Filter {
@@ -71,6 +74,7 @@ impl Filter {
         let (ignore_names, ignore_regs) = compile(&b.ignore_process_list, looks_like_process_regex);
         let (white_names, white_regs) = compile(&b.process_white_list, looks_like_process_regex);
         let (url_domains, mut url_regs) = compile(&b.ignore_url_list, looks_like_url_regex);
+        let url_user_regs = url_regs.len();
         url_regs.extend(DEFAULT_IGNORE_URL.iter().map(|r| Regex::new(r).expect("builtin regex")));
         Self {
             ignore_names,
@@ -80,6 +84,7 @@ impl Filter {
             white_regs,
             url_domains,
             url_regs,
+            url_user_regs,
         }
     }
 
@@ -111,6 +116,18 @@ impl Filter {
             return true;
         }
         self.url_domains.contains(&url::domain(page_url)) || self.url_regs.iter().any(|r| r.is_match(page_url))
+    }
+
+    /// Matched by the user's own URL ignore list (exact domain or regex), leaving out the built-in rules
+    /// (`chrome://` and the like). Used to clear the data of ignored sites (#383).
+    pub fn is_url_ignored_by_user(&self, page_url: &str) -> bool {
+        !page_url.is_empty()
+            && (self.url_domains.contains(&url::domain(page_url)) || self.url_regs[..self.url_user_regs].iter().any(|r| r.is_match(page_url)))
+    }
+
+    /// True when the user's URL ignore list has at least one usable rule.
+    pub fn has_user_url_rules(&self) -> bool {
+        !self.url_domains.is_empty() || self.url_user_regs > 0
     }
 
     /// True when only a regex (not an exact entry) ignores this domain.
@@ -227,6 +244,11 @@ mod tests {
         assert!(f.is_url_ignored("https://mail.google.com/"));
         assert!(f.is_url_ignored("chrome://settings"));
         assert!(!f.is_url_ignored("https://github.com"));
+        // the user's own rules only (no chrome://)
+        assert!(f.has_user_url_rules());
+        assert!(f.is_url_ignored_by_user("http://localhost:3000/x") && f.is_url_ignored_by_user("https://mail.google.com/"));
+        assert!(!f.is_url_ignored_by_user("chrome://settings") && !f.is_url_ignored_by_user(""));
+        assert!(!Filter::new(&Behavior::default()).has_user_url_rules());
         // a bad regex entry is skipped, not fatal
         let f = Filter::new(&Behavior { ignore_url_list: vec!["(".into()], ..Default::default() });
         assert!(!f.is_url_ignored("https://github.com"));

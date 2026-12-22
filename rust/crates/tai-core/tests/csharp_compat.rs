@@ -25,7 +25,15 @@ fn reads_and_extends_csharp_database() {
     assert!(!apps.is_empty(), "C# database should contain apps");
 
     // Totals we read equal a raw SUM over the C# rows.
-    let raw: i64 = db.conn().query_row("SELECT COALESCE(SUM(Time),0) FROM DailyLogModels WHERE AppModelID<>0", [], |r| r.get(0)).unwrap();
+    // (Every app-day is capped at 24 h on read, #375; the cap is applied here too.)
+    let raw: i64 = db
+        .conn()
+        .query_row(
+            "SELECT COALESCE(SUM(t),0) FROM (SELECT MIN(SUM(Time), 86400) t FROM DailyLogModels WHERE AppModelID<>0 GROUP BY Date, AppModelID)",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
     let far = (NaiveDate::from_ymd_opt(2000, 1, 1).unwrap(), NaiveDate::from_ymd_opt(2100, 1, 1).unwrap());
     assert_eq!(db.total_seconds(far.0, far.1).unwrap(), raw);
 
@@ -39,11 +47,15 @@ fn reads_and_extends_csharp_database() {
     assert_eq!(stored, "2026-06-01 09:00:00");
     drop(db);
 
-    // Table definitions are untouched (only indexes were added), so C# can still open it.
+    // Table definitions are untouched (only indexes and the Rust-only `LinkLogModels` table were added; 1.x never
+    // reads tables it does not know), so C# can still open it.
     let after: Vec<(String, String)> = {
         let c = rusqlite::Connection::open(&path).unwrap();
         let mut s = c.prepare("SELECT name, sql FROM sqlite_master WHERE type='table' ORDER BY name").unwrap();
         s.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).unwrap().map(Result::unwrap).collect()
     };
-    assert_eq!(before, after);
+    let added: Vec<&str> = after.iter().filter(|t| !before.contains(t)).map(|t| t.0.as_str()).collect();
+    assert!(added.iter().all(|n| *n == "LinkLogModels"), "unexpected new tables: {added:?}");
+    let kept: Vec<(String, String)> = after.into_iter().filter(|t| t.0 != "LinkLogModels").collect();
+    assert_eq!(before, kept);
 }

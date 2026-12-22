@@ -1,7 +1,7 @@
 {
   "name": "Tai Sentry",
   "description": "Tai网页浏览数据统计拓展",
-  "version": "0.1",
+  "version": "0.1.1",
   "manifest_version": 2,
 
   "icons": {

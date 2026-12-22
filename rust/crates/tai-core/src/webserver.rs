@@ -37,18 +37,32 @@ pub struct NotifyWeb {
     pub active_time: i64,
 }
 
-type Clients = Arc<Mutex<Vec<Arc<Mutex<WebSocket<TcpStream>>>>>>;
+/// One connected extension. Messages to it are queued in `outbox` and sent by its own thread between reads, so a
+/// broadcast never waits for a blocked read (the tracker thread calls it).
+struct Client {
+    ws: Mutex<WebSocket<TcpStream>>,
+    outbox: Mutex<Vec<String>>,
+}
+
+type Clients = Arc<Mutex<Vec<Arc<Client>>>>;
 
 pub struct WebServer {
     stop: Arc<AtomicBool>,
     clients: Clients,
     handle: Option<JoinHandle<()>>,
+    port: u16,
 }
 
 impl WebServer {
     /// Bind to localhost only (C# bound all interfaces; there is no reason to expose it).
     pub fn start(shared: Arc<Shared>) -> std::io::Result<Self> {
-        let listener = TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], PORT)))?;
+        Self::start_on(shared, PORT)
+    }
+
+    /// [`WebServer::start`] on another port (0 = any free port, see [`WebServer::port`]); for tests.
+    pub fn start_on(shared: Arc<Shared>, port: u16) -> std::io::Result<Self> {
+        let listener = TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], port)))?;
+        let port = listener.local_addr()?.port();
         listener.set_nonblocking(true)?;
         let stop = Arc::new(AtomicBool::new(false));
         let clients: Clients = Arc::default();
@@ -56,13 +70,22 @@ impl WebServer {
         let handle = std::thread::Builder::new()
             .name("tai-websocket".into())
             .spawn(move || accept_loop(listener, shared, s2, c2))?;
-        Ok(Self { stop, clients, handle: Some(handle) })
+        log::info!("websocket server listening on 127.0.0.1:{port}");
+        Ok(Self { stop, clients, handle: Some(handle), port })
     }
 
+    /// The bound port.
+    pub fn port(&self) -> u16 {
+        self.port
+    }
+
+    /// Queue `msg` (`sleep` / `wake`) for every connected extension; each client thread sends it within ~0.5 s,
+    /// in order.
     pub fn broadcast(&self, msg: &str) {
         let list = self.clients.lock().clone();
+        log::debug!("websocket broadcast {msg} to {} client(s)", list.len());
         for c in list {
-            let _ = c.lock().send(Message::text(msg));
+            c.outbox.lock().push(msg.to_string());
         }
     }
 
@@ -70,7 +93,13 @@ impl WebServer {
         self.stop.store(true, Ordering::SeqCst);
         if let Some(h) = self.handle.take() {
             let _ = h.join();
+            log::info!("websocket server on port {} stopped ({} client(s) were connected)", self.port, self.clients.lock().len());
         }
+    }
+
+    /// Number of connected extensions.
+    pub fn client_count(&self) -> usize {
+        self.clients.lock().len()
     }
 }
 
@@ -110,25 +139,58 @@ fn handle_client(stream: TcpStream, shared: Arc<Shared>, stop: Arc<AtomicBool>, 
             Err(r)
         }
     }) {
-        Ok(ws) => Arc::new(Mutex::new(ws)),
+        Ok(ws) => Arc::new(Client { ws: Mutex::new(ws), outbox: Mutex::new(Vec::new()) }),
         Err(e) => {
-            log::debug!("websocket handshake: {e}");
+            log::debug!("websocket handshake: {}", crate::diag::clip(&e.to_string(), 200));
             return;
         }
     };
-    clients.lock().push(ws.clone());
+    let asleep;
+    let count;
+    {
+        // Register and queue the current state under the list lock, so a broadcast cannot slip in between
+        // (an extension connecting while the user is away starts asleep).
+        let mut list = clients.lock();
+        asleep = shared.is_web_asleep();
+        if asleep {
+            ws.outbox.lock().push("sleep".into());
+        }
+        list.push(ws.clone());
+        count = list.len();
+    }
+    log::info!("browser extension connected ({count} connected){}", if asleep { ", sent sleep" } else { "" });
+    let mut reason = "server stopped".to_string();
     while !stop.load(Ordering::SeqCst) {
-        let msg = ws.lock().read();
+        let out: Vec<String> = std::mem::take(&mut *ws.outbox.lock());
+        if !out.is_empty() {
+            let mut w = ws.ws.lock();
+            if let Some(e) = out.into_iter().find_map(|m| w.send(Message::text(m)).err()) {
+                reason = format!("send failed: {e}");
+                break;
+            }
+        }
+        let msg = ws.ws.lock().read();
         match msg {
             Ok(Message::Text(t)) => handle_text(&shared, t.as_str()),
-            Ok(Message::Close(_)) => break,
+            Ok(Message::Close(_)) => {
+                reason = "closed by the browser".into();
+                break;
+            }
             Ok(_) => {}
             Err(tungstenite::Error::Io(e))
                 if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {}
-            Err(_) => break,
+            Err(e) => {
+                reason = e.to_string();
+                break;
+            }
         }
     }
-    clients.lock().retain(|c| !Arc::ptr_eq(c, &ws));
+    let left = {
+        let mut list = clients.lock();
+        list.retain(|c| !Arc::ptr_eq(c, &ws));
+        list.len()
+    };
+    log::info!("browser extension disconnected: {} ({left} connected)", crate::diag::clip(&reason, 160));
 }
 
 /// Handle one extension message.
@@ -137,31 +199,50 @@ pub fn handle_text(shared: &Shared, text: &str) {
         return;
     }
     let Ok(n) = serde_json::from_str::<NotifyWeb>(text) else {
-        log::debug!("bad web message: {text}");
+        // The text may hold a full URL: log only its size.
+        log::debug!("web message dropped: not a record ({} bytes)", text.len());
         return;
     };
-    if n.duration <= 0 || shared.filter.read().is_url_ignored(&n.url) {
+    if n.duration <= 0 {
+        log::debug!("web record {} dropped: duration {}", crate::url::domain(&n.url), n.duration);
+        return;
+    }
+    if shared.filter.read().is_url_ignored(&n.url) {
+        log::debug!("web record {} dropped: ignored", crate::url::domain(&n.url));
         return;
     }
     let start = DateTime::from_timestamp(n.active_time, 0)
         .map(|t| t.with_timezone(&Local).naive_local())
         .unwrap_or_else(|| Local::now().naive_local());
-    if let Err(e) = shared.db.record_web_duration(&n.url, &n.title, n.duration, start) {
-        log::error!("record web {}: {e:#}", n.url);
+    // Paused / away / locked / asleep (#326): drop what started inside such a stretch, cut what ran into one.
+    let secs = shared.web_allowed_seconds(start, n.duration);
+    if secs < n.duration {
+        log::debug!("web record {}: dropped {} of {} s (paused / away)", crate::url::domain(&n.url), n.duration - secs, n.duration);
+    }
+    if secs <= 0 {
+        return;
+    }
+    if let Err(e) = shared.db.record_web_duration(&n.url, &n.title, secs, start) {
+        log::error!("record web {}: {}", crate::url::domain(&n.url), crate::diag::scrub_urls(&format!("{e:#}")));
         return;
     }
     if !n.icon.is_empty() && n.icon.starts_with("http") {
         let (db, dir, url, icon) = (shared.db.clone(), shared.data_dir.join("WebFavicons"), n.url, n.icon);
         std::thread::spawn(move || {
-            if let Some(path) = download_favicon(&icon, &url, &dir) {
-                let _ = db.set_web_icon(&url, &path);
+            match download_favicon(&icon, &url, &dir) {
+                Ok(path) => {
+                    if let Err(e) = db.set_web_icon(&url, &path) {
+                        log::debug!("favicon {}: save: {e:#}", crate::url::domain(&url));
+                    }
+                }
+                Err(why) => log::debug!("favicon {} not downloaded: {why}", crate::url::domain(&url)),
             }
         });
     }
 }
 
-/// Download a favicon once per site per month (C# naming: `<SiteName><yyyyMM>.ico`).
-fn download_favicon(icon_url: &str, page_url: &str, dir: &std::path::Path) -> Option<String> {
+/// Download a favicon once per site per month (C# naming: `<SiteName><yyyyMM>.ico`). Err = why not (no URLs in it).
+fn download_favicon(icon_url: &str, page_url: &str, dir: &std::path::Path) -> Result<String, String> {
     let name: String = format!("{}{}", crate::url::site_name(page_url), Local::now().format("%Y%m"))
         .chars()
         .filter(|c| c.is_alphanumeric() || matches!(c, '-' | '_' | '.'))
@@ -169,18 +250,20 @@ fn download_favicon(icon_url: &str, page_url: &str, dir: &std::path::Path) -> Op
     let file = dir.join(format!("{name}.ico"));
     let rel = format!("WebFavicons\\{name}.ico");
     if file.exists() {
-        return Some(rel);
+        return Ok(rel);
     }
-    std::fs::create_dir_all(dir).ok()?;
+    std::fs::create_dir_all(dir).map_err(|e| format!("create folder: {e}"))?;
     let url = icon_url.replace(".svg", ".png");
-    let resp = ureq::get(&url).call().ok()?;
+    // ureq errors carry no URL (status code, io, timeout, host not found ...); scrub anyway.
+    let why = |e: ureq::Error| crate::diag::scrub_urls(&e.to_string());
+    let resp = ureq::get(&url).call().map_err(why)?;
     let mut body = resp.into_body();
-    let bytes = body.with_config().limit(1024 * 1024).read_to_vec().ok()?;
+    let bytes = body.with_config().limit(1024 * 1024).read_to_vec().map_err(why)?;
     if bytes.is_empty() {
-        return None;
+        return Err("empty body".into());
     }
-    std::fs::write(&file, bytes).ok()?;
-    Some(rel)
+    std::fs::write(&file, bytes).map_err(|e| format!("write: {e}"))?;
+    Ok(rel)
 }
 
 #[cfg(test)]
@@ -203,16 +286,61 @@ mod tests {
         assert_eq!((total, sites), (42, 1));
     }
 
+    fn ts(h: u32, m: u32) -> (chrono::NaiveDateTime, i64) {
+        let t = chrono::NaiveDate::from_ymd_opt(2026, 1, 5).unwrap().and_hms_opt(h, m, 0).unwrap();
+        (t, t.and_local_timezone(Local).unwrap().timestamp())
+    }
+
+    /// #326: records that start after the pause are dropped, ones from before it are kept (cut at the pause);
+    /// records inside an away stretch are dropped or cut.
+    #[test]
+    fn drops_records_while_paused_or_away() {
+        let db = Arc::new(Db::open_in_memory().unwrap());
+        let shared = Shared::new(db.clone(), std::env::temp_dir(), Config::default());
+        let msg = |at: i64, secs: i64| format!(r#"{{"Url":"https://github.com/x","Title":"X","Icon":"","Duration":{secs},"ActiveTime":{at}}}"#);
+        let d = chrono::NaiveDate::from_ymd_opt(2026, 1, 5).unwrap();
+        let today = Local::now().date_naive();
+        let now_ts = Local::now().timestamp();
+        shared.set_paused(true);
+        handle_text(&shared, &msg(now_ts + 5, 60)); // starts after the pause -> dropped
+        handle_text(&shared, &msg(now_ts - 600, 30)); // read before the pause, flushed while paused -> kept
+        // (the 30 s record may cross midnight only if the test runs at 00:00; count it on both days)
+        let kept = db.web_totals(today, today).unwrap().0 + db.web_totals(today.pred_opt().unwrap(), today.pred_opt().unwrap()).unwrap().0;
+        assert_eq!(kept, 30);
+        shared.set_paused(false);
+        // away 10:05 .. 10:20
+        shared.update_web_gate(ts(10, 10).0, Some(ts(10, 5).0), None);
+        shared.update_web_gate(ts(10, 20).0, None, None);
+        handle_text(&shared, &msg(ts(10, 0).1, 1200)); // 10:00 + 20 min -> cut to 5 min
+        handle_text(&shared, &msg(ts(10, 7).1, 60)); // inside -> dropped
+        handle_text(&shared, &msg(ts(10, 30).1, 60)); // after -> kept
+        assert_eq!(db.web_totals(d, d).unwrap().0, 360);
+    }
+
+    /// Dropped records are logged with the domain only, never the full URL or title.
+    #[test]
+    fn dropped_records_log_domain_only() {
+        let db = Arc::new(Db::open_in_memory().unwrap());
+        let shared = Shared::new(db, std::env::temp_dir(), Config::default());
+        shared.set_paused(true);
+        let logs = crate::diag::testlog::capture(|| {
+            // starts in 2100, after the pause: dropped
+            handle_text(&shared, r#"{"Url":"https://mail.example.com/inbox/secret?id=1","Title":"Secret mail","Icon":"","Duration":30,"ActiveTime":4102444800}"#);
+            handle_text(&shared, r#"{"Url":"https://mail.example.com/inbox/secret?id=1","Title":"T","Icon":"","Duration":0,"ActiveTime":1}"#);
+            handle_text(&shared, r#"not json https://mail.example.com/inbox/secret"#);
+        });
+        assert_eq!(logs.len(), 3, "{logs:?}");
+        assert!(logs[0].contains("mail.example.com") && logs[0].contains("dropped"));
+        assert!(logs.iter().all(|l| !l.contains("secret") && !l.contains("Secret")), "{logs:?}");
+    }
+
     /// End-to-end: real socket, real handshake, same message the extension sends.
     #[test]
     fn websocket_roundtrip() {
         let db = Arc::new(Db::open_in_memory().unwrap());
         let shared = Shared::new(db.clone(), std::env::temp_dir(), Config::default());
-        let Ok(mut server) = WebServer::start(shared) else {
-            eprintln!("port {PORT} busy, skipping");
-            return;
-        };
-        let (mut ws, _) = tungstenite::connect(format!("ws://127.0.0.1:{PORT}{PATH}")).unwrap();
+        let mut server = WebServer::start_on(shared, 0).unwrap();
+        let (mut ws, _) = tungstenite::connect(format!("ws://127.0.0.1:{}{PATH}", server.port())).unwrap();
         let now = Local::now().timestamp();
         ws.send(Message::text(format!(r#"{{"Url":"https://docs.rs/a","Title":"A","Icon":"","Duration":7,"ActiveTime":{now}}}"#))).unwrap();
         std::thread::sleep(Duration::from_millis(300));
@@ -222,6 +350,31 @@ mod tests {
         let today = Local::now().date_naive();
         assert_eq!(db.web_totals(today, today).unwrap().0, 7);
         drop(ws);
+        server.stop();
+    }
+
+    /// A client connecting while the user is away gets `sleep` right away.
+    #[test]
+    fn new_client_gets_current_sleep_state() {
+        let db = Arc::new(Db::open_in_memory().unwrap());
+        let shared = Shared::new(db, std::env::temp_dir(), Config::default());
+        shared.set_paused(true);
+        let mut server = WebServer::start_on(shared.clone(), 0).unwrap();
+        let (mut ws, _) = tungstenite::connect(format!("ws://127.0.0.1:{}{PATH}", server.port())).unwrap();
+        assert_eq!(ws.read().unwrap(), Message::text("sleep"));
+        // and the later transitions arrive in order
+        std::thread::sleep(Duration::from_millis(100));
+        server.broadcast("wake");
+        server.broadcast("sleep");
+        assert_eq!(ws.read().unwrap(), Message::text("wake"));
+        assert_eq!(ws.read().unwrap(), Message::text("sleep"));
+        // a client connecting while counting gets nothing first: its first message is the next broadcast
+        shared.set_paused(false);
+        let (mut ws2, _) = tungstenite::connect(format!("ws://127.0.0.1:{}{PATH}", server.port())).unwrap();
+        std::thread::sleep(Duration::from_millis(100));
+        server.broadcast("wake");
+        assert_eq!(ws2.read().unwrap(), Message::text("wake"));
+        drop((ws, ws2));
         server.stop();
     }
 }

@@ -3,10 +3,26 @@ import type { Router } from "vue-router";
 import { api, type App, type WebSite } from "./api";
 import { state, toast, fail, saveConfig } from "./store";
 import { confirm, copyText, openMenu, prompt, type MenuEntry } from "./ui";
+import { NEW_CATEGORY } from "./newCategory";
 
 // blank / whitespace-only alias or description (seen in real data: " ") must not win over the process name
 export const displayName = (a: App) => a.alias?.trim() || a.description?.trim() || a.name;
-export const siteName = (s: WebSite) => s.alias?.trim() || s.title?.trim() || s.domain;
+/** IPv4 / bracketed IPv6 / `localhost` / `*.localhost`, with or without a port. Same as tai-core `url::is_address_host`. */
+export function isAddressHost(domain: string | null | undefined): boolean {
+  const d = (domain ?? "").trim().toLowerCase();
+  if (d.startsWith("[")) return true;
+  const host = d.replace(/:\d*$/, "");
+  return host === "localhost" || host.endsWith(".localhost") || /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/.test(host);
+}
+/** Stored site titles that are not names: empty, or any title of an IP / localhost host — older builds derived
+ *  "0 127" from 127.0.0.1:5173 (#220). Titles of real sites that start with a digit ("52pojie") are kept. Same rule as
+ *  tai-core `site_display`. */
+export function junkSiteTitle(t: string | null | undefined, domain: string | null | undefined): boolean {
+  return !(t ?? "").trim() || isAddressHost(domain);
+}
+/** Site display name: alias, else the stored title unless it is junk (see `junkSiteTitle`), else the domain. */
+export const siteName = (s: Pick<WebSite, "alias" | "title" | "domain">) =>
+  s.alias?.trim() || (junkSiteTitle(s.title, s.domain) ? s.domain : s.title.trim());
 
 export async function editAppAlias(a: App): Promise<boolean> {
   const v = await prompt("设置别名", a.alias, { placeholder: displayName(a), maxLength: 15, message: "留空则恢复默认名称" });
@@ -17,7 +33,7 @@ export async function editAppAlias(a: App): Promise<boolean> {
 }
 
 export async function editSiteAlias(s: WebSite): Promise<boolean> {
-  const v = await prompt("设置别名", s.alias, { placeholder: s.title || s.domain, maxLength: 15, message: "留空则恢复默认名称" });
+  const v = await prompt("设置别名", s.alias, { placeholder: siteName({ ...s, alias: "" }), maxLength: 15, message: "留空则恢复默认名称" });
   if (v === null) return false;
   await api.setSiteAlias(s.id, v).catch(fail);
   toast("已更新别名");
@@ -122,7 +138,7 @@ export async function siteMenu(ev: MouseEvent, s: WebSite, router: Router, after
 export interface ListMenuCtx {
   /** 打开详情 (same as clicking the row). */
   open: () => void;
-  /** 改分类 › choices, 未分类 (id 0) included. */
+  /** 改分类 › choices, 未分类 (id 0) included. 新建分类… is added after them and passes NEW_CATEGORY to setCategory. */
   categories: { id: number; name: string }[];
   /** Current category id (0 = 未分类) — gets the check mark. */
   current: number;
@@ -131,9 +147,14 @@ export interface ListMenuCtx {
   after?: () => void;
 }
 
-/** Second-step menu at the same spot: the category list (the global menu has no submenus). */
+/** Second-step menu at the same spot: the category list (the global menu has no submenus), then 新建分类… (#160),
+ *  which calls `pick(NEW_CATEGORY)`: the caller creates the category and assigns it. */
 function categoryMenuAt(x: number, y: number, cats: { id: number; name: string }[], current: number | null, pick: (id: number) => void) {
-  openMenu({ clientX: x, clientY: y } as MouseEvent, cats.map((c) => ({ label: c.name, checked: c.id === current, run: () => pick(c.id) })));
+  openMenu({ clientX: x, clientY: y } as MouseEvent, [
+    ...cats.map((c) => ({ label: c.name, checked: c.id === current, run: () => pick(c.id) })),
+    "-",
+    { label: "新建分类…", icon: "plus", run: () => pick(NEW_CATEGORY) },
+  ]);
 }
 
 /** 应用 row: 打开详情 · 改分类 › · 设置别名… · 打开所在文件夹 · 复制进程名 · ─ · 忽略这个应用 / 取消忽略 · 清空统计. */

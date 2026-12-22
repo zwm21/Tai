@@ -8,14 +8,17 @@ export interface Fact {
   b?: string;
   m?: string;
 }
-/** `short` (narrow window): long muted tails shrink so the rows are never cut with "…". */
-export function identityFacts(f: DetailFacts, short = false): Fact[] {
-  if (!f.first) return [{ k: "一共", v: "还没用过" }];
+/** `short` (narrow window): long muted tails shrink so the rows are never cut with "…". `linked` = all-time seconds
+ *  credited through a 关联 group (not in 一共 or any total), shown as its own row when > 0. */
+export function identityFacts(f: DetailFacts, short = false, linked = 0): Fact[] {
+  const link: Fact[] = linked > 0 ? [{ k: "关联计时", v: dur(linked), m: short ? "" : " · 不算进总时长" }] : [];
+  if (!f.first) return [{ k: "一共", v: "还没用过" }, ...link];
   const rows: Fact[] = [];
   const fh = Number(f.first.slice(11, 13));
   rows.push({ k: "第一次用", v: ymdShort(f.first.slice(0, 10)), m: ` ${fh} 点` });
   rows.push({ k: "最近一次", v: relHour(f.last) });
   rows.push({ k: "一共", v: "", b: dur(f.total) });
+  rows.push(...link);
   rows.push({ k: "用过", v: "", b: String(f.days), m: ` 天 / ${f.span} 天里` });
   rows.push({ k: "用的那天平均", v: dur(f.avg) });
   rows.push({ k: "全部记录里多在", v: `${f.peakHour}–${(f.peakHour + 3) % 24 || 24} 点`, m: ` · 占 ${Math.round(f.peakShare * 100)}%` });

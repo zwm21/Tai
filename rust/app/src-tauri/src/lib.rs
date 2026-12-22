@@ -3,6 +3,7 @@
 
 mod commands;
 mod detail;
+mod diagnostics;
 mod insight_app;
 mod insight_web;
 mod legacy;
@@ -32,6 +33,40 @@ pub struct AppState {
     pub web: Mutex<Option<WebServer>>,
     /// Tray "暂停记录 / 继续记录" item, relabelled when the pause state changes.
     pub pause_item: Mutex<Option<MenuItem<Wry>>>,
+    /// Last known main-window geometry, kept up to date from resize events (#392), so it can still be saved at
+    /// `RunEvent::Exit` / system shutdown when the window can no longer be asked.
+    pub geometry: Mutex<WindowGeometry>,
+    /// Why the extension server is not running: None = running / switched off. Shown in Settings › 网站统计.
+    pub web_error: Mutex<Option<WebError>>,
+}
+
+/// Why the extension server could not start.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WebError {
+    /// Port 8908 on 127.0.0.1 is taken by another program (WSAEADDRINUSE).
+    PortInUse,
+    /// The port is reserved by Windows (Hyper-V / WSL / WinNAT excluded port ranges) or access is denied
+    /// (WSAEACCES).
+    PortReserved,
+    /// Any other start error (see the log).
+    Other,
+}
+
+impl WebError {
+    pub fn code(self) -> &'static str {
+        match self {
+            WebError::PortInUse => "inUse",
+            WebError::PortReserved => "reserved",
+            WebError::Other => "other",
+        }
+    }
+}
+
+/// `size` = logical size of the restored (not maximized / minimized) window; None until known.
+#[derive(Clone, Copy, Default)]
+pub struct WindowGeometry {
+    pub size: Option<(f64, f64)>,
+    pub maximized: bool,
 }
 
 pub const STATUS_EVENT: &str = "tai://status";
@@ -99,21 +134,6 @@ fn root_dir() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("."))
 }
 
-fn init_log(root: &Path) {
-    use simplelog::*;
-    let dir = root.join("Log");
-    let _ = std::fs::create_dir_all(&dir);
-    let file = dir.join(format!("{}.log", chrono::Local::now().format("%Y-%m-%d")));
-    let mut loggers: Vec<Box<dyn SharedLogger>> = Vec::new();
-    let cfg = ConfigBuilder::new().set_time_offset_to_local().unwrap_or_else(|b| b).build();
-    if let Ok(f) = std::fs::OpenOptions::new().create(true).append(true).open(file) {
-        loggers.push(WriteLogger::new(LevelFilter::Info, cfg.clone(), f));
-    }
-    #[cfg(debug_assertions)]
-    loggers.push(TermLogger::new(LevelFilter::Debug, cfg, TerminalMode::Mixed, ColorChoice::Auto));
-    let _ = CombinedLogger::init(loggers);
-}
-
 pub fn show_main_window(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.unminimize();
@@ -135,24 +155,51 @@ pub fn set_autostart(app: &AppHandle, on: bool) {
     }
     let al = app.autolaunch();
     let r = if on { al.enable() } else { al.disable() };
-    if let Err(e) = r {
-        log::error!("autostart {on}: {e}");
+    match r {
+        Ok(()) => log::info!("autostart {} in the system", if on { "enabled" } else { "disabled" }),
+        Err(e) => log::error!("autostart {on}: {e}"),
     }
 }
 
-/// Start/stop the browser extension websocket server.
+/// Start/stop the browser extension websocket server. A sandbox (`TAI_ROOT`) never starts it.
 pub fn apply_web_server(app: &AppHandle, on: bool) {
+    let on = on && !is_sandbox();
     let st = app.state::<AppState>();
     let mut web = st.web.lock();
     if on && web.is_none() {
         match WebServer::start(st.shared.clone()) {
-            Ok(s) => *web = Some(s),
-            Err(e) => log::error!("web server start failed: {e}"),
+            Ok(s) => {
+                *web = Some(s);
+                *st.web_error.lock() = None;
+            }
+            Err(e) => {
+                // 1.x (websocket-sharp) listens on 0.0.0.0:8908 without exclusive use, so binding 127.0.0.1:8908
+                // still succeeds while it runs: a failure here is another program on the loopback port (AddrInUse)
+                // or a port Windows reserves (WSAEACCES: Hyper-V / WSL excluded port ranges).
+                let port = tai_core::webserver::PORT;
+                let why = match e.kind() {
+                    std::io::ErrorKind::AddrInUse => WebError::PortInUse,
+                    std::io::ErrorKind::PermissionDenied => WebError::PortReserved,
+                    _ => WebError::Other,
+                };
+                match why {
+                    WebError::PortInUse => log::error!("web server start failed: port {port} is in use by another program: {e}"),
+                    WebError::PortReserved => log::error!(
+                        "web server start failed: port {port} is reserved by Windows or access is denied \
+                         (see `netsh int ipv4 show excludedportrange protocol=tcp`): {e}"
+                    ),
+                    WebError::Other => log::error!("web server start failed: {e}"),
+                }
+                *st.web_error.lock() = Some(why);
+            }
         }
     } else if !on {
+        *st.web_error.lock() = None;
         if let Some(mut s) = web.take() {
             s.stop();
         }
+    } else {
+        log::debug!("web server already running");
     }
 }
 
@@ -252,7 +299,7 @@ fn percent_decode(s: &str) -> String {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let root = root_dir();
-    init_log(&root);
+    diagnostics::init_log(&root);
     log::info!("Tai {} starting, root {}", env!("CARGO_PKG_VERSION"), root.display());
 
     let config_path = root.join("Data").join("AppConfig.json");
@@ -260,15 +307,16 @@ pub fn run() {
         log::error!("config load: {e:#}");
         Config::default()
     });
-    let db = match Db::open(&root.join("Data").join("data.db")) {
+    diagnostics::apply_level(&config);
+    let self_start = std::env::args().any(|a| a == SELF_START_ARG);
+    diagnostics::log_startup(&config, self_start);
+    let db_path = root.join("Data").join("data.db");
+    let db = match Db::open(&db_path) {
         Ok(db) => Arc::new(db),
-        Err(e) => {
-            log::error!("database open failed: {e:#}");
-            panic!("database open failed: {e:#}");
-        }
+        // L10: a message box with the reason and the log folder instead of a silent exit.
+        Err(e) => diagnostics::fatal(&root, "数据库打不开", &format!("{e:#}")),
     };
     let shared = Shared::new(db, root.clone(), config);
-    let self_start = std::env::args().any(|a| a == SELF_START_ARG);
     let icon_root = root.clone();
 
     let app = tauri::Builder::default()
@@ -282,6 +330,8 @@ pub fn run() {
             tracker: Mutex::new(None),
             web: Mutex::new(None),
             pause_item: Mutex::new(None),
+            geometry: Mutex::new(WindowGeometry::default()),
+            web_error: Mutex::new(None),
         })
         .setup(move |app| {
             let handle = app.handle().clone();
@@ -296,15 +346,22 @@ pub fn run() {
             *shared.on_status.lock() = Some(Box::new(move |st: &Status| {
                 let _ = h3.emit(STATUS_EVENT, st);
             }));
+            // Away / locked / paused / asleep -> "sleep", back -> "wake" to the browser extensions (#326), so they stop
+            // counting the page in front while nobody is there. broadcast() only queues, it never blocks this thread.
+            let h4 = handle.clone();
+            *shared.on_web.lock() = Some(Box::new(move |msg: &'static str| {
+                if let Some(w) = h4.state::<AppState>().web.lock().as_ref() {
+                    w.broadcast(msg);
+                }
+            }));
 
             let cfg = shared.config.read().clone();
             *app.state::<AppState>().tracker.lock() = Some(Tracker::start(shared.clone()));
             apply_web_server(&handle, cfg.general.is_web_enabled && !is_sandbox());
 
-            // Keep the OS autostart entry in sync with the setting.
-            if app.autolaunch().is_enabled().unwrap_or(false) != cfg.general.is_startatboot {
-                set_autostart(&handle, cfg.general.is_startatboot);
-            }
+            // Keep the OS autostart entry in sync with the setting (logged either way).
+            diagnostics::check_autostart(&handle, cfg.general.is_startatboot);
+            diagnostics::start_tracker_watchdog(handle.clone());
 
             // Tray.
             let paused = shared.is_paused();
@@ -339,9 +396,17 @@ pub fn run() {
                 .build(app)?;
 
             if let Some(w) = app.get_webview_window("main") {
-                if cfg.general.is_save_window_size && cfg.general.window_width >= 860.0 && cfg.general.window_height >= 560.0 {
-                    let _ = w.set_size(tauri::LogicalSize::new(cfg.general.window_width, cfg.general.window_height));
-                    let _ = w.center();
+                if let Some((size, maximized)) = cfg.general.window_to_restore() {
+                    if let Some((width, height)) = size {
+                        let _ = w.set_size(tauri::LogicalSize::new(width, height));
+                        let _ = w.center();
+                    }
+                    // Last: a resize while hidden clears the maximized flag. The window is still hidden here, so it
+                    // only marks it; it opens maximized on the first show.
+                    if maximized {
+                        let _ = w.maximize();
+                    }
+                    *app.state::<AppState>().geometry.lock() = WindowGeometry { size, maximized };
                 }
                 if !self_start && cfg.general.is_startup_show_main_window {
                     let _ = w.show();
@@ -351,13 +416,19 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, ev| {
-            if let WindowEvent::CloseRequested { api, .. } = ev {
-                if window.label() == "main" {
+            if window.label() != "main" {
+                return;
+            }
+            match ev {
+                WindowEvent::CloseRequested { api, .. } => {
                     // Closing the window keeps tracking in the tray.
                     api.prevent_close();
+                    track_geometry(window);
                     let _ = window.hide();
-                    remember_size(window);
+                    save_geometry(window.app_handle());
                 }
+                WindowEvent::Resized(_) => track_geometry(window),
+                _ => {}
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -403,6 +474,8 @@ pub fn run() {
             commands::save_web_category,
             commands::delete_web_category,
             commands::clear_range,
+            commands::ignored_data,
+            commands::clear_ignored,
             commands::export_data,
             commands::read_text_file,
             commands::write_text_file,
@@ -411,6 +484,8 @@ pub fn run() {
             commands::open_url,
             commands::show_main,
             commands::quit,
+            diagnostics::log_frontend,
+            diagnostics::diagnostics_text,
             legacy::legacy_status,
             legacy::legacy_scan,
             legacy::legacy_inspect,
@@ -458,10 +533,20 @@ pub fn run() {
             insight_web::insight_web_daily_by_site,
         ])
         .build(tauri::generate_context!())
-        .expect("error while building tauri application");
+        .unwrap_or_else(|e| diagnostics::fatal(&root, "界面创建失败（可能缺少 WebView2）", &e));
 
-    app.run(|handle, ev| {
-        if let RunEvent::Exit = ev {
+    app.run(|handle, ev| match ev {
+        // Tray 退出 / Settings 退出 (app.exit): the window still exists, read it once more (#392).
+        RunEvent::ExitRequested { .. } => {
+            if let Some(w) = handle.get_webview_window("main") {
+                track_geometry(&w.as_ref().window());
+            }
+            save_geometry(handle);
+        }
+        RunEvent::Exit => {
+            // Also reached on system shutdown / restart (WM_ENDSESSION), which skips ExitRequested: save the geometry
+            // last seen by the resize events.
+            save_geometry(handle);
             let st = handle.state::<AppState>();
             if let Some(mut w) = st.web.lock().take() {
                 w.stop();
@@ -472,20 +557,50 @@ pub fn run() {
             }
             log::info!("Tai exited");
         }
+        _ => {}
     });
 }
 
-fn remember_size(window: &tauri::Window) {
-    let st = window.state::<AppState>();
-    let mut cfg = st.shared.config.read().clone();
-    if !cfg.general.is_save_window_size {
+/// Record the main window's geometry: maximized or not, and the size when it is a normal window. Minimized and hidden
+/// windows are skipped: a minimized one reports 0x0 and not maximized, a hidden one (in the tray, or not shown yet
+/// after an autostart) keeps what was recorded while it was visible.
+pub fn track_geometry(window: &tauri::Window) {
+    if window.is_minimized().unwrap_or(false) || !window.is_visible().unwrap_or(false) {
         return;
     }
-    let (Ok(size), Ok(scale)) = (window.inner_size(), window.scale_factor()) else { return };
-    let logical = size.to_logical::<f64>(scale);
-    cfg.general.window_width = logical.width;
-    cfg.general.window_height = logical.height;
-    if cfg.save(&st.config_path).is_ok() {
-        st.shared.set_config(cfg);
+    let maximized = window.is_maximized().unwrap_or(false);
+    let size = if maximized {
+        None
+    } else {
+        match (window.inner_size(), window.scale_factor()) {
+            (Ok(s), Ok(scale)) => {
+                let l = s.to_logical::<f64>(scale);
+                Some((l.width, l.height))
+            }
+            _ => None,
+        }
+    };
+    let st = window.state::<AppState>();
+    let mut g = st.geometry.lock();
+    g.maximized = maximized;
+    if size.is_some() {
+        g.size = size;
+    }
+}
+
+/// Write the tracked geometry to `AppConfig.json` when `IsSaveWindowSize` is on and it changed (#392).
+fn save_geometry(app: &AppHandle) {
+    let st = app.state::<AppState>();
+    let g = *st.geometry.lock();
+    let mut cfg = st.shared.config.read().clone();
+    if !cfg.general.is_save_window_size || !cfg.general.set_window(g.size, g.maximized) {
+        return;
+    }
+    match cfg.save(&st.config_path) {
+        Ok(()) => {
+            log::debug!("window geometry saved: {:?}, maximized {}", g.size, g.maximized);
+            st.shared.set_config(cfg);
+        }
+        Err(e) => log::warn!("window geometry save failed: {e:#}"),
     }
 }

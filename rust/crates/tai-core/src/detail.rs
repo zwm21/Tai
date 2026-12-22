@@ -31,7 +31,7 @@ use serde::{Deserialize, Serialize};
 use crate::db::{fmt_dt, parse_dt, Db};
 use crate::filter::{is_background_app, is_local_site};
 use crate::models::{App, WebSite};
-use crate::store::{merged_hours, row_app, HOUR_CAP};
+use crate::store::{link_hour_rows, merged_days, merged_hours, row_app, HOUR_CAP};
 use crate::web::{row_site, SITE_COLS};
 use crate::web_insights::is_browser_process;
 
@@ -321,6 +321,21 @@ pub struct AppDetail {
     /// Details of every app / site id referenced above.
     pub apps: Vec<App>,
     pub sites: Vec<WebSite>,
+    /// Time credited through a 关联 group (not part of any total).
+    #[serde(default)]
+    pub linked: LinkedTime,
+}
+
+/// 关联计时 of one app: seconds credited while another app of its link group was in the foreground (issues #323 /
+/// #407). Not included in `period`, `facts`, the bars or any total; 1.x wrote such time into the normal tables, so
+/// history from before the Rust version cannot be told apart and stays in the normal totals.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct LinkedTime {
+    /// In the period.
+    pub period: i64,
+    /// All time.
+    pub total: i64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -611,8 +626,8 @@ type AppMeta = (HashSet<i64>, HashMap<i64, i64>, HashSet<i64>);
 fn app_meta(c: &Connection) -> Result<AppMeta> {
     let mut totals = HashMap::new();
     {
-        let mut s = c.prepare("SELECT AppModelID, SUM(Time) FROM DailyLogModels WHERE AppModelID <> 0 GROUP BY AppModelID")?;
-        let mut q = s.query([])?;
+        let mut s = c.prepare(&format!("SELECT AppModelID, SUM(Time) FROM ({}) GROUP BY AppModelID", merged_days("AND AppModelID <> 0")))?;
+        let mut q = s.query(params![ALL_LO, ALL_HI])?;
         while let Some(r) = q.next()? {
             totals.insert(r.get::<_, i64>(0)?, r.get::<_, Option<i64>>(1)?.unwrap_or(0));
         }
@@ -1457,8 +1472,8 @@ impl Db {
             }
         }
         {
-            let mut s = c.prepare("SELECT Date, SUM(Time) FROM DailyLogModels WHERE AppModelID = ?1 AND Time > 0 GROUP BY Date")?;
-            let mut q = s.query([app_id])?;
+            let mut s = c.prepare(&format!("SELECT Date, Time FROM ({}) WHERE Time > 0", merged_days("AND AppModelID = ?3 AND Time > 0")))?;
+            let mut q = s.query(params![ALL_LO, ALL_HI, app_id])?;
             while let Some(r) = q.next()? {
                 if let Some(d) = r.get::<_, Option<String>>(0)?.as_deref().and_then(parse_dt) {
                     *it.daily.entry(d.date()).or_default() += r.get::<_, Option<i64>>(1)?.unwrap_or(0);
@@ -1470,11 +1485,15 @@ impl Db {
         let lo = (cx.a.start.min(cx.pend - Duration::days(89)) - Duration::days(90)).min(share_from);
         let hi = cx.pend + Duration::days(1);
         let all_rows = app_hour_rows(&c, &ds(lo), &fmt_dt(hi.and_hms_opt(5, 59, 59).expect("t")), None)?;
+        // Apps left out of statistics (HideIgnoredInStats) are not in the share base or the ranking (this app always is).
+        let stats_hidden = self.stats_hidden(&c)?;
         let mut idx: HourIndex = FastMap::default();
         let mut all_hour: HashMap<Hk, i64> = HashMap::new();
         let mut browser_hours: HashMap<Hk, Vec<i64>> = HashMap::new();
         for &(id, k, v) in &all_rows {
-            *all_hour.entry(k).or_default() += v;
+            if id == app_id || !stats_hidden.contains(&id) {
+                *all_hour.entry(k).or_default() += v;
+            }
             if browsers.contains(&id) && v >= 60 {
                 browser_hours.entry(k).or_default().push(id);
             }
@@ -1484,14 +1503,12 @@ impl Db {
         }
         // ranks (daily table, like the list)
         let sums = |lo: NaiveDate, hi: NaiveDate| -> Result<HashMap<i64, i64>> {
-            let mut s = c.prepare(
-                "SELECT AppModelID, SUM(Time) FROM DailyLogModels WHERE Date >= ?1 AND Date <= ?2 AND AppModelID <> 0 GROUP BY AppModelID",
-            )?;
+            let mut s = c.prepare(&format!("SELECT AppModelID, SUM(Time) FROM ({}) GROUP BY AppModelID", merged_days("AND AppModelID <> 0")))?;
             let mut q = s.query(params![ds(lo), de(hi)])?;
             let mut m = HashMap::new();
             while let Some(r) = q.next()? {
                 let id: i64 = r.get(0)?;
-                if id == app_id || !hidden.contains(&id) {
+                if id == app_id || (!hidden.contains(&id) && !stats_hidden.contains(&id)) {
                     m.insert(id, r.get::<_, Option<i64>>(1)?.unwrap_or(0));
                 }
             }
@@ -1615,7 +1632,17 @@ impl Db {
         }
         let apps = apps_by_ids(&c, &app_ids, &totals)?;
         let sites = sites_by_ids(&c, &site_ids)?;
+        // 关联计时: time credited through a link group, shown here only (never in totals, #323 / #407).
+        let (mut lp, mut la) = (0, 0);
+        for (t, v) in link_hour_rows(&c, app_id, ALL_LO, ALL_HI)? {
+            la += v;
+            if t.date() >= cx.a.start && t.date() <= cx.a.end {
+                lp += v;
+            }
+        }
+        let linked = LinkedTime { period: lp, total: la };
         Ok(AppDetail {
+            linked,
             app,
             browser,
             light,
@@ -2050,6 +2077,30 @@ mod tests {
         rec(&db, "b", 600, "2026-01-10 11:00:00");
         rec(&db, "ChromeSetup", 3000, "2026-01-10 10:00:00");
         db
+    }
+
+    /// #323 / #407: linked time shows on the app's own detail only; period / facts / rank shares exclude it.
+    /// With HideIgnoredInStats, an ignored app is out of the ranking (#352).
+    #[test]
+    fn app_detail_linked_time_and_ignored_ranking() {
+        let db = db_ab();
+        db.record_link_duration("b", 1800, dt("2026-01-10 14:00:00")).unwrap();
+        db.record_link_duration("b", 600, dt("2026-01-03 09:00:00")).unwrap();
+        let r = db.app_detail(2, day_args(d(2026, 1, 10), "2026-01-12 09:00:00")).unwrap();
+        assert_eq!(r.linked, LinkedTime { period: 1800, total: 2400 });
+        assert_eq!(r.period.total, 600, "own time only");
+        assert_eq!(r.period.all, 7200 + 600);
+        assert_eq!(db.app_detail(1, day_args(d(2026, 1, 10), "2026-01-12 09:00:00")).unwrap().linked, LinkedTime::default());
+        let cfg = crate::config::Config {
+            behavior: crate::config::Behavior { ignore_process_list: vec!["a".into()], ..Default::default() },
+            ..Default::default()
+        };
+        db.set_stats_filter(cfg.stats_filter());
+        let r = db.app_detail(2, day_args(d(2026, 1, 10), "2026-01-12 09:00:00")).unwrap();
+        assert_eq!((r.period.rank, r.period.ranked, r.period.all), (Some(1), 1, 600));
+        // the ignored app's own page still ranks itself
+        let r = db.app_detail(1, day_args(d(2026, 1, 10), "2026-01-12 09:00:00")).unwrap();
+        assert_eq!(r.period.total, 7200);
     }
 
     #[test]

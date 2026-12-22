@@ -5,12 +5,23 @@ import App from "./App.vue";
 import { boot, state } from "./lib/store";
 import { initPalette } from "./lib/palette";
 import { hideTip } from "./lib/charts";
+import { logError } from "./lib/errlog";
+
+// Frontend errors go to the log file too (the WebView console is invisible in release builds).
+window.addEventListener("error", (e) => {
+  // Chromium's harmless "ResizeObserver loop completed with undelivered notifications" (error = null, no file) is
+  // not a bug; neither is an event without error object and location.
+  if (!e.error && (String(e.message ?? "").startsWith("ResizeObserver loop") || !e.filename)) return;
+  logError("window error", e.error ?? e.message, e.filename ? `${e.filename}:${e.lineno}:${e.colno}` : "");
+});
+window.addEventListener("unhandledrejection", (e) => logError("unhandled rejection", e.reason));
 
 // Random palette (09 §2): apply the saved palette's CSS variables before anything renders.
 try {
   initPalette();
 } catch (e) {
   console.error("palette init failed", e);
+  logError("palette init failed", e);
 }
 
 const router = createRouter({
@@ -47,11 +58,21 @@ window.addEventListener("keydown", (e) => {
   if (e.key === "F5" || (e.ctrlKey && e.key.toLowerCase() === "r")) e.preventDefault();
 });
 
+router.onError((e) => logError("router", e));
+
 boot()
-  .catch((e) => console.error("boot failed", e))
+  .catch((e) => {
+    console.error("boot failed", e);
+    logError("boot failed", e);
+  })
   .finally(() => {
     // Start page from settings (0 overview, 1 统计 → apps, 2 详细 → apps, 3 categories).
     const start = ["/", "/apps", "/apps", "/categories"][state.config?.General.StartPage ?? 0] ?? "/";
     if (location.hash === "" || location.hash === "#/") router.replace(start);
-    createApp(App).use(router).mount("#app");
+    const app = createApp(App);
+    app.config.errorHandler = (err, _vm, info) => {
+      console.error(err);
+      logError(`vue (${info})`, err);
+    };
+    app.use(router).mount("#app");
   });

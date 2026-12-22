@@ -6,7 +6,7 @@
 //   week       the 4 weeks before, each cut to the same weekday and hour (live) or whole (finished), ÷ weeks with data
 //   range      the 4 equal windows before (≤ 28 days) or the previous equal range, whole, ÷ windows with data
 import { api, type CategoryTotal } from "../../lib/api";
-import { dayHours, type BData } from "./load";
+import { checkStatsKey, dayHours, registerCacheClear, type BData } from "./load";
 import { daysBetween, lenOf, sd, soFar, sum, windowStarts, type CRange } from "./data";
 
 export interface CatNorm {
@@ -19,7 +19,9 @@ export interface CatNorm {
 }
 
 const pastCache = new Map<string, Map<number, number>>();
+registerCacheClear(() => pastCache.clear());
 async function ct(s: string, e: string, today: string): Promise<Map<number, number>> {
+  checkStatsKey();
   const k = `${s}|${e}`;
   const hit = e < today ? pastCache.get(k) : undefined;
   if (hit) return hit;

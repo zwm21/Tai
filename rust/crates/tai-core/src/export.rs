@@ -40,6 +40,8 @@ pub fn export(db: &Db, dir: &Path, start: NaiveDate, end: NaiveDate) -> Result<V
         db.categories()?.into_iter().map(|c| (c.id, c.name)).collect();
     let cat = |id: i64| cats.get(&id).cloned().unwrap_or_else(|| "未分类".into());
     let (daily, hourly) = db.export_rows(start, end)?;
+    let web = db.web_export_rows(start, end)?;
+    log::info!("export {start}..{end}: {} day, {} hour, {} web row(s)", daily.len(), hourly.len(), web.len());
     let mut out = Vec::new();
 
     let p = dir.join(format!("Tai数据({label})-每日.csv"));
@@ -62,7 +64,7 @@ pub fn export(db: &Db, dir: &Path, start: NaiveDate, end: NaiveDate) -> Result<V
     write_csv(
         &p,
         &["时间", "标题", "网址", "时长（秒）"],
-        db.web_export_rows(start, end)?.into_iter().map(|(t, ti, u, s)| vec![t, ti, u, s.to_string()]),
+        web.into_iter().map(|(t, ti, u, s)| vec![t, ti, u, s.to_string()]),
     )?;
     out.push(p);
     Ok(out)

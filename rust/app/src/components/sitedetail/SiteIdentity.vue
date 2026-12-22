@@ -7,6 +7,7 @@ import { computed, ref } from "vue";
 import { useRouter } from "vue-router";
 import { api, type IgnoreState, type WebSite } from "../../lib/api";
 import { fail, state, toast, webCategoryOf } from "../../lib/store";
+import { NEW_CATEGORY, createCategory } from "../../lib/newCategory";
 import { clearSiteData, editSiteAlias, siteMenu, siteName, toggleIgnoreSite } from "../../lib/actions";
 import { copyText, openMenu } from "../../lib/ui";
 import { normalizeColor } from "../../lib/charts";
@@ -33,11 +34,17 @@ const catOptions = computed<SelectOption<number>[]>(() => [
     const col = webCategoryOf(c.id).color;
     return { value: c.id, label: c.name, color: /^#[0-9a-f]{6}$/i.test(col) ? normalizeColor(col) : `var(--chart-${(i % 8) + 1})` };
   }),
+  { value: NEW_CATEGORY, label: "新建分类…", icon: "plus" },
 ]);
 
 async function setCategory(v: string | number | null) {
   const s = props.site;
-  const id = Number(v ?? 0);
+  let id = Number(v ?? 0);
+  if (s && id === NEW_CATEGORY) {
+    const nid = await createCategory("web");
+    if (nid === null) return;
+    id = nid;
+  }
   if (!s || id === s.categoryId) return;
   try {
     await api.setSiteCategory([s.id], id);

@@ -32,6 +32,7 @@ import { onBeforeRouteLeave, useRoute, useRouter } from "vue-router";
 import { api, type Spark } from "../../lib/api";
 import { appListMenu, ignoreMany, selectionMenu, siteListMenu, toggleIgnoreSite, type ListMenuCtx } from "../../lib/actions";
 import type { AppHourCell } from "../../lib/api";
+import { NEW_CATEGORY, createCategory } from "../../lib/newCategory";
 import { insights, type WebHistoryRow } from "../../lib/insights";
 import {
   LS_KEYS,
@@ -868,8 +869,15 @@ function onKey(e: KeyboardEvent) {
 
 // ------------------------------------------------------------------ category changes
 const busy = ref(false);
-async function setCategory(ids: number[], catId: number) {
-  if (!ids.length) return;
+/** Assign `catId` to `ids`; NEW_CATEGORY opens 新建分类 first and assigns the new one (#160). False when nothing was
+ *  assigned (cancelled / failed). */
+async function setCategory(ids: number[], catId: number): Promise<boolean> {
+  if (!ids.length) return false;
+  if (catId === NEW_CATEGORY) {
+    const id = await createCategory(kind.value === "app" ? "app" : "web");
+    if (id === null) return false;
+    catId = id;
+  }
   busy.value = true;
   try {
     if (kind.value === "app") await api.setAppCategory(ids, catId);
@@ -886,15 +894,16 @@ async function setCategory(ids: number[], catId: number) {
     const name = lookById.value.get(catId)?.name ?? "未分类";
     toast(ids.length > 1 ? `已把 ${ids.length} 个改成「${name}」` : `已改成「${name}」`);
     emit("changed");
+    return true;
   } catch (e) {
     fail(e);
+    return false;
   } finally {
     busy.value = false;
   }
 }
 async function batchCategory(catId: number) {
-  await setCategory([...selected.value], catId);
-  clearSelection();
+  if (await setCategory([...selected.value], catId)) clearSelection();
 }
 async function batchIgnore() {
   const chosenRows = items.value.filter((r) => selected.value.has(r.id));
@@ -1019,7 +1028,7 @@ function onMenu(e: MouseEvent, en: RowEntry, i: number) {
   const pickCats = cats.value.map((c) => ({ id: c.id, name: c.name }));
   if (id && selected.value.has(id) && selected.value.size > 1) {
     const ids = [...selected.value];
-    selectionMenu(e, ids.length, pickCats, (cid) => void setCategory(ids, cid).then(clearSelection), () => void batchIgnore());
+    selectionMenu(e, ids.length, pickCats, (cid) => void setCategory(ids, cid).then((ok) => ok && clearSelection()), () => void batchIgnore());
     return;
   }
   if (en.k === "page") return pageMenu(e, en.page, en.item, pickCats);
@@ -1028,7 +1037,7 @@ function onMenu(e: MouseEvent, en: RowEntry, i: number) {
     open: () => openRow(r),
     categories: pickCats,
     current: catOf(r, known.value),
-    setCategory: (cid) => setCategory([r.id], cid),
+    setCategory: async (cid) => void (await setCategory([r.id], cid)),
     after: () => {
       emit("changed");
       reload();
@@ -1054,7 +1063,12 @@ function pageMenu(ev: MouseEvent, p: WebHistoryRow, it: CatalogItem | null, pick
       icon: "tag",
       shortcut: "›",
       disabled: !it,
-      run: () => openMenu(at, pickCats.map((c) => ({ label: c.name, checked: c.id === cur, run: () => it && void setCategory([it.id], c.id) }))),
+      run: () =>
+        openMenu(at, [
+          ...pickCats.map((c) => ({ label: c.name, checked: c.id === cur, run: () => it && void setCategory([it.id], c.id) })),
+          "-",
+          { label: "新建分类…", icon: "plus", run: () => it && void setCategory([it.id], NEW_CATEGORY) },
+        ]),
     },
     {
       label: ig ? "取消忽略" : "忽略这个网站",
@@ -1272,7 +1286,7 @@ defineExpose({ reload, focusSearch: () => toolbar.value?.focusSearch() });
 
     <Teleport to="body">
       <div v-if="catPop && catPopItem" ref="catPanel" class="catpop" :style="{ left: catPop.left + 'px', top: catPop.top + 'px' }">
-        <CatPicker :cats="cats" :current="catOf(catPopItem, known)" check @pick="pickInline" />
+        <CatPicker :cats="cats" :current="catOf(catPopItem, known)" check create @pick="pickInline" />
       </div>
     </Teleport>
   </section>

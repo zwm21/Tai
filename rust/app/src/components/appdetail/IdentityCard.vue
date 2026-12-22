@@ -7,6 +7,7 @@ import { api, type App, type DetailFacts, type IgnoreState } from "../../lib/api
 import { clearAppData, displayName, editAppAlias, toggleIgnoreApp, toggleWhiteApp } from "../../lib/actions";
 import { appCats } from "../../lib/charts";
 import { fail, state, toast } from "../../lib/store";
+import { NEW_CATEGORY, createCategory } from "../../lib/newCategory";
 import { ym } from "../../lib/time";
 import { copyText, openMenu } from "../../lib/ui";
 import AppIcon from "../AppIcon.vue";
@@ -19,6 +20,8 @@ import { narrow } from "./geo";
 const props = defineProps<{
   app: App;
   facts: DetailFacts;
+  /** All-time 关联计时 seconds (0 = none). */
+  linked?: number;
   ig: IgnoreState | null;
   /** A day inside the page period: its month is offered in "清空 M 月统计". */
   monthAnchor: Date;
@@ -32,13 +35,19 @@ const catOptions = computed<SelectOption<number>[]>(() => {
   return [
     { value: 0, label: "未分类", color: UNCAT },
     ...state.categories.map((c) => ({ value: c.id, label: c.name, color: cats.find((x) => x.id === c.id)?.color ?? UNCAT })),
+    { value: NEW_CATEGORY, label: "新建分类…", icon: "plus" },
   ];
 });
 const catValue = computed(() => (state.categories.some((c) => c.id === props.app.categoryId) ? props.app.categoryId : 0));
 const whiteOn = computed(() => !!state.config?.Behavior.IsWhiteList);
 
 async function setCategory(v: string | number | null) {
-  const cid = Number(v ?? 0);
+  let cid = Number(v ?? 0);
+  if (cid === NEW_CATEGORY) {
+    const id = await createCategory("app");
+    if (id === null) return;
+    cid = id;
+  }
   if (cid === catValue.value) return;
   try {
     await api.setAppCategory([props.app.id], cid);
@@ -103,7 +112,7 @@ function more(ev: MouseEvent) {
   ]);
 }
 
-const facts = computed(() => identityFacts(props.facts, narrow.value));
+const facts = computed(() => identityFacts(props.facts, narrow.value, props.linked ?? 0));
 const box = ref<HTMLElement>();
 const { h } = useSize(box);
 const ROWH = computed(() => (narrow.value ? 21 : 24));

@@ -8,6 +8,7 @@
 // page, right-click = app / site menu. Foot: `另有 344 个安装 / 更新程序 · 一键移到 其他` (sites: 本机地址 · 一起移到…),
 // or the selection bar `已选 3 个 1h 2m 移到… 取消` while rows are checked.
 import { computed, ref, watch } from "vue";
+import { createCategory } from "../../lib/newCategory";
 import {
   buildBacklog,
   catInfos,
@@ -243,10 +244,19 @@ function rowTip(ev: MouseEvent, r: Row) {
 // ---------------------------------------------------------------- moves
 const cats = computed(() => catInfos(props.kind));
 function moveMenu(ev: MouseEvent, ids: number[], label: string) {
-  openMenu(
-    ev,
-    cats.value.filter((c) => c.id !== 0).map((c) => ({ label: c.name, run: () => emit("move", { ids, to: c.id, label }) })),
-  );
+  openMenu(ev, [
+    ...cats.value.filter((c) => c.id !== 0).map((c) => ({ label: c.name, run: () => emit("move", { ids, to: c.id, label }) })),
+    "-",
+    // #160: a new category for these, then the same move (+ undo toast)
+    {
+      label: "新建分类…",
+      icon: "plus",
+      run: async () => {
+        const id = await createCategory(props.kind === "app" ? "app" : "web");
+        if (id !== null) emit("move", { ids, to: id, label });
+      },
+    },
+  ]);
 }
 function moveSel(ev: MouseEvent) {
   if (!selIds.value.length) return;

@@ -11,6 +11,7 @@
 import { shallowReactive } from "vue";
 import { api, type AppUsage, type Bucket, type CategoryTotal, type SiteUsage, type Summary, type WebSummary } from "../../lib/api";
 import { insights, type AppTrend, type NewApp, type SiteHourRow, type SiteTrend, type WebHour } from "../../lib/insights";
+import { state } from "../../lib/store";
 import { parseYmd, ymd } from "../../lib/time";
 import { dayDiff, daysBetween, hourly, lenOf, sd, soFar, sum, windowStarts, type CRange } from "./data";
 
@@ -29,10 +30,32 @@ async function settle<T>(p: Promise<T> | null, fallback: T): Promise<T> {
   }
 }
 
+// ------------------------------------------------------------------ cache validity
+/** Other modules' caches (catNorm), cleared together with these. */
+const extraClears: (() => void)[] = [];
+export function registerCacheClear(f: () => void) {
+  extraClears.push(f);
+}
+let statsKey = "";
+/**
+ * Past-day caches hold numbers computed with the statistics rule (「统计里不算已忽略的应用」 + the ignore list).
+ * When that changes anywhere (Settings, 明细 …), drop them all before the next lookup. Call at the top of every
+ * cached lookup.
+ */
+export function checkStatsKey() {
+  const c = state.config;
+  const k = JSON.stringify([c?.General.HideIgnoredInStats, c?.Behavior.IgnoreProcessList]);
+  if (k !== statsKey) {
+    statsKey = k;
+    clearCaches();
+  }
+}
+
 // ------------------------------------------------------------------ per-day hourly totals (past days cached)
 const hourCache = new Map<string, number[]>();
 export async function dayHours(date: string, today: string): Promise<number[]> {
   if (date > today) return zero24();
+  checkStatsKey();
   const hit = hourCache.get(date);
   if (hit) return hit;
   const h = await settle(api.appSeries("hour", date, date).then(hourly), null as number[] | null);
@@ -60,6 +83,7 @@ const topPending = new Set<string>();
  * null while it loads (the fetch starts on the first call; reading `topDone` makes the caller reactive to the result).
  */
 export function topAppsAt(date: string, hour: number | null, n = 3): AppUsage[] | null {
+  checkStatsKey();
   const key = hour == null ? date : `${date} ${pad2(hour)}`;
   const hit = topDone.get(key);
   if (hit) return hit.slice(0, n);
@@ -80,6 +104,7 @@ function dropTopsOf(date: string) {
 /** All apps of one clock hour (cached for past days; also seeds the tooltip cache). */
 const hourAppsCache = new Map<string, AppUsage[]>();
 async function hourApps(date: string, hour: number, today: string): Promise<AppUsage[]> {
+  checkStatsKey();
   const key = `${date} ${pad2(hour)}`;
   const hit = hourAppsCache.get(key);
   if (hit) return hit;
@@ -93,12 +118,13 @@ async function hourApps(date: string, hour: number, today: string): Promise<AppU
   return r;
 }
 
-/** Drop cached days (after a data clear from a context menu). */
+/** Drop cached days (after a data clear from a context menu, or a statistics-rule change). */
 export function clearCaches() {
   hourCache.clear();
   pastCache.clear();
   hourAppsCache.clear();
   topDone.clear();
+  for (const f of extraClears) f();
 }
 
 export interface SiteRow extends SiteUsage {
@@ -277,6 +303,7 @@ const ALL_START = "2020-01-01";
 /** results for ranges that end before today never change: cache them (key → value) */
 const pastCache = new Map<string, unknown>();
 async function cached<T>(key: string, past: boolean, f: () => Promise<T>, fallback: T): Promise<T> {
+  checkStatsKey();
   if (past && pastCache.has(key)) return pastCache.get(key) as T;
   const v = await settle(f(), fallback);
   if (past) {

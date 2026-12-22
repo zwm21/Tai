@@ -171,7 +171,7 @@ const idH = computed(() => {
   const FT = narrow.value ? 22 : 24;
   const PRH = narrow.value ? 24 : 26;
   const head = 176 - (narrow.value ? 14 : 0);
-  const nf = identityFacts(d.value.facts).length;
+  const nf = identityFacts(d.value.facts, false, d.value.linked?.total ?? 0).length;
   let h1 = head + nf * ROWH + 6;
   h1 = Math.min(h1, H - 8 - (HD + FT + 8 + 3 * PRH));
   h1 = Math.max(h1, H - 8 - (HD + FT + 8 + Math.max(1, d.value.co.rows.length) * (PRH + 4)));
@@ -224,7 +224,7 @@ const jumpWord = computed(() => (period.value === "day" ? "回到今天" : perio
       <div ref="left" class="lc">
         <template v-if="d">
           <div class="idw" :style="{ height: idH ? idH + 'px' : undefined }">
-            <IdentityCard :app="d.app" :facts="d.facts" :ig="ig" :month-anchor="anchor" @changed="onChanged" @cleared="onCleared" />
+            <IdentityCard :app="d.app" :facts="d.facts" :linked="d.linked?.total ?? 0" :ig="ig" :month-anchor="anchor" @changed="onChanged" @cleared="onCleared" />
           </div>
           <div class="cow">
             <CoCard kind="app" :sel="sel" :co="d.co" :apps="d.apps" :sites="d.sites" :busy="busy" />

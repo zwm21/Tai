@@ -512,6 +512,8 @@ pub fn merged_config(src_dir: &Path, current: &Config) -> Option<Config> {
         }
     };
     c.general.is_startatboot = current.general.is_startatboot;
+    // 1.x has no log level: keep 2.0's (the running logger uses it, and the diagnostics must agree with the file).
+    c.general.log_level = current.general.log_level.clone();
     Some(c)
 }
 
@@ -819,9 +821,11 @@ mod tests {
         let src = tmp.path().join("old");
         legacy_folder(&src);
         let before = std::fs::read(src.join("Data").join("AppConfig.json")).unwrap();
-        let cur = Config::default();
+        let mut cur = Config::default();
+        cur.general.log_level = "debug".into();
         let c = merged_config(&src, &cur).unwrap();
         assert!(!c.general.is_startatboot, "2.0's autostart choice is kept");
+        assert_eq!(c.general.log_level, "debug", "2.0's log level is kept");
         assert_eq!(c.general.theme, 1);
         assert_eq!(c.behavior.ignore_process_list, vec!["steam"]);
         assert!(merged_config(tmp.path(), &cur).is_none());

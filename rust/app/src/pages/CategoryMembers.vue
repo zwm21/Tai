@@ -30,6 +30,7 @@ import {
 import { appItem, catalogRange, catOf, siteItem, type CatalogItem } from "../lib/catalog";
 import { fail, loadCategories, state, toast } from "../lib/store";
 import { isLiveRange, rangeOf, selFromQuery, selToQuery, ymd, type Period, type Sel } from "../lib/time";
+import { createCategory } from "../lib/newCategory";
 import { confirm, openMenu, type MenuEntry } from "../lib/ui";
 import CategoryEditor from "../components/CategoryEditor.vue";
 import Icon from "../components/Icon.vue";
@@ -264,6 +265,15 @@ function pickTarget(ev: MouseEvent, ids: number[], label: string) {
     .filter((c) => c.id !== 0)
     .map((c) => ({ label: c.name, checked: c.id === only, run: () => void move(ids, c.id, label) }));
   list.push("-", { label: "未分类", checked: only === 0, run: () => void move(ids, 0, label) });
+  // #160: a new category for these, then the same move (+ undo)
+  list.push({
+    label: "新建分类…",
+    icon: "plus",
+    run: async () => {
+      const id = await createCategory(kind === "app" ? "app" : "web");
+      if (id !== null) await move(ids, id, label);
+    },
+  });
   openMenu(ev, list);
 }
 const onAdd = (ids: number[], label: string) => move(ids, catId, label);
