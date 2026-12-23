@@ -19,6 +19,10 @@ pub mod i18n;
 pub mod insights;
 pub mod ledger;
 pub mod legacy;
+pub mod live;
+pub mod live_paint;
+pub mod live_panel;
+pub mod live_place;
 mod merge;
 pub mod web_insights;
 pub mod models;
@@ -35,6 +39,8 @@ pub mod update;
 pub mod url;
 pub mod web;
 pub mod webserver;
+#[cfg(windows)]
+pub mod screens;
 #[cfg(windows)]
 pub mod win;
 pub mod window_rules;

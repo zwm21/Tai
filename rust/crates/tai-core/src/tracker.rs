@@ -7,7 +7,7 @@
 
 use std::collections::HashSet;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::Duration;
@@ -18,6 +18,7 @@ use parking_lot::{Mutex, RwLock};
 use crate::config::Config;
 use crate::db::Db;
 use crate::filter::Filter;
+use crate::live::{LiveNow, RunTracker};
 use crate::reminders::{Fired, Notice};
 use crate::session::{Engine, Observation, Observed, Segment, State, TitleSpan};
 #[cfg(windows)]
@@ -92,6 +93,10 @@ pub struct Shared {
     /// The reminders that fired today; None until first needed (then read from disk).
     pub(crate) reminders_fired: Mutex<Option<Fired>>,
     web_gate: Mutex<WebGate>,
+    /// For the taskbar timer, see `live.rs`.
+    pub(crate) live: Mutex<LiveNow>,
+    /// Odd while the tracker writes: the database and `live` do not fit together then.
+    pub(crate) live_seq: AtomicU64,
 }
 
 impl Shared {
@@ -112,6 +117,8 @@ impl Shared {
             on_reminder: Mutex::new(None),
             reminders_fired: Mutex::new(None),
             web_gate: Mutex::new(WebGate::default()),
+            live: Mutex::new(LiveNow { state: State::Idle, tick: now(), run: None }),
+            live_seq: AtomicU64::new(0),
         })
     }
 
@@ -215,6 +222,7 @@ impl Shared {
     /// The tracker thread ended on its own (seen by the shell's watchdog): show [`State::Error`] instead of the last
     /// state the dead thread published.
     pub fn mark_tracker_dead(&self) {
+        *self.live.lock() = LiveNow { state: State::Error, tick: now(), run: None };
         self.publish_status(Status { state: State::Error, process: None });
     }
 
@@ -451,6 +459,7 @@ fn run_loop(
     mut observe: impl FnMut(&Shared, NaiveDateTime, bool, bool) -> Observation,
 ) {
     let mut engine = Engine::new();
+    let mut runs = RunTracker::default();
     // Apps whose metadata/icon was refreshed today (C# refreshed once per day too).
     let mut refreshed: HashSet<String> = HashSet::new();
     let mut refreshed_day = now().date();
@@ -483,7 +492,7 @@ fn run_loop(
             if let Some((from, to)) = engine.last_gap() {
                 log::info!("suspend gap: {from} -> {to} ({} min)", (to - from).num_minutes());
             }
-            write(shared, segs, engine.take_titles());
+            commit(shared, &mut runs, t, Ticked::of(&mut engine, segs));
             shared.publish_status(Status { state: engine.state(), process: engine.current_process().map(str::to_owned) });
             shared.update_web_gate(t, engine.asleep_since(), engine.last_gap());
         }));
@@ -502,8 +511,8 @@ fn run_loop(
                 }
                 if fails == FAILS_BEFORE_ERROR {
                     // Save what the old engine holds, then start over.
-                    let (segs, titles) = finish(&mut engine);
-                    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| write(shared, segs, titles)));
+                    let last = Ticked { state: State::Error, ..finish(&mut engine) };
+                    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| commit(shared, &mut runs, now(), last)));
                     engine = Engine::new();
                     engine.set_away_ms(shared.config.read().behavior.away_ms());
                     refreshed.clear();
@@ -525,15 +534,17 @@ fn run_loop(
             slept += slice;
         }
     }
-    let (segs, titles) = finish(&mut engine);
-    if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| write(shared, segs, titles))).is_err() {
+    let last = finish(&mut engine);
+    if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| commit(shared, &mut runs, now(), last))).is_err() {
         log::error!("tracker: final write failed");
     }
 }
 
 /// Everything the engine still holds; nothing when it panics.
-fn finish(engine: &mut Engine) -> (Vec<Segment>, Vec<TitleSpan>) {
-    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| (engine.finish(now()), engine.take_titles()))).unwrap_or_default()
+fn finish(engine: &mut Engine) -> Ticked<'static> {
+    let (segs, titles) =
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| (engine.finish(now()), engine.take_titles()))).unwrap_or_default();
+    Ticked { segs, titles, open: None, state: State::Idle, gap: false }
 }
 
 /// Create or refresh the app row (description, path, icon).
@@ -588,14 +599,70 @@ pub fn icon_file_name(process: &str, description: &str) -> String {
     format!("{s}.png")
 }
 
-/// Titles can come without segments, see [`Engine::take_titles`].
-fn write(shared: &Shared, segs: Vec<Segment>, titles: Vec<TitleSpan>) {
-    if segs.is_empty() && titles.is_empty() {
-        return;
+/// What one tick of the engine gave. Titles can come without segments, see [`Engine::take_titles`].
+pub(crate) struct Ticked<'a> {
+    segs: Vec<Segment>,
+    titles: Vec<TitleSpan>,
+    /// See [`Engine::open_from`].
+    open: Option<(&'a str, NaiveDateTime)>,
+    state: State,
+    /// The computer slept before this tick.
+    gap: bool,
+}
+
+impl<'a> Ticked<'a> {
+    pub(crate) fn of(engine: &'a mut Engine, segs: Vec<Segment>) -> Self {
+        let titles = engine.take_titles();
+        Self { segs, titles, open: engine.open_from(), state: engine.state(), gap: engine.last_gap().is_some() }
     }
+}
+
+/// While it lives, [`Shared::live_seq`] is odd. Dropped without `done` (a write panicked): there are no live numbers
+/// until the next tick.
+pub(crate) struct LiveGuard<'a> {
+    shared: &'a Shared,
+    done: bool,
+}
+
+impl<'a> LiveGuard<'a> {
+    pub(crate) fn new(shared: &'a Shared) -> Self {
+        shared.live_seq.fetch_add(1, Ordering::SeqCst);
+        Self { shared, done: false }
+    }
+}
+
+impl Drop for LiveGuard<'_> {
+    fn drop(&mut self) {
+        if !self.done {
+            self.shared.live.lock().run = None;
+        }
+        self.shared.live_seq.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+/// Store what a tick gave and publish the live numbers, also when it gave nothing to store.
+pub(crate) fn commit(shared: &Shared, runs: &mut RunTracker, t: NaiveDateTime, tick: Ticked) {
+    // before the write, so the current use stays right when that fails
+    let run = runs.feed(t, &tick.segs, tick.open, tick.state, tick.gap);
+    let some = !tick.segs.is_empty() || !tick.titles.is_empty();
+    {
+        let mut guard = LiveGuard::new(shared);
+        if some {
+            record(shared, &tick.segs, &tick.titles);
+        }
+        *shared.live.lock() = LiveNow { state: tick.state, tick: t, run };
+        guard.done = true;
+    }
+    if some {
+        shared.check_reminders();
+        shared.notify();
+    }
+}
+
+fn record(shared: &Shared, segs: &[Segment], titles: &[TitleSpan]) {
     let links = shared.config.read().links.clone();
     let mut running: Option<HashSet<String>> = None;
-    for s in &segs {
+    for s in segs {
         log::debug!("segment: {} {} +{}s", s.process, s.start, s.seconds);
         if let Err(e) = shared.db.record_app_duration(&s.process, s.seconds, s.start) {
             log::error!("record {}: {e:#}", s.process);
@@ -616,11 +683,9 @@ fn write(shared: &Shared, segs: Vec<Segment>, titles: Vec<TitleSpan>) {
         }
     }
     // After the app's time, which limits them, and before the reminders, which may count them for another category.
-    if let Err(e) = shared.db.record_title_spans(&titles) {
+    if let Err(e) = shared.db.record_title_spans(titles) {
         log::error!("record window titles: {e:#}");
     }
-    shared.check_reminders();
-    shared.notify();
 }
 
 #[cfg(test)]

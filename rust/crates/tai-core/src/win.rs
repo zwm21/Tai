@@ -122,7 +122,7 @@ pub fn is_normal_target(w: &WinTraits) -> bool {
     w.visible && !w.cloaked && !w.empty && !w.click_through && !w.tool && !w.minimized
 }
 
-fn window_traits(hwnd: HWND) -> WinTraits {
+pub(crate) fn window_traits(hwnd: HWND) -> WinTraits {
     unsafe {
         let mut cloaked = 0u32;
         let cloaked = DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, &mut cloaked as *mut u32 as *mut c_void, 4).is_ok() && cloaked != 0;

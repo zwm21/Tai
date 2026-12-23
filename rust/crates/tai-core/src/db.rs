@@ -276,6 +276,11 @@ impl Db {
         self.conn.lock()
     }
 
+    /// [`Db::conn`] for somebody who can do without: None when it is busy for longer than `d`.
+    pub(crate) fn conn_within(&self, d: Duration) -> Option<MutexGuard<'_, Connection>> {
+        self.conn.try_lock_for(d)
+    }
+
     /// Key for process-wide caches of query results: the file plus the content epoch, so a cache filled before
     /// [`Db::replace_from`] is never served afterwards.
     pub(crate) fn cache_key(&self) -> (PathBuf, u64) {

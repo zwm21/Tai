@@ -50,10 +50,15 @@ const sums = computed(() => {
   flex-direction: column;
   gap: 2px;
   min-width: 0;
+  --lb: 60px;
+}
+/* "Website allowlist" */
+html:not(:lang(zh)) .rs {
+  --lb: 92px;
 }
 .row {
   display: grid;
-  grid-template-columns: 60px minmax(0, 1fr);
+  grid-template-columns: var(--lb) minmax(0, 1fr);
   align-items: center;
   gap: 8px;
   height: 26px;
@@ -116,7 +121,7 @@ const sums = computed(() => {
   display: flex;
   justify-content: flex-start;
   gap: 14px;
-  padding: 4px 0 0 68px;
+  padding: 4px 0 0 calc(var(--lb) + 8px);
 }
 .li {
   display: inline-flex;

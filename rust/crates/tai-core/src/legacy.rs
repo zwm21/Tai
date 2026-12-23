@@ -787,6 +787,7 @@ pub fn merged_config(src_dir: &Path, current: &Config) -> Option<Config> {
         },
         reminders: current.reminders.clone(),
         backup: current.backup.clone(),
+        live: current.live.clone(),
     })
 }
 
@@ -1306,10 +1307,12 @@ mod tests {
         cur.behavior.title_ignore_process_list = vec!["notes".into()];
         cur.behavior.is_title_notice_shown = true;
         cur.reminders = vec![crate::config::Reminder::default()];
+        cur.live = crate::config::Live { strip: true, screen_line: true, panel: true, locked: true };
         let c = merged_config(&src, &cur).unwrap();
         let b = &c.behavior;
         assert!(!b.is_window_title_enabled && b.is_title_notice_shown && b.title_ignore_process_list == ["notes"], "2.0's window title settings are kept");
         assert_eq!(c.reminders, cur.reminders, "2.0's reminders are kept");
+        assert_eq!(c.live, cur.live, "2.0's live displays are kept");
         assert!(!c.general.is_startatboot, "2.0's autostart choice is kept");
         assert_eq!(c.general.log_level, "debug", "2.0's log level is kept");
         assert_eq!(c.general.language, "en", "2.0's language is kept");

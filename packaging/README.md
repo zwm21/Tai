@@ -27,13 +27,13 @@
 2. 检查清单：
 
    ```powershell
-   winget validate --manifest packaging\winget\woijfwefw.Tai\2.0.0
+   winget validate --manifest packaging\winget\woijfwefw.Tai\2.5.0
    ```
 
 3. 提交，按提示在浏览器里登录 GitHub：
 
    ```powershell
-   wingetcreate submit --prtitle "New package: woijfwefw.Tai version 2.0.0" packaging\winget\woijfwefw.Tai\2.0.0
+   wingetcreate submit --prtitle "New package: woijfwefw.Tai version 2.5.0" packaging\winget\woijfwefw.Tai\2.5.0
    ```
 
    也可以用 token：在 GitHub 建一个 classic token，只勾 `public_repo`（不支持 fine-grained token），放进环境变量 `WINGET_CREATE_GITHUB_TOKEN`。不要写在命令行里，也不要提交到仓库。

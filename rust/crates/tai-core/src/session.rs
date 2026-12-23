@@ -177,6 +177,11 @@ impl Engine {
         self.current.as_ref().map(|c| c.process.as_str())
     }
 
+    /// The app in front and the start of its time that [`Engine::tick`] has not given out yet.
+    pub fn open_from(&self) -> Option<(&str, NaiveDateTime)> {
+        self.current.as_ref().map(|c| (c.process.as_str(), c.start))
+    }
+
     /// While Away / Locked / Paused: the moment counting stopped (away: the last input, so idle minutes before the
     /// away threshold are included). None while tracking or idle-active. Browser time inside it is not counted
     /// either (issue #326).

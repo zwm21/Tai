@@ -628,8 +628,9 @@ input:focus-visible, textarea:focus-visible { outline: none; }
   }
   :where(
     .dot, .sdot, .cs-mk.ring, .emo.none, .loc, .radio, .spin, .new,
-    .b-dot, .ni-dot, .sd,
-    .ui-meter,
+    .b-dot, .ni-dot, .sd, .cdot, .tg i, .ui-dot,
+    .ai.circle, .ai.circle .ai-fallback,
+    .ui-meter, .mtr-tr, .pb, .pb i,
     .ui-switch .track, .ui-switch .thumb
   ) {
     corner-shape: round;

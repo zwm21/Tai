@@ -15,7 +15,7 @@ import { langs, t, tn } from "../i18n";
 import T from "../i18n/T";
 import { dateText } from "../i18n/fmt";
 import { api, type AppInfo, type CategoryImport, type Config } from "../lib/api";
-import { state, fail, loadCategories, saveConfig, SYSTEM_FONT, toast } from "../lib/store";
+import { state, fail, loadCategories, saveConfig, setLive, SYSTEM_FONT, toast } from "../lib/store";
 import { confirm, copyText } from "../lib/ui";
 import { openLegacyImport } from "../lib/legacy";
 import { backupLine, everyText, fileSize } from "../lib/backup";
@@ -135,6 +135,14 @@ const awayMinutes = computed<SelectOption<number>[]>(() => [1, 3, 5, 10, 15, 30]
 
 const ZOOMS: SegOption<number>[] = [100, 110, 125].map((v) => ({ value: v, label: `${v}%` }));
 
+// ------------------------------------------------------------------ live display
+/** Not a part of `cfg`: the tray and the display's own menu change it too. */
+const live = computed(() => state.config?.Live);
+const liveLines = computed<SelectOption<number>[]>(() => [
+  { value: 0, label: t("set.live.line.app") },
+  { value: 1, label: t("set.live.line.screen") },
+]);
+
 // ------------------------------------------------------------------ font (外观)
 const fonts = computed<SegOption[]>(() => (["default", "system", "custom"] as const).map((v) => ({ value: v, label: t(`set.font.${v}`) })));
 /** 自定义 picked: stays so while the name is still empty (saved as 默认). */
@@ -177,6 +185,7 @@ const SECTIONS = [
   { id: "general", icon: "settings" },
   { id: "appearance", icon: "sun" },
   { id: "startup", icon: "power" },
+  { id: "live", icon: "monitor" },
   { id: "overview", icon: "home" },
   { id: "web", icon: "globe" },
   { id: "behavior", icon: "eyeoff" },
@@ -191,6 +200,7 @@ const SECTION_ACCENT: Record<SectionId, string> = {
   general: "var(--chart-7)",
   appearance: "var(--chart-6)",
   startup: "var(--chart-5)",
+  live: "var(--chart-7)",
   overview: "var(--chart-1)",
   web: "var(--web)",
   behavior: "var(--chart-3)",
@@ -210,6 +220,7 @@ const indexDetail = computed<Partial<Record<SectionId, { t: string; c?: string; 
   return {
     appearance: { t: themeName(c.General.Theme) },
     startup: { t: t(c.General.IsStartatboot ? "set.idx.autostart" : "set.idx.off") },
+    live: { t: t(live.value?.Strip || live.value?.Panel ? "set.idx.on" : "set.idx.off") },
     web: !c.General.IsWebEnabled
       ? { t: t("set.idx.off") }
       : info.value
@@ -745,6 +756,24 @@ const saveText = computed(() => t(saving.value ? "set.saving" : savedFlash.value
           </SettingRow>
           <SettingRow icon="eye" :label="t('set.tray')" :description="t('set.tray.d')" :keywords="t('set.tray.kw')">
             <template #control><Switch v-model="cfg.General.ShowTrayIcon" size="sm" /></template>
+          </SettingRow>
+        </SettingSection>
+
+        <!-- 实时显示 -->
+        <SettingSection v-if="live" id="live" :accent="SECTION_ACCENT.live" :title="t('set.sec.live')" :description="t('set.desc.live')" :footer="t('set.foot.live')">
+          <SettingRow icon="timer" :label="t('set.live.strip')" :description="t('set.live.strip.d')" :keywords="t('set.live.strip.kw')">
+            <template #control><Switch :model-value="live.Strip" size="sm" @update:model-value="(v) => setLive({ Strip: v })" /></template>
+          </SettingRow>
+          <SettingRow v-if="live.Strip" icon="list" :label="t('set.live.line')" :keywords="t('set.live.strip.kw')">
+            <template #control>
+              <Select :model-value="live.ScreenLine ? 1 : 0" :options="liveLines" size="sm" placement="bottom-end" @update:model-value="(v) => setLive({ ScreenLine: v === 1 })" />
+            </template>
+          </SettingRow>
+          <SettingRow icon="monitor" :label="t('set.live.panel')" :description="t('set.live.panel.d')" :keywords="t('set.live.panel.kw')">
+            <template #control><Switch :model-value="live.Panel" size="sm" @update:model-value="(v) => setLive({ Panel: v })" /></template>
+          </SettingRow>
+          <SettingRow v-if="live.Strip || live.Panel" icon="lock" :label="t('set.live.lock')" :description="t('set.live.lock.d')" :keywords="t('set.live.strip.kw')">
+            <template #control><Switch :model-value="live.Locked" size="sm" @update:model-value="(v) => setLive({ Locked: v })" /></template>
           </SettingRow>
         </SettingSection>
 

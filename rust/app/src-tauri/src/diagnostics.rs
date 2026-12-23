@@ -277,6 +277,7 @@ pub fn check_autostart(app: &AppHandle, want: bool) {
 /// Follow Task Manager: change only the setting, not the system entry.
 fn save_autostart_setting(app: &AppHandle, on: bool) {
     let st = app.state::<AppState>();
+    let _w = st.config_write.lock();
     let mut cfg = st.shared.config.read().clone();
     cfg.general.is_startatboot = on;
     match cfg.save(&st.config_path) {

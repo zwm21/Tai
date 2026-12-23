@@ -32,7 +32,7 @@ function onLoad(e: Event) {
 </script>
 
 <template>
-  <span class="ai" :class="[fx && `fx-${fx}`, { edge: look?.edge }]" :style="box">
+  <span class="ai" :class="[fx && `fx-${fx}`, { edge: look?.edge, circle: r >= size / 2 }]" :style="box">
     <img v-if="src && !broken" :src="shown" alt="" loading="lazy" decoding="async" @load="onLoad" @error="broken = true" />
     <span v-else class="ai-fallback" :class="{ ol: outline }" :style="{ '--ai-h': hue, fontSize: Math.max(8, Math.round(size * 0.5)) + 'px' }">{{ letter }}</span>
   </span>

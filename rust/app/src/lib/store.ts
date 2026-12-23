@@ -2,7 +2,7 @@
 import { reactive, ref, watch } from "vue";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { api, isTauri, type BackupStatus, type Category, type Config, type Release, type Status, type TitleRule, type WebCategory } from "./api";
+import { api, isTauri, type BackupStatus, type Category, type Config, type Live, type Release, type Status, type TitleRule, type WebCategory } from "./api";
 import { backupWarning } from "./backup";
 import { errText } from "./err";
 import { logError } from "./errlog";
@@ -104,8 +104,20 @@ export async function saveConfig(c: Config) {
   const saved: Config = JSON.parse(JSON.stringify(c));
   // `c` can be older than the notice about window titles; the shell keeps it as well.
   if (before?.Behavior.IsTitleNoticeShown) saved.Behavior.IsTitleNoticeShown = true;
+  // the shell takes these from `setLive` only
+  if (state.config) saved.Live = state.config.Live;
   state.config = saved;
   if (c.General.Language !== before?.General.Language) await loadLanguage();
+}
+
+/** Switches of the live displays; the tray and their own menus change them too (`tai://live`). */
+export async function setLive(patch: Partial<Live>) {
+  try {
+    const live = await api.setLive(patch);
+    if (state.config) state.config.Live = live;
+  } catch (e) {
+    fail(e);
+  }
 }
 
 /** Speak the language the shell has settled on. */
@@ -238,6 +250,9 @@ export async function boot() {
   // Pushed on every tracker status change (incl. pause/resume from the tray); the poll below is a fallback.
   await listen<Status>("tai://status", (e) => {
     state.status = e.payload;
+  });
+  await listen<Live>("tai://live", (e) => {
+    if (state.config) state.config.Live = e.payload;
   });
   let pending = false;
   await listen("tai://updated", () => {

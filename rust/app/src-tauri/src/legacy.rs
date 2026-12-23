@@ -187,11 +187,14 @@ fn import(app: &AppHandle, dir: &Path, mode: ImportMode) -> R<ImportSummary> {
         });
     }
     if config_imported || cfg.reminders != current.reminders {
-        match cfg.save(&st.config_path) {
-            Ok(()) => {
-                crate::diagnostics::apply_level(&cfg);
-                shared.set_config(cfg);
-            }
+        let saved = {
+            let _w = st.config_write.lock();
+            // the tray can have switched them meanwhile
+            cfg.live = shared.config.read().live.clone();
+            cfg.save(&st.config_path).map(|()| shared.set_config(cfg.clone()))
+        };
+        match saved {
+            Ok(()) => crate::diagnostics::apply_level(&cfg),
             // The merged records are right without the old settings.
             Err(e) if merge => {
                 log::error!("legacy import: save config: {e:#}");

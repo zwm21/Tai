@@ -10,6 +10,14 @@ mod insight_app;
 mod insight_web;
 mod lang;
 mod legacy;
+#[cfg(windows)]
+mod live;
+#[cfg(not(windows))]
+mod live {
+    pub fn apply(_: &tauri::AppHandle) {}
+    pub fn restyle() {}
+    pub fn quit() {}
+}
 mod notify;
 mod tray;
 mod update;
@@ -25,9 +33,10 @@ use tai_core::i18n::tr;
 use tai_core::session::State as TrackState;
 use tai_core::tracker::{Shared, Status, Tracker};
 use tai_core::webserver::WebServer;
+use tai_core::config::{Live, LivePatch};
 use tai_core::{diag, Config, Db};
 use tauri::http::{Request, Response, StatusCode};
-use tauri::menu::{Menu, MenuItem};
+use tauri::menu::{CheckMenuItem, Menu, MenuItem};
 use tauri::Wry;
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, WindowEvent};
@@ -38,6 +47,9 @@ pub const SELF_START_ARG: &str = "--selfStart";
 pub struct AppState {
     pub shared: Arc<Shared>,
     pub config_path: PathBuf,
+    /// Held from reading the settings to storing the changed ones: several threads change them. Never wait for the main
+    /// thread (tray, window) with it.
+    pub config_write: Mutex<()>,
     pub tracker: Mutex<Option<Tracker>>,
     pub web: Mutex<Option<WebServer>>,
     pub tray_items: Mutex<Option<TrayItems>>,
@@ -57,6 +69,8 @@ pub struct AppState {
 pub struct TrayItems {
     open: MenuItem<Wry>,
     pause: MenuItem<Wry>,
+    strip: CheckMenuItem<Wry>,
+    panel: CheckMenuItem<Wry>,
     quit: MenuItem<Wry>,
 }
 
@@ -126,6 +140,8 @@ fn sync_tray(app: &AppHandle) {
     if let Some(i) = items {
         let _ = i.open.set_text(tr("rs.tray.open"));
         let _ = i.pause.set_text(pause_label(st.shared.is_paused()));
+        let _ = i.strip.set_text(tr("rs.tray.strip"));
+        let _ = i.panel.set_text(tr("rs.tray.panel"));
         let _ = i.quit.set_text(tr("rs.tray.quit"));
     }
     tray::refresh_tooltip(app);
@@ -134,9 +150,45 @@ fn sync_tray(app: &AppHandle) {
 /// Speak the language of the settings from now on. The page asks for it itself (lib/store.ts).
 pub fn apply_language(app: &AppHandle, config: &Config) {
     if tai_core::i18n::set_lang(lang::pick(&config.general.language)) {
+        live::restyle();
         // Off the main thread: the tooltip reads the database.
         let h = app.clone();
         std::thread::spawn(move || sync_tray(&h));
+    }
+}
+
+/// Payload: [`Live`].
+const LIVE_EVENT: &str = "tai://live";
+
+/// Change the switches of the live displays, from the settings page, the tray or a display's own menu.
+pub fn update_live(app: &AppHandle, patch: &LivePatch) -> anyhow::Result<Live> {
+    let st = app.state::<AppState>();
+    let (old, new) = {
+        let _w = st.config_write.lock();
+        let old = st.shared.config.read().clone();
+        let new = Config { live: old.live.patched(patch), ..old.clone() };
+        new.save(&st.config_path)?;
+        st.shared.set_config(new.clone());
+        (old, new)
+    };
+    let diff = new.switch_diff(&old);
+    if !diff.is_empty() {
+        log::info!("settings saved: {}", diff.join(", "));
+    }
+    let _ = app.emit(LIVE_EVENT, &new.live);
+    live::apply(app);
+    mark_tray(app);
+    Ok(new.live)
+}
+
+/// Give the tray entries of the live displays the marks of the settings. Waits for the main thread.
+fn mark_tray(app: &AppHandle) {
+    let st = app.state::<AppState>();
+    let items = st.tray_items.lock().clone();
+    if let Some(i) = items {
+        let now = st.shared.config.read().live.clone();
+        let _ = i.strip.set_checked(now.strip);
+        let _ = i.panel.set_checked(now.panel);
     }
 }
 
@@ -387,6 +439,7 @@ pub fn run() {
         .manage(AppState {
             shared: shared.clone(),
             config_path,
+            config_write: Mutex::new(()),
             tracker: Mutex::new(None),
             web: Mutex::new(None),
             tray_items: Mutex::new(None),
@@ -446,9 +499,11 @@ pub fn run() {
             let paused = shared.is_paused();
             let open_i = MenuItem::with_id(app, "open", tr("rs.tray.open"), true, None::<&str>)?;
             let pause_i = MenuItem::with_id(app, "pause", pause_label(paused), true, None::<&str>)?;
+            let strip_i = CheckMenuItem::with_id(app, "strip", tr("rs.tray.strip"), true, cfg.live.strip, None::<&str>)?;
+            let panel_i = CheckMenuItem::with_id(app, "panel", tr("rs.tray.panel"), true, cfg.live.panel, None::<&str>)?;
             let quit_i = MenuItem::with_id(app, "quit", tr("rs.tray.quit"), true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&open_i, &pause_i, &quit_i])?;
-            *app.state::<AppState>().tray_items.lock() = Some(TrayItems { open: open_i, pause: pause_i, quit: quit_i });
+            let menu = Menu::with_items(app, &[&open_i, &pause_i, &strip_i, &panel_i, &quit_i])?;
+            *app.state::<AppState>().tray_items.lock() = Some(TrayItems { open: open_i, pause: pause_i, strip: strip_i, panel: panel_i, quit: quit_i });
             TrayIconBuilder::with_id(tray::TRAY_ID)
                 .icon(tray::first_icon(&handle))
                 .tooltip("Tai")
@@ -462,6 +517,23 @@ pub fn run() {
                         let paused = !app.state::<AppState>().shared.is_paused();
                         std::thread::spawn(move || {
                             apply_paused(&h, paused);
+                        });
+                    }
+                    id @ ("strip" | "panel") => {
+                        // Off the main thread: it writes a file, and setting the mark waits for the main thread.
+                        let (h, strip) = (app.clone(), id == "strip");
+                        std::thread::spawn(move || {
+                            let on = h.state::<AppState>().shared.config.read().live.clone();
+                            let patch = if strip {
+                                LivePatch { strip: Some(!on.strip), ..Default::default() }
+                            } else {
+                                LivePatch { panel: Some(!on.panel), ..Default::default() }
+                            };
+                            if let Err(e) = update_live(&h, &patch) {
+                                log::error!("live display: {e:#}");
+                                // the click has already changed the mark
+                                mark_tray(&h);
+                            }
                         });
                     }
                     "quit" => app.exit(0),
@@ -480,6 +552,7 @@ pub fn run() {
             tray::start_watch(handle.clone());
             update::start(handle.clone());
             backup::start(handle.clone());
+            live::apply(&handle);
 
             if let Some(w) = app.get_webview_window("main") {
                 // Before the size is restored: the minimum applies to it.
@@ -535,6 +608,7 @@ pub fn run() {
             set_paused,
             commands::get_config,
             commands::save_config,
+            commands::set_live,
             commands::reminder_state,
             commands::app_info,
             commands::app_usage,
@@ -676,6 +750,7 @@ pub fn run() {
             // Also reached on system shutdown / restart (WM_ENDSESSION), which skips ExitRequested: save the geometry
             // last seen by the resize events.
             save_geometry(handle);
+            live::quit();
             let st = handle.state::<AppState>();
             st.backup.close();
             if let Some(mut w) = st.web.lock().take() {
@@ -723,6 +798,7 @@ pub fn track_geometry(window: &tauri::Window) {
 fn save_geometry(app: &AppHandle) {
     let st = app.state::<AppState>();
     let g = *st.geometry.lock();
+    let _w = st.config_write.lock();
     let mut cfg = st.shared.config.read().clone();
     if !cfg.general.is_save_window_size || !cfg.general.set_window(g.size, g.maximized) {
         return;

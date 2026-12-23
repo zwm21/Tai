@@ -7,7 +7,7 @@ use chrono::{NaiveDate, NaiveDateTime};
 use serde::Serialize;
 use serde_json::json;
 use tai_core::cat_io::{self, CategoryFile, CategoryImport, FileError};
-use tai_core::config::{Config, Reminder, ReminderKind};
+use tai_core::config::{Config, Live, LivePatch, Reminder, ReminderKind};
 use tai_core::filter::{can_record_title, process_key, url_entry};
 use tai_core::models::*;
 use tai_core::reminders::ReminderInfo;
@@ -53,18 +53,26 @@ pub fn get_config(st: State<AppState>) -> Config {
 
 #[tauri::command]
 pub fn save_config(app: AppHandle, st: State<AppState>, mut config: Config) -> R<()> {
-    let old = st.shared.config.read().clone();
-    // The page saves the copy it holds, which may be older than the notice.
-    config.behavior.is_title_notice_shown |= old.behavior.is_title_notice_shown;
-    config.save(&st.config_path).map_err(e("save_config"))?;
+    let old = {
+        let _w = st.config_write.lock();
+        let old = st.shared.config.read().clone();
+        // The page saves the copy it holds, which may be older than the notice and the switches of the live displays.
+        config.behavior.is_title_notice_shown |= old.behavior.is_title_notice_shown;
+        config.live = old.live.clone();
+        config.save(&st.config_path).map_err(e("save_config"))?;
+        st.shared.set_config(config.clone());
+        old
+    };
     let diff = config.switch_diff(&old);
     if !diff.is_empty() {
         log::info!("settings saved: {}", diff.join(", "));
     }
-    st.shared.set_config(config.clone());
     crate::diagnostics::apply_level(&config);
     if old.general.language != config.general.language {
         crate::apply_language(&app, &config);
+    }
+    if old.general.theme != config.general.theme {
+        crate::live::restyle();
     }
     if old.general.is_startatboot != config.general.is_startatboot {
         crate::set_autostart(&app, config.general.is_startatboot);
@@ -82,6 +90,12 @@ pub fn save_config(app: AppHandle, st: State<AppState>, mut config: Config) -> R
         st.backup.poke();
     }
     Ok(())
+}
+
+/// One switch of the live displays (设置 › 实时显示). [`save_config`] leaves them alone.
+#[tauri::command(async)]
+pub fn set_live(app: AppHandle, patch: LivePatch) -> R<Live> {
+    crate::update_live(&app, &patch).map_err(e("set_live"))
 }
 
 #[derive(Serialize)]
@@ -550,6 +564,7 @@ pub fn clear_range(app: AppHandle, st: State<AppState>, start: String, end: Stri
 /// The notice about window titles is on the screen: record them from now on. Returns the settings with that in them.
 #[tauri::command]
 pub fn title_notice_shown(st: State<AppState>) -> R<Config> {
+    let _w = st.config_write.lock();
     let mut config = st.shared.config.read().clone();
     if !config.behavior.is_title_notice_shown {
         config.behavior.is_title_notice_shown = true;

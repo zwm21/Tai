@@ -262,7 +262,10 @@ impl Db {
     // ---------------------------------------------------------- categories
 
     pub fn categories(&self) -> Result<Vec<Category>> {
-        let c = self.conn();
+        self.categories_in(&self.conn())
+    }
+
+    pub(crate) fn categories_in(&self, c: &Connection) -> Result<Vec<Category>> {
         let mut s = c.prepare(
             "SELECT ID, Name, IconFile, Color, IsDirectoryMath, Directories FROM CategoryModels ORDER BY ID",
         )?;
@@ -353,8 +356,11 @@ impl Db {
     /// [`Db::app_usage`] with `include_ignored` = also the apps left out of statistics (the 明细 charts, which follow
     /// the list's own switches like `co_use` / `lifelines` / `hour_profiles`, not the statistics rule).
     pub fn app_usage_with(&self, start: NaiveDate, end: NaiveDate, take: Option<usize>, skip: usize, include_ignored: bool) -> Result<Vec<AppUsage>> {
-        let c = self.conn();
-        let excl = if include_ignored { String::new() } else { self.stats_excl(&c, "AppModelID")? };
+        self.app_usage_in(&self.conn(), start, end, take, skip, include_ignored)
+    }
+
+    pub(crate) fn app_usage_in(&self, c: &Connection, start: NaiveDate, end: NaiveDate, take: Option<usize>, skip: usize, include_ignored: bool) -> Result<Vec<AppUsage>> {
+        let excl = if include_ignored { String::new() } else { self.stats_excl(c, "AppModelID")? };
         let limit = take.map(|t| t as i64).unwrap_or(-1);
         let mut s = c.prepare(&format!(
             "SELECT {cols}, t.secs FROM (
@@ -392,11 +398,14 @@ impl Db {
     }
 
     pub fn app_count(&self, start: NaiveDate, end: NaiveDate) -> Result<i64> {
-        let c = self.conn();
+        self.app_count_in(&self.conn(), start, end)
+    }
+
+    pub(crate) fn app_count_in(&self, c: &Connection, start: NaiveDate, end: NaiveDate) -> Result<i64> {
         let v = c.query_row(
             &format!(
                 "SELECT COUNT(DISTINCT AppModelID) FROM DailyLogModels WHERE Date >= ?1 AND Date <= ?2 AND AppModelID <> 0 AND Time > 0{}",
-                self.stats_excl(&c, "AppModelID")?
+                self.stats_excl(c, "AppModelID")?
             ),
             params![date_start(start), date_end(end)],
             |r| r.get(0),
@@ -407,9 +416,12 @@ impl Db {
     /// Screen time of a range: per-app days capped at 24 h ([`merged_days`]), ignored apps left out when
     /// `HideIgnoredInStats` is on. Linked-app time (`LinkLogModels`) is never part of it.
     pub fn total_seconds(&self, start: NaiveDate, end: NaiveDate) -> Result<i64> {
-        let c = self.conn();
+        self.total_seconds_in(&self.conn(), start, end)
+    }
+
+    pub(crate) fn total_seconds_in(&self, c: &Connection, start: NaiveDate, end: NaiveDate) -> Result<i64> {
         let v: Option<i64> = c.query_row(
-            &format!("SELECT SUM(Time) FROM ({})", merged_days(&format!("AND AppModelID <> 0{}", self.stats_excl(&c, "AppModelID")?))),
+            &format!("SELECT SUM(Time) FROM ({})", merged_days(&format!("AND AppModelID <> 0{}", self.stats_excl(c, "AppModelID")?))),
             params![date_start(start), date_end(end)],
             |r| r.get(0),
         )?;
@@ -418,11 +430,25 @@ impl Db {
 
     /// One app's seconds on one day, capped at 24 h; 0 when it is left out of statistics.
     pub fn app_day_seconds(&self, app_id: i64, day: NaiveDate) -> Result<i64> {
-        let c = self.conn();
-        let days = merged_days(&format!("AND AppModelID = ?3{}", self.stats_excl(&c, "AppModelID")?));
+        self.app_day_seconds_in(&self.conn(), app_id, day)
+    }
+
+    fn app_day_seconds_in(&self, c: &Connection, app_id: i64, day: NaiveDate) -> Result<i64> {
+        let days = merged_days(&format!("AND AppModelID = ?3{}", self.stats_excl(c, "AppModelID")?));
         let v: Option<i64> =
             c.query_row(&format!("SELECT SUM(Time) FROM ({days})"), params![date_start(day), date_end(day), app_id], |r| r.get(0))?;
         Ok(v.unwrap_or(0))
+    }
+
+    /// Seconds recorded on `day`: of the app with this process name, and of all apps. None when the database is busy:
+    /// the taskbar timer asks every second and must not wait for a long query.
+    pub fn live_totals(&self, process: &str, day: NaiveDate) -> Result<Option<(i64, i64)>> {
+        let Some(c) = self.conn_within(std::time::Duration::from_millis(50)) else {
+            return Ok(None);
+        };
+        let id: Option<i64> = c.query_row("SELECT ID FROM AppModels WHERE Name=?1 ORDER BY ID LIMIT 1", [process], |r| r.get(0)).optional()?;
+        let app = id.map_or(Ok(0), |id| self.app_day_seconds_in(&c, id, day))?;
+        Ok(Some((app, self.total_seconds_in(&c, day, day)?)))
     }
 
     /// 24 hourly buckets for `date`, optionally for a single app.
@@ -517,12 +543,15 @@ impl Db {
 
     /// Per-category seconds for each hour of `date` (stacked day chart).
     pub fn category_hourly(&self, date: NaiveDate) -> Result<Vec<CategoryBucket>> {
-        let c = self.conn();
+        self.category_hourly_in(&self.conn(), date)
+    }
+
+    pub(crate) fn category_hourly_in(&self, c: &Connection, date: NaiveDate) -> Result<Vec<CategoryBucket>> {
         let mut s = c.prepare(&format!(
             "SELECT h.DataTime, COALESCE(a.CategoryID,0), SUM(h.Time) FROM ({}) h
              JOIN AppModels a ON a.ID = h.AppModelID
              GROUP BY h.DataTime, a.CategoryID",
-            merged_hours(&format!("AND AppModelID <> 0{}", self.stats_excl(&c, "AppModelID")?))
+            merged_hours(&format!("AND AppModelID <> 0{}", self.stats_excl(c, "AppModelID")?))
         ))?;
         let mut map: HashMap<String, Vec<(i64, i64)>> = HashMap::new();
         let mut rows = s.query(params![date_start(date), date_end(date)])?;
@@ -533,7 +562,7 @@ impl Db {
             }
         }
         let at = |h: u32| date.and_hms_opt(h, 0, 0).expect("hour");
-        let moves = self.hour_moves(&c, at(0), at(23))?;
+        let moves = self.hour_moves(c, at(0), at(23))?;
         Ok((0..24)
             .map(|h| {
                 let key = fmt_dt(at(h));
@@ -598,17 +627,20 @@ impl Db {
 
     /// Total seconds per category in a range (radar / pie).
     pub fn category_totals(&self, start: NaiveDate, end: NaiveDate) -> Result<Vec<CategoryTotal>> {
-        let c = self.conn();
+        self.category_totals_in(&self.conn(), start, end)
+    }
+
+    pub(crate) fn category_totals_in(&self, c: &Connection, start: NaiveDate, end: NaiveDate) -> Result<Vec<CategoryTotal>> {
         let mut s = c.prepare(&format!(
             "SELECT COALESCE(a.CategoryID,0), SUM(d.Time) FROM ({}) d
              JOIN AppModels a ON a.ID = d.AppModelID
              GROUP BY a.CategoryID ORDER BY 2 DESC, 1",
-            merged_days(&self.stats_excl(&c, "AppModelID")?)
+            merged_days(&self.stats_excl(c, "AppModelID")?)
         ))?;
         let v = s
             .query_map(params![date_start(start), date_end(end)], |r| Ok((r.get(0)?, r.get(1)?)))?
             .collect::<rusqlite::Result<Vec<(i64, i64)>>>()?;
-        let moves = self.day_moves(&c, start, end)?;
+        let moves = self.day_moves(c, start, end)?;
         let any = !moves.is_empty();
         let mut v: Vec<CategoryTotal> =
             moved(v, moves.iter().map(|m| (m.from, m.to, m.secs))).into_iter().map(|(category_id, seconds)| CategoryTotal { category_id, seconds }).collect();

@@ -234,12 +234,16 @@ export interface BackupStatus {
   dbBytes: number;
 }
 
+/** The displays outside the window: the taskbar timer with its second line (this app, or all of today), the desktop
+ *  panel; locked = clicks go through both. */
+export interface Live { Strip: boolean; ScreenLine: boolean; Panel: boolean; Locked: boolean }
 export interface Config {
   Links: Link[];
   /** New in 2.0. */
   Reminders: Reminder[];
   /** New in 2.0. `Folder` empty = not chosen. */
   Backup: { IsEnabled: boolean; Folder: string; EveryDays: number; KeepCount: number };
+  Live: Live;
   General: {
     IsStartatboot: boolean;
     Theme: number;
@@ -679,7 +683,9 @@ export const api = {
   setPaused: (paused: boolean) => call<Status>("set_paused", { paused }),
   config: () => call<Config>("get_config"),
   uiLanguage: () => call<UiLanguage>("ui_language"),
+  /** Everything but `Live`. */
   saveConfig: (config: Config) => call<void>("save_config", { config }),
+  setLive: (patch: Partial<Live>) => call<Live>("set_live", { patch }),
   reminderState: (rules: Reminder[]) => call<ReminderState>("reminder_state", { rules }),
   /** `retry`: start the extension server again first when it should run but does not. */
   info: (retry = false) => call<AppInfo>("app_info", { retry }),

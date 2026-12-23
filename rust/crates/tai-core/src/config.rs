@@ -312,6 +312,43 @@ impl Backup {
     }
 }
 
+/// The displays outside the window: the taskbar timer and the desktop panel. All off by default. Their places are in
+/// `Data\\live-state.json` (`live_place.rs`).
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct Live {
+    /// The taskbar timer.
+    pub strip: bool,
+    /// Its second line is the screen time today instead of the app's.
+    pub screen_line: bool,
+    /// The desktop panel.
+    pub panel: bool,
+    /// Neither can be dragged, and clicks go through them.
+    pub locked: bool,
+}
+
+/// A change to [`Live`]: the page, the tray and the menus of the displays change one switch at a time, so none of them
+/// writes back an old value of another.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct LivePatch {
+    pub strip: Option<bool>,
+    pub screen_line: Option<bool>,
+    pub panel: Option<bool>,
+    pub locked: Option<bool>,
+}
+
+impl Live {
+    pub fn patched(&self, p: &LivePatch) -> Live {
+        Live {
+            strip: p.strip.unwrap_or(self.strip),
+            screen_line: p.screen_line.unwrap_or(self.screen_line),
+            panel: p.panel.unwrap_or(self.panel),
+            locked: p.locked.unwrap_or(self.locked),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "PascalCase", default)]
 pub struct Config {
@@ -320,6 +357,7 @@ pub struct Config {
     pub behavior: Behavior,
     pub reminders: Vec<Reminder>,
     pub backup: Backup,
+    pub live: Live,
 }
 
 impl Config {
@@ -383,10 +421,10 @@ impl Config {
 
     /// One line with the switches and list sizes, for the log and the diagnostics text. Never the list contents.
     pub fn summary(&self) -> String {
-        let (g, b) = (&self.general, &self.behavior);
+        let (g, b, l) = (&self.general, &self.behavior, &self.live);
         let on = |v: bool| if v { "on" } else { "off" };
         format!(
-            "web stats {}, sleep watch {} ({} min), whitelist {} ({} entries), url whitelist {} ({} entries), ignored apps {}, ignored urls {}, overlay apps {}, window titles {} ({} apps excluded), hide ignored in stats {}, links {} ({} active), reminders {} ({} on), auto backup {}, autostart {}, tray icon {}, language {}, zoom {}%, font {}, update check {}, log level {}",
+            "web stats {}, sleep watch {} ({} min), whitelist {} ({} entries), url whitelist {} ({} entries), ignored apps {}, ignored urls {}, overlay apps {}, window titles {} ({} apps excluded), hide ignored in stats {}, links {} ({} active), reminders {} ({} on), auto backup {}, live strip {} (second line {}), desktop panel {}, live locked {}, autostart {}, tray icon {}, language {}, zoom {}%, font {}, update check {}, log level {}",
             on(g.is_web_enabled),
             on(b.is_sleep_watch),
             b.away_ms() / 60_000,
@@ -405,6 +443,10 @@ impl Config {
             self.reminders.len(),
             self.reminders.iter().filter(|r| r.enabled).count(),
             self.backup.text(),
+            on(l.strip),
+            if l.screen_line { "screen time" } else { "app" },
+            on(l.panel),
+            on(l.locked),
             on(g.is_startatboot),
             on(g.show_tray_icon),
             g.language_kind(),
@@ -436,6 +478,10 @@ impl Config {
         flag("tray icon", og.show_tray_icon, ng.show_tray_icon);
         flag("save window size", og.is_save_window_size, ng.is_save_window_size);
         flag("update check at startup", og.check_update_on_start, ng.check_update_on_start);
+        flag("live strip", old.live.strip, self.live.strip);
+        flag("live strip: screen time", old.live.screen_line, self.live.screen_line);
+        flag("desktop panel", old.live.panel, self.live.panel);
+        flag("live locked", old.live.locked, self.live.locked);
         let mut list = |name: &str, a: &[String], b: &[String]| {
             if a != b {
                 out.push(format!("{name} {} -> {} entries", a.len(), b.len()));
@@ -582,6 +628,21 @@ mod tests {
     }
 
     /// Diff and summary carry switches and counts, never list contents.
+    #[test]
+    fn live_displays() {
+        let c: Config = serde_json::from_str("{}").unwrap();
+        assert_eq!(c.live, Live::default());
+        assert!(serde_json::to_string(&c).unwrap().contains(r#""Live":{"Strip":false,"ScreenLine":false,"Panel":false,"Locked":false}"#));
+        let old = Live { strip: true, locked: true, ..Live::default() };
+        let patch: LivePatch = serde_json::from_str(r#"{"Panel":true}"#).unwrap();
+        let new = old.patched(&patch);
+        assert_eq!(new, Live { strip: true, screen_line: false, panel: true, locked: true });
+        let new = Config { live: new, ..Config::default() };
+        assert_eq!(serde_json::from_str::<Config>(&serde_json::to_string(&new).unwrap()).unwrap(), new);
+        assert_eq!(new.switch_diff(&Config::default()), ["live strip off -> on", "desktop panel off -> on", "live locked off -> on"]);
+        assert!(new.summary().contains("live strip on (second line app), desktop panel on, live locked on, autostart"), "{}", new.summary());
+    }
+
     #[test]
     fn diff_and_summary_keep_lists_private() {
         let old = Config::default();

@@ -25,3 +25,6 @@ tauri = { version = "2.12", features = ["tray-icon", "image-png"] }
 tauri-plugin-single-instance = "2.4"
 tauri-plugin-autostart = "2.5"
 tauri-plugin-dialog = "2.7"
+
+[target.'cfg(windows)'.dependencies]
+windows.workspace = true
