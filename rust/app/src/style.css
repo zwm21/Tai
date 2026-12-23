@@ -618,3 +618,20 @@ input:focus-visible, textarea:focus-visible { outline: none; }
 @media (max-height: 640px) {
   .bento { height: auto !important; grid-auto-rows: minmax(120px, auto); }
 }
+
+/* Continuous-curvature corners: squircle (superellipse(2)) instead of a circular arc (superellipse(1)), whose
+   curvature jumps where the corner meets the edge. Chromium 139+ / WebView2; older runtimes skip the block.
+   Circles and pills stay round: any new border-radius 50% / var(--radius-full) element belongs in this list. */
+@supports (corner-shape: squircle) {
+  :where(*, *::before, *::after) {
+    corner-shape: squircle;
+  }
+  :where(
+    .dot, .sdot, .cs-mk.ring, .emo.none, .loc, .radio, .spin, .new,
+    .b-dot, .ni-dot, .sd,
+    .ui-meter,
+    .ui-switch .track, .ui-switch .thumb
+  ) {
+    corner-shape: round;
+  }
+}
