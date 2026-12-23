@@ -819,21 +819,21 @@ impl Db {
         Ok(before)
     }
 
-    /// Raw daily and hourly rows for export.
+    /// Daily and hourly rows for export, capped like every read (#375).
     pub fn export_rows(&self, start: NaiveDate, end: NaiveDate) -> Result<(Vec<ExportRow>, Vec<ExportRow>)> {
         let c = self.conn();
         let cols = app_cols("a");
-        let q = |table: &str, col: &str| -> Result<Vec<ExportRow>> {
+        let q = |rows: String, col: &str| -> Result<Vec<ExportRow>> {
             let mut s = c.prepare(&format!(
-                "SELECT {cols}, l.{col}, l.Time FROM {table} l JOIN AppModels a ON a.ID=l.AppModelID
-                 WHERE l.{col}>=?1 AND l.{col}<=?2 AND l.Time>0 ORDER BY l.{col}, l.Time DESC"
+                "SELECT {cols}, l.{col}, l.Time FROM ({rows}) l JOIN AppModels a ON a.ID=l.AppModelID
+                 WHERE l.Time>0 ORDER BY l.{col}, l.Time DESC, a.ID"
             ))?;
             let v = s
                 .query_map(params![date_start(start), date_end(end)], |r| Ok((r.get(8)?, row_app(r)?, r.get(9)?)))?
                 .collect::<rusqlite::Result<Vec<_>>>()?;
             Ok(v)
         };
-        Ok((q("DailyLogModels", "Date")?, q("HoursLogModels", "DataTime")?))
+        Ok((q(merged_days(""), "Date")?, q(merged_hours(""), "DataTime")?))
     }
 
     /// `(yyyy-MM-dd, app id, seconds)` per app and day, each capped at one day like every read. Like the export, with

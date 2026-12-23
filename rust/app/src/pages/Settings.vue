@@ -105,6 +105,25 @@ watch(
   },
 );
 
+// ------------------------------------------------------------------ 1.x still starts with Windows
+const oldAutostart = ref(false);
+const oldBusy = ref(false);
+onMounted(async () => {
+  oldAutostart.value = await api.legacyAutostart().catch(() => false);
+});
+async function stopOldAutostart() {
+  oldBusy.value = true;
+  try {
+    const r = await api.legacyDisableAutostart();
+    if (r === "off") oldAutostart.value = false;
+    toast(t(r === "off" ? "legacy.autostartOff" : r === "declined" ? "legacy.autostartDeclined" : "legacy.autostartFailed"), r === "off" ? "info" : "error");
+  } catch (e) {
+    fail(e);
+  } finally {
+    oldBusy.value = false;
+  }
+}
+
 async function refreshInfo(manual = false) {
   infoBusy.value = true;
   try {
@@ -750,6 +769,9 @@ const saveText = computed(() => t(saving.value ? "set.saving" : savedFlash.value
         <SettingSection id="startup" :accent="SECTION_ACCENT.startup" :title="t('set.sec.startup')" :description="t('set.desc.startup')" :footer="t('set.foot.startup')">
           <SettingRow icon="power" :label="t('set.autostart')" :description="t('set.autostart.d')" :keywords="t('set.autostart.kw')">
             <template #control><Switch v-model="cfg.General.IsStartatboot" size="sm" /></template>
+          </SettingRow>
+          <SettingRow v-if="oldAutostart" icon="alert" tone="danger" :label="t('set.oldAutostart')" :description="t('set.oldAutostart.d')" :keywords="t('set.autostart.kw')">
+            <template #control><Button size="sm" icon="shield" :loading="oldBusy" @click="stopOldAutostart">{{ t("legacy.disable") }}</Button></template>
           </SettingRow>
           <SettingRow icon="app" :label="t('set.showOnStart')" :description="t('set.showOnStart.d')" :keywords="t('set.showOnStart.kw')">
             <template #control><Switch v-model="cfg.General.IsStartupShowMainWindow" size="sm" /></template>

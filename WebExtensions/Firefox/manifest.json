@@ -2,7 +2,7 @@
   "name": "Tai Sentry",
   "description": "__MSG_extDescription__",
   "default_locale": "en",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "manifest_version": 2,
 
   "icons": {

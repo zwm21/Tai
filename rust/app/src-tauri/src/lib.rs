@@ -19,6 +19,7 @@ mod live {
     pub fn quit() {}
 }
 mod notify;
+mod page;
 mod tray;
 mod update;
 mod zoom;
@@ -108,11 +109,13 @@ pub const STATUS_EVENT: &str = "tai://status";
 /// while it cannot (#335).
 const VISIBLE_EVENT: &str = "tai://visible";
 
+/// What the page was told last; a new one starts shown.
+static PAGE_SHOWN: AtomicBool = AtomicBool::new(true);
+
 /// Tell the page whether the window can be seen, and stop drawing it while it cannot: WebView2 does not notice that its
 /// window was hidden or minimized and would keep rendering (#335).
 fn set_page_shown(app: &AppHandle, shown: bool) {
-    static SHOWN: AtomicBool = AtomicBool::new(true);
-    if SHOWN.swap(shown, Ordering::Relaxed) == shown {
+    if PAGE_SHOWN.swap(shown, Ordering::Relaxed) == shown {
         return;
     }
     let Some(w) = app.get_webview_window("main") else { return };
@@ -238,7 +241,12 @@ fn root_dir() -> PathBuf {
 }
 
 pub fn show_main_window(app: &AppHandle) {
-    if let Some(w) = app.get_webview_window("main") {
+    let window = app.get_webview_window("main");
+    if window.is_none() {
+        page::open_again(app);
+    }
+    if let Some(w) = window {
+        page::revive(&w);
         // Before the window, so it does not open empty; and again after it, in case a resize on the way hid the page.
         set_page_shown(app, true);
         let _ = w.unminimize();
@@ -422,6 +430,11 @@ pub fn run() {
     diagnostics::apply_level(&config);
     let self_start = std::env::args().any(|a| a == SELF_START_ARG);
     diagnostics::log_startup(&config, self_start);
+    // Tauri would only panic: it makes the window when it is running already.
+    if let Err(e) = tauri::webview_version() {
+        let err = format!("{e}\n\nWebView2: https://go.microsoft.com/fwlink/p/?LinkId=2124703");
+        diagnostics::fatal(&root, "no WebView2", "rs.fatal.window", &err);
+    }
     let db_path = root.join("Data").join("data.db");
     let db = match Db::open(&db_path) {
         Ok(db) => Arc::new(db),
@@ -494,6 +507,7 @@ pub fn run() {
                 log::warn!("autostart: settings were not loaded; not checked");
             }
             diagnostics::start_tracker_watchdog(handle.clone());
+            page::watch(&handle);
 
             // Tray.
             let paused = shared.is_paused();
@@ -690,6 +704,7 @@ pub fn run() {
             legacy::legacy_inspect,
             legacy::legacy_import,
             legacy::legacy_dismiss,
+            legacy::legacy_autostart,
             legacy::legacy_disable_autostart,
             // @insight-app commands (backend-app agent adds entries below this line)
             insight_app::insight_punchcard,
@@ -737,6 +752,8 @@ pub fn run() {
         .unwrap_or_else(|e| diagnostics::fatal(&root, "cannot create the window", "rs.fatal.window", &e));
 
     app.run(|handle, ev| match ev {
+        // The last window is gone (`page.rs`): Tai lives in the tray and goes on.
+        RunEvent::ExitRequested { code: None, api, .. } => api.prevent_exit(),
         // Tray 退出 / Settings 退出 (app.exit): the window still exists, read it once more (#392).
         RunEvent::ExitRequested { .. } => {
             diagnostics::disable_crash_restart();
@@ -760,6 +777,7 @@ pub fn run() {
             if let Some(mut t) = st.tracker.lock().take() {
                 t.stop();
             }
+            st.shared.drop_waiting();
             diag::mark_stopped(&st.shared.data_dir);
             log::info!("Tai exited");
         }

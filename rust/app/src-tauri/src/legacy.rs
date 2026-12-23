@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use serde::Serialize;
 use serde_json::json;
-use tai_core::legacy::{self, Env, ImportError, ImportMode, LegacyCandidate, LegacyStatus, PickError, Source};
+use tai_core::legacy::{self, Env, ImportError, ImportMode, LegacyCandidate, LegacyStatus, PickError, Source, TaskOff};
 use tai_core::reminders;
 use tai_core::tracker::Tracker;
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -65,17 +65,27 @@ pub fn legacy_dismiss(st: State<AppState>) -> R<()> {
     legacy::write_marker(&root(&st), "dismissed", None).map_err(crate::diagnostics::ipc_err("legacy_dismiss"))
 }
 
-/// Turn off the 1.x autostart task. Ok(false) when Windows refused (no admin rights) or in a sandbox.
+/// 1.x still starts with Windows. Never in a sandbox.
 #[tauri::command]
-pub async fn legacy_disable_autostart() -> R<bool> {
+pub async fn legacy_autostart() -> R<bool> {
+    blocking(|| Ok(!is_sandbox() && legacy::autostart_on())).await
+}
+
+/// Turn off the 1.x autostart task; Windows may ask the user for administrator rights. A sandbox leaves it alone.
+#[tauri::command]
+pub async fn legacy_disable_autostart(app: AppHandle) -> R<TaskOff> {
     if is_sandbox() {
         log::info!("sandbox: skip disabling the 1.x autostart task");
-        return Ok(false);
+        return Ok(TaskOff::Failed);
     }
-    blocking(|| {
-        let ok = legacy::disable_autostart();
-        log::info!("disable 1.x autostart task: {ok}");
-        Ok(ok)
+    #[cfg(windows)]
+    let owner = app.get_webview_window("main").and_then(|w| w.hwnd().ok()).map_or(0, |h| h.0 as isize);
+    #[cfg(not(windows))]
+    let owner = app.webview_windows().len() as isize;
+    blocking(move || {
+        let r = legacy::disable_autostart(owner);
+        log::info!("disable 1.x autostart task: {r:?}");
+        Ok(r)
     })
     .await
 }
@@ -215,6 +225,10 @@ fn import(app: &AppHandle, dir: &Path, mode: ImportMode) -> R<ImportSummary> {
         }
     }
 
+    if !merge {
+        // They belong to the records that were replaced.
+        shared.drop_waiting();
+    }
     restart(shared.config.read().general.is_web_enabled);
     if let Some(d) = folder {
         if let Err(e) = legacy::write_marker(&root, "imported", Some(&legacy::display_path(d))) {

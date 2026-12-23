@@ -13,6 +13,7 @@ import { dateText } from "../i18n/fmt";
 import { api, isTauri, type ImportMode, type LegacyCandidate, type MergeReport } from "../lib/api";
 import { fileSize } from "../lib/backup";
 import { errText } from "../lib/err";
+import { logError } from "../lib/errlog";
 import { legacyDialog } from "../lib/legacy";
 import { fail, toast } from "../lib/store";
 import { dur } from "../lib/time";
@@ -43,7 +44,7 @@ const mode = computed<ImportMode>(() => (hasRows.value ? picked.value : "replace
 const modes = computed<SegOption<ImportMode>[]>(() => (["merge", "replace"] as const).map((v) => ({ value: v, label: tx(`legacy.mode.${v}`) })));
 const merged = ref<MergeReport | null>(null);
 const autostart = ref(false);
-const autostartMsg = ref<"" | "off" | "denied">("");
+const autostartMsg = ref<"" | "off" | "declined" | "failed">("");
 const disabling = ref(false);
 
 const current = computed(() => list.value.find((c) => c.dir === selected.value) ?? null);
@@ -124,6 +125,7 @@ async function autoCheck() {
     open.value = true;
   } catch (e) {
     console.error("legacy check failed", e);
+    logError("legacy check", e);
   }
 }
 
@@ -235,9 +237,9 @@ async function doImport() {
 async function disableAutostart() {
   disabling.value = true;
   try {
-    autostartMsg.value = (await api.legacyDisableAutostart()) ? "off" : "denied";
+    autostartMsg.value = await api.legacyDisableAutostart();
   } catch {
-    autostartMsg.value = "denied";
+    autostartMsg.value = "failed";
   } finally {
     disabling.value = false;
   }
@@ -323,11 +325,11 @@ function onClosed() {
       <p v-else class="lead">{{ tx('legacy.doneLead', { text: doneText }) }}</p>
       <div v-if="autostart && autostartMsg !== 'off'" class="note warn">
         <Icon name="alert" :size="13" />
-        <span>{{ tx('legacy.autostartOn') }}</span>
+        <span>{{ tx('legacy.autostartOn') }}<br />{{ tx('legacy.autostartAsk') }}</span>
       </div>
       <div v-if="autostartMsg === 'off'" class="note ok"><Icon name="check" :size="13" /><span>{{ tx('legacy.autostartOff') }}</span></div>
-      <div v-if="autostartMsg === 'denied'" class="note err">
-        <Icon name="alert" :size="13" /><span>{{ tx('legacy.autostartDenied') }}</span>
+      <div v-if="autostartMsg === 'declined' || autostartMsg === 'failed'" class="note err">
+        <Icon name="alert" :size="13" /><span>{{ tx(autostartMsg === 'declined' ? 'legacy.autostartDeclined' : 'legacy.autostartFailed') }}</span>
       </div>
     </template>
 
@@ -339,7 +341,7 @@ function onClosed() {
         </Button>
       </template>
       <template v-else>
-        <Button v-if="autostart && autostartMsg !== 'off'" icon="power" :loading="disabling" @click="disableAutostart">{{ tx('legacy.disable') }}</Button>
+        <Button v-if="autostart && autostartMsg !== 'off'" icon="shield" :loading="disabling" @click="disableAutostart">{{ tx('legacy.disable') }}</Button>
         <Button variant="primary" @click="finish">{{ tx('common.done') }}</Button>
       </template>
     </template>

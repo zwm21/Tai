@@ -116,6 +116,7 @@ winget 还在准备中，暂时不能用它安装。
      1. 在 [Releases](https://github.com/woijfwefw/Tai/releases/latest) 下载 `Tai_extension_chrome_x.y.z.zip`，解压到一个固定的文件夹（装好后不要删）；也可以直接用源码里的 [WebExtensions/Chrome](WebExtensions/Chrome) 文件夹
      2. 打开 `chrome://extensions`（Edge 是 `edge://extensions`），打开「开发者模式」
      3. 点「加载已解压的扩展程序」（Edge 叫「加载解压缩的扩展」），选择刚才的文件夹
+     4. 这样装的扩展不会自动更新：Tai 出新版后，下载新的压缩包覆盖这个文件夹，再在扩展页面点一下扩展上的刷新按钮
    - Firefox：在 Mozilla 扩展商店安装 [Tai Sentry](https://addons.mozilla.org/firefox/addon/tai-sentry/)（社区维护）。商店里的 0.2 版在你离开电脑再回来后，要切换一次标签页或窗口才会继续计时；仓库里的 [WebExtensions/Firefox](WebExtensions/Firefox) 已经改好这一点，但还没有上架
 3. 扩展通过本机的 `ws://127.0.0.1:8908/TaiWebSentry` 把当前网页的浏览时长发给 Tai，不经过任何外部服务器
 

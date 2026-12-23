@@ -252,6 +252,28 @@ mod tests {
         assert_eq!(window_field("a=b".into()), "a=b");
     }
 
+    /// #375: what 1.x left behind (too long, or twice) comes out as the pages show it.
+    #[test]
+    fn exports_no_more_than_there_is_time() {
+        let db = Db::open_in_memory().unwrap();
+        db.ensure_app("settings", "", "", "").unwrap();
+        db.conn()
+            .execute_batch(
+                "INSERT INTO DailyLogModels (Date, Time, AppModelID) VALUES ('2026-01-05 00:00:00',900000,1), ('2026-01-06 00:00:00',50,1), ('2026-01-06 00:00:00',60,1);
+                 INSERT INTO HoursLogModels (DataTime, Time, AppModelID) VALUES ('2026-01-05 10:00:00',3000,1), ('2026-01-05 10:00:00',3000,1);
+                 INSERT INTO WebUrlModels (ID, Title, Url) VALUES (1,'a','https://a.com/');
+                 INSERT INTO WebBrowseLogModels (UrlId, SiteId, LogTime, Duration) VALUES (1,1,'2026-01-05 10:00:00',90000);",
+            )
+            .unwrap();
+        let d = |n| NaiveDate::from_ymd_opt(2026, 1, n).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let files = crate::i18n::with_lang("en", || export(&db, dir.path(), d(5), d(6))).unwrap();
+        let rows = |i: usize| std::fs::read_to_string(&files[i]).unwrap().lines().skip(1).map(str::to_string).collect::<Vec<_>>();
+        assert_eq!(rows(0), ["2026-01-05,settings,,86400,Uncategorized", "2026-01-06,settings,,110,Uncategorized"]);
+        assert_eq!(rows(1), ["2026-01-05 10:00:00,settings,,3600,Uncategorized"]);
+        assert_eq!(rows(2), ["2026-01-05 10:00:00,a,https://a.com/,3600"]);
+    }
+
     /// #183: totals per app and site, or per day; names, categories and caps as on the pages.
     #[test]
     fn copies_a_table() {

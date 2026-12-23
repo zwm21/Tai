@@ -28,3 +28,5 @@ tauri-plugin-dialog = "2.7"
 
 [target.'cfg(windows)'.dependencies]
 windows.workspace = true
+# the version wry uses: its webview is handed to it
+webview2-com = "0.39"

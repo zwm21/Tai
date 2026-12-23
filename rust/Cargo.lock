@@ -3479,6 +3479,7 @@ dependencies = [
  "tauri-plugin-autostart",
  "tauri-plugin-dialog",
  "tauri-plugin-single-instance",
+ "webview2-com",
  "windows 0.61.3",
 ]
 

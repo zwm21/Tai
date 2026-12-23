@@ -390,15 +390,64 @@ pub fn query_task() -> Option<TaskInfo> {
     parse_task_xml(&decode_output(&out.stdout))
 }
 
-/// Disable the 1.x autostart task. False when it failed (typically: no admin rights for a "highest" task).
-pub fn disable_autostart() -> bool {
-    match schtasks(&["/change", "/tn", TASK_NAME, "/disable"]) {
-        Some(o) if o.status.success() => true,
-        Some(o) => {
-            log::warn!("schtasks /disable failed: {}", decode_output(&o.stderr).trim());
-            false
+/// How [`disable_autostart`] ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TaskOff {
+    /// 1.x does not start with Windows any more.
+    Off,
+    /// The user did not agree to the question of Windows.
+    Declined,
+    Failed,
+}
+
+/// The enabled 1.x autostart task is there and its program too.
+pub fn autostart_on() -> bool {
+    query_task().is_some_and(|t| t.enabled && t.dir().is_some_and(|d| d.join("Tai.exe").is_file()))
+}
+
+/// Disable the 1.x autostart task. 1.x made it with administrator rights, so Windows mostly refuses at first: then
+/// Windows asks the user to agree (over the window `owner`), and it is tried again as administrator.
+pub fn disable_autostart(owner: isize) -> TaskOff {
+    disable_with(
+        || schtasks(&["/change", "/tn", TASK_NAME, "/disable"]).is_some_and(|o| o.status.success()),
+        || {
+            #[cfg(windows)]
+            return match crate::win::run_as_admin(
+                owner,
+                "schtasks.exe",
+                &format!("/change /tn \"{TASK_NAME}\" /disable"),
+                Duration::from_secs(30),
+            ) {
+                crate::win::AdminRun::Exit(0) => TaskOff::Off,
+                crate::win::AdminRun::Declined => TaskOff::Declined,
+                r => {
+                    log::warn!("1.x autostart task as administrator: {r:?}");
+                    TaskOff::Failed
+                }
+            };
+            #[cfg(not(windows))]
+            {
+                let _ = owner;
+                TaskOff::Failed
+            }
+        },
+        query_task,
+    )
+}
+
+/// `task` says what is there afterwards: a task that is gone or off already is what the user wanted.
+fn disable_with(plain: impl FnOnce() -> bool, admin: impl FnOnce() -> TaskOff, task: impl Fn() -> Option<TaskInfo>) -> TaskOff {
+    if plain() || !task().is_some_and(|t| t.enabled) {
+        return TaskOff::Off;
+    }
+    match admin() {
+        TaskOff::Declined => TaskOff::Declined,
+        r if task().is_some_and(|t| t.enabled) => {
+            log::warn!("the 1.x autostart task is still on ({r:?})");
+            TaskOff::Failed
         }
-        None => false,
+        _ => TaskOff::Off,
     }
 }
 
@@ -1245,6 +1294,40 @@ mod tests {
             let r = merge_data(&db, &root, &Source::File(p.clone())).unwrap();
             eprintln!("{:.1} s: {:?}", t.elapsed().as_secs_f64(), r.merge);
         }
+    }
+
+    #[test]
+    fn turning_off_the_autostart_task() {
+        use std::cell::{Cell, RefCell};
+        let run = |plain_works: bool, admin: Option<TaskOff>, at_first: Option<bool>| {
+            let task = Cell::new(at_first);
+            let asked = RefCell::new(0);
+            let r = disable_with(
+                || {
+                    if plain_works {
+                        task.set(Some(false));
+                    }
+                    plain_works
+                },
+                || {
+                    *asked.borrow_mut() += 1;
+                    let r = admin.expect("nobody is asked");
+                    if r == TaskOff::Off {
+                        task.set(Some(false));
+                    }
+                    r
+                },
+                || task.get().map(|enabled| TaskInfo { command: r"D:\T\Tai.exe".into(), working_dir: None, enabled }),
+            );
+            (r, asked.into_inner())
+        };
+        assert_eq!(run(true, None, Some(true)), (TaskOff::Off, 0));
+        assert_eq!(run(false, Some(TaskOff::Off), Some(true)), (TaskOff::Off, 1));
+        assert_eq!(run(false, Some(TaskOff::Declined), Some(true)), (TaskOff::Declined, 1));
+        assert_eq!(run(false, Some(TaskOff::Failed), Some(true)), (TaskOff::Failed, 1));
+        // gone, or off already: nothing to ask for
+        assert_eq!(run(false, None, None), (TaskOff::Off, 0));
+        assert_eq!(run(false, None, Some(false)), (TaskOff::Off, 0));
     }
 
     #[test]

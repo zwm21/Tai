@@ -247,6 +247,30 @@ pub fn registered_browsers() -> std::collections::HashSet<String> {
     out
 }
 
+/// The program that is connected from its port `theirs` to the port `ours` on this PC (IPv4), as a
+/// [`crate::filter::process_key`].
+pub fn local_peer(ours: u16, theirs: u16) -> Option<String> {
+    use windows::Win32::NetworkManagement::IpHelper::{GetExtendedTcpTable, TCP_TABLE_OWNER_PID_CONNECTIONS};
+    const AF_INET: u32 = 2;
+    // The number of rows, then six numbers for each: state, local address and port, remote address and port, process.
+    let mut table = vec![0u32; 4096];
+    let mut filled = false;
+    for _ in 0..4 {
+        let mut size = std::mem::size_of_val(&table[..]) as u32;
+        let r = unsafe { GetExtendedTcpTable(Some(table.as_mut_ptr().cast()), &mut size, false, AF_INET, TCP_TABLE_OWNER_PID_CONNECTIONS, 0) };
+        filled = r == 0;
+        if filled {
+            break;
+        }
+        // Too small: with some room for connections made meanwhile.
+        table = vec![0; size as usize / 4 + 600];
+    }
+    let port = |v: u32| u16::from_be(v as u16);
+    let (rows, table) = table.split_first().filter(|_| filled)?;
+    let row = table.chunks_exact(6).take(*rows as usize).find(|r| port(r[2]) == theirs && port(r[4]) == ours && r[1] == r[3])?;
+    Some(crate::filter::process_key(&process_identity(row[5])?.0))
+}
+
 /// The program a command line starts, as a [`crate::filter::process_key`].
 fn program_of(command: &str) -> Option<String> {
     let c = command.trim();
@@ -653,6 +677,80 @@ pub fn register_restart(args: &str) -> windows::core::Result<()> {
     unsafe { RegisterApplicationRestart(&windows::core::HSTRING::from(args), RESTART_NO_PATCH | RESTART_NO_REBOOT) }
 }
 
+/// How a program started by [`run_as_admin`] went.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AdminRun {
+    /// It ended with this exit code.
+    Exit(u32),
+    /// The user said no, or closed the question of Windows.
+    Declined,
+    /// It did not start, or did not end in time.
+    Failed,
+}
+
+/// Start a program of the Windows system folder without a window, as administrator: Windows asks the user, over the
+/// window `owner`. Waits for its end, at most `max`. Call it on a thread of its own.
+pub fn run_as_admin(owner: isize, program: &str, args: &str, max: std::time::Duration) -> AdminRun {
+    use windows::core::{w, HSTRING};
+    use windows::Win32::Foundation::{ERROR_CANCELLED, WAIT_OBJECT_0};
+    use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE};
+    use windows::Win32::System::SystemInformation::GetSystemDirectoryW;
+    use windows::Win32::System::Threading::{GetExitCodeProcess, WaitForSingleObject};
+    use windows::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW};
+    use windows::Win32::UI::WindowsAndMessaging::SW_HIDE;
+    let mut dir = [0u16; MAX_PATH as usize];
+    let n = unsafe { GetSystemDirectoryW(Some(&mut dir)) } as usize;
+    if n == 0 || n >= dir.len() {
+        return AdminRun::Failed;
+    }
+    // The full path: a program with the same name in another folder must never get these rights.
+    let file = HSTRING::from(format!(r"{}\{program}", String::from_utf16_lossy(&dir[..n])));
+    let args = HSTRING::from(args);
+    let mut info = SHELLEXECUTEINFOW {
+        cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
+        fMask: SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI,
+        hwnd: HWND(owner as *mut c_void),
+        lpVerb: w!("runas"),
+        lpFile: PCWSTR(file.as_ptr()),
+        lpParameters: PCWSTR(args.as_ptr()),
+        nShow: SW_HIDE.0,
+        ..Default::default()
+    };
+    // ShellExecuteEx can hand the start over to shell extensions, which need COM.
+    let started = unsafe {
+        let com = CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE).is_ok();
+        let r = ShellExecuteExW(&mut info);
+        if com {
+            CoUninitialize();
+        }
+        r
+    };
+    if let Err(e) = started {
+        if e.code() == ERROR_CANCELLED.to_hresult() {
+            return AdminRun::Declined;
+        }
+        log::warn!("{program} as administrator: {e}");
+        return AdminRun::Failed;
+    }
+    if info.hProcess.is_invalid() {
+        return AdminRun::Failed;
+    }
+    let mut code = 0;
+    let ended = unsafe {
+        let ended = WaitForSingleObject(info.hProcess, max.as_millis() as u32) == WAIT_OBJECT_0
+            && GetExitCodeProcess(info.hProcess, &mut code).is_ok();
+        let _ = CloseHandle(info.hProcess);
+        ended
+    };
+    if ended { AdminRun::Exit(code) } else { AdminRun::Failed }
+}
+
+/// Windows is shutting down, or the user is signing out.
+pub fn shutting_down() -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_SHUTTINGDOWN};
+    unsafe { GetSystemMetrics(SM_SHUTTINGDOWN) != 0 }
+}
+
 /// Undo [`register_restart`] before a deliberate exit.
 pub fn unregister_restart() {
     let _ = unsafe { windows::Win32::System::Recovery::UnregisterApplicationRestart() };
@@ -854,6 +952,17 @@ fn _assert_handle_send(_: HANDLE) {}
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn finds_the_program_at_the_other_end() {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let c = std::net::TcpStream::connect(l.local_addr().unwrap()).unwrap();
+        let (ours, theirs) = (l.local_addr().unwrap().port(), c.local_addr().unwrap().port());
+        let me = crate::filter::process_key(&stem(&process_path(std::process::id()).unwrap()));
+        assert_eq!(local_peer(ours, theirs), Some(me));
+        drop((c, l));
+        assert_eq!(local_peer(1, 1), None);
+    }
 
     #[test]
     fn reads_own_exe_info() {

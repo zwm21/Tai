@@ -822,8 +822,10 @@ export const api = {
   /** The error says whether the present records were kept, restored or left broken. */
   legacyImport: (dir: string, mode: ImportMode) => call<LegacyImportResult>("legacy_import", { dir, mode }),
   legacyDismiss: () => call<void>("legacy_dismiss"),
-  /** false = Windows refused (no admin rights) or sandbox. */
-  legacyDisableAutostart: () => call<boolean>("legacy_disable_autostart"),
+  /** 1.x still starts with Windows. */
+  legacyAutostart: () => call<boolean>("legacy_autostart"),
+  /** Windows may ask the user for administrator rights first; `declined` = they said no. */
+  legacyDisableAutostart: () => call<"off" | "declined" | "failed">("legacy_disable_autostart"),
 
   clearRange: (start: string, end: string) => change<void>("clear_range", { start, end }),
   ignoredData: () => call<IgnoredData>("ignored_data"),

@@ -122,6 +122,10 @@ pub struct Engine {
     idle_counted_to: Option<NaiveDateTime>,
     /// Suspend gap `(last tick, this tick)` detected by the latest [`Engine::tick`].
     gap: Option<(NaiveDateTime, NaiveDateTime)>,
+    /// See [`Engine::next_is_late`].
+    late: bool,
+    /// See [`Engine::settled`].
+    settled: NaiveDateTime,
     /// See [`Engine::take_titles`].
     titles: Vec<TitleSpan>,
 }
@@ -139,6 +143,8 @@ impl Default for Engine {
             asleep_since: None,
             idle_counted_to: None,
             gap: None,
+            late: false,
+            settled: NaiveDateTime::MIN,
             titles: Vec::new(),
         }
     }
@@ -153,6 +159,12 @@ impl Engine {
     /// stays away until input comes back.
     pub fn set_away_ms(&mut self, ms: u64) {
         self.away_ms = ms.max(1);
+    }
+
+    /// The next tick comes long after the last one because the tracker was held up (the database was locked), not
+    /// because the computer slept: the time in between counts.
+    pub fn next_is_late(&mut self) {
+        self.late = true;
     }
 
     pub fn away_ms(&self) -> u64 {
@@ -194,6 +206,13 @@ impl Engine {
         self.gap
     }
 
+    /// Up to here it is decided whether the user was there: the time counts, or it lies in a stretch without the user
+    /// ([`Engine::asleep_since`], [`Engine::last_gap`]). What comes after the last input is open: it can turn out to
+    /// belong to an away stretch.
+    pub fn settled(&self) -> NaiveDateTime {
+        self.settled
+    }
+
     /// The window times since the last call. They come a little later than the segments they belong to, because a
     /// short title is only decided by the one after it: record them after the segments.
     pub fn take_titles(&mut self) -> Vec<TitleSpan> {
@@ -215,22 +234,29 @@ impl Engine {
 
         // 1. Suspend/resume: the clock jumped, close at the last tick we saw.
         self.gap = None;
+        let late = std::mem::take(&mut self.late);
+        // When a pause or lock that is seen now began.
+        let mut stopped = o.now;
         if let Some(last) = self.last_tick {
-            if (o.now - last).num_seconds() > SUSPEND_GAP_SECS || o.now < last {
+            if (o.now - last).num_seconds() > SUSPEND_GAP_SECS && !late || o.now < last {
                 self.close(last.min(o.now), &mut out);
                 self.idle_counted_to = None;
                 if o.now > last {
                     self.gap = Some((last, o.now));
                 }
+            } else if late {
+                // Nobody looked for a while: pausing and locking take a key or a click.
+                stopped = (o.now - idle_span(o.idle_ms)).max(last);
             }
         }
         self.last_tick = Some(o.now);
+        self.settled = o.now;
 
         // 2. Paused by the user: close at the pause moment, then record nothing. Away/lock
         //    state is reset so resuming starts a fresh session from the resume tick.
         if o.paused {
-            self.close(o.now, &mut out);
-            self.asleep_since.get_or_insert(o.now);
+            self.close(stopped, &mut out);
+            self.asleep_since.get_or_insert(stopped);
             self.paused = true;
             self.away = false;
             self.locked = false;
@@ -241,8 +267,8 @@ impl Engine {
 
         // 3. Lock screen.
         if o.locked {
-            self.close(o.now, &mut out);
-            self.asleep_since.get_or_insert(o.now);
+            self.close(stopped, &mut out);
+            self.asleep_since.get_or_insert(stopped);
             self.locked = true;
             self.audio_since = None;
             return out;
@@ -327,6 +353,14 @@ impl Engine {
         }
         if let Some((process, spans)) = spans {
             self.add_titles(&process, spans);
+        }
+        // An app that is not recorded: what keeps the user from being away is use of the page in it all the same.
+        if self.current.is_none() && o.sleep_watch && o.idle_ms >= self.away_ms {
+            self.idle_counted_to = Some(o.now);
+        }
+        if o.sleep_watch && o.idle_ms >= FLUSH_IDLE_MS {
+            let input = o.now - idle_span(o.idle_ms);
+            self.settled = self.idle_counted_to.map_or(input, |t| t.max(input));
         }
         out
     }
@@ -748,6 +782,70 @@ mod tests {
         assert_eq!(e.last_gap(), Some((t("10:00:04"), t("11:00:00"))));
         e.tick(&obs("11:00:01", Some("a")));
         assert_eq!(e.last_gap(), None);
+    }
+
+    /// Everything after the last input stays open until there is new input or an away stretch.
+    #[test]
+    fn time_is_settled_up_to_the_last_input() {
+        let mut e = Engine::new();
+        let mut at = |now: &str, idle: u64, sound: bool, f: fn(&mut Observation)| {
+            let mut o = obs(now, Some("a"));
+            (o.idle_ms, o.audio_playing) = (idle, sound);
+            f(&mut o);
+            e.next_is_late(); // no suspend between the few ticks of this test
+            e.tick(&o);
+            (e.settled(), e.asleep_since())
+        };
+        assert_eq!(at("10:00:00", 0, false, |_| {}), (t("10:00:00"), None));
+        assert_eq!(at("10:00:30", 900, false, |_| {}), (t("10:00:30"), None), "input just now");
+        assert_eq!(at("10:01:00", 20_400, false, |_| {}), (t("10:00:39"), None));
+        assert_eq!(at("10:03:00", 140_400, false, |_| {}), (t("10:00:39"), None));
+        assert_eq!(at("10:03:10", 0, false, |_| {}), (t("10:03:10"), None), "input again");
+        assert_eq!(at("10:08:10", 300_000, false, |_| {}), (t("10:08:10"), Some(t("10:03:10"))), "away");
+        assert_eq!(at("10:09:00", 350_000, false, |_| {}), (t("10:09:00"), Some(t("10:03:10"))));
+        assert_eq!(at("10:10:00", 0, false, |_| {}), (t("10:10:00"), None));
+        // a video: idle time that was written with its sound is settled
+        assert_eq!(at("10:16:00", 360_000, true, |_| {}), (t("10:16:00"), None));
+        assert_eq!(at("10:16:30", 390_000, true, |_| {}), (t("10:16:00"), None), "written at 10:16:00");
+        assert_eq!(at("10:16:40", 400_000, false, |_| {}), (t("10:16:40"), Some(t("10:16:00"))), "silent: away");
+        assert_eq!(at("10:20:00", 60_000, false, |o| o.sleep_watch = false), (t("10:20:00"), None), "nobody is ever away");
+        assert_eq!(at("10:21:00", 30_000, false, |o| o.locked = true).0, t("10:21:00"));
+        assert_eq!(at("10:22:00", 90_000, false, |o| o.paused = true).0, t("10:22:00"));
+    }
+
+    /// Locked while the tracker was held up: the key press that did it is the end, not the tick that sees it.
+    #[test]
+    fn a_lock_seen_late_began_with_the_last_input() {
+        let late = |idle: u64, f: fn(&mut Observation)| {
+            let mut e = Engine::new();
+            let mut segs = run(&mut e, "10:00:00", 11, |o, _| app_a(o));
+            e.next_is_late();
+            let mut o = obs("10:01:30", Some("a"));
+            o.idle_ms = idle;
+            f(&mut o);
+            segs.extend(e.tick(&o));
+            (total(&segs, "a"), e.asleep_since())
+        };
+        assert_eq!(late(60_000, |o| o.locked = true), (30, Some(t("10:00:30"))));
+        assert_eq!(late(60_000, |o| o.paused = true), (30, Some(t("10:00:30"))));
+        assert_eq!(late(3_600_000, |o| o.locked = true), (10, Some(t("10:00:10"))), "never before the last look");
+        assert_eq!(late(60_000, |_| {}).0, 0, "not written yet");
+    }
+
+    /// The tracker itself was held up for a while: nobody slept, so nothing is cut out.
+    #[test]
+    fn a_late_tick_is_not_a_suspend() {
+        let mut e = Engine::new();
+        let mut segs = run(&mut e, "10:00:00", 11, |o, _| app_a(o));
+        e.next_is_late();
+        segs.extend(e.tick(&obs("10:00:50", Some("a"))));
+        assert_eq!(e.last_gap(), None);
+        e.next_is_late();
+        segs.extend(e.tick(&obs("10:01:30", Some("b"))));
+        assert_eq!(total(&segs, "a"), 90);
+        // only that one tick
+        e.tick(&obs("10:05:00", Some("b")));
+        assert_eq!(e.last_gap(), Some((t("10:01:30"), t("10:05:00"))));
     }
 
     #[test]

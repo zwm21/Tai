@@ -392,7 +392,7 @@ impl Db {
     pub fn web_export_rows(&self, start: NaiveDate, end: NaiveDate) -> Result<Vec<(String, String, String, i64)>> {
         let c = self.conn();
         let mut s = c.prepare(
-            "SELECT l.LogTime, u.Title, u.Url, l.Duration FROM WebBrowseLogModels l JOIN WebUrlModels u ON u.ID=l.UrlId
+            "SELECT l.LogTime, u.Title, u.Url, MIN(l.Duration, 3600) FROM WebBrowseLogModels l JOIN WebUrlModels u ON u.ID=l.UrlId
              WHERE l.LogTime>=?1 AND l.LogTime<=?2 ORDER BY l.LogTime",
         )?;
         let v = s

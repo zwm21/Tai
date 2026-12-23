@@ -6,6 +6,7 @@ import { tn } from "../../i18n";
 import { dateText } from "../../i18n/fmt";
 import { api, type App, type CatalogKind, type WebSite } from "../../lib/api";
 import { displayName, siteName } from "../../lib/actions";
+import { logError } from "../../lib/errlog";
 import { periodIn, periodName, periodRef } from "../../lib/period";
 import { categoryOf, state, webCategoryOf } from "../../lib/store";
 import { isLiveRange, parseYmd, rangeOf, selToQuery, spanDays, today, ymd, type Sel } from "../../lib/time";
@@ -152,6 +153,7 @@ export function useChartData<T>(key: () => string, load: () => Promise<T>, live:
       if (s === ticket && !dead) {
         failed.value = true;
         console.warn("[apps chart]", e);
+        logError("apps chart", e, "", "warn");
       }
     } finally {
       if (s === ticket && !dead) loading.value = false;

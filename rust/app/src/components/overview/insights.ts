@@ -21,6 +21,7 @@ import { aroundWord, clockWord, dateParams, dateRange, dateText, partIn, spanWor
 import type { App, AppUsage } from "../../lib/api";
 import type { AppTrend } from "../../lib/insights";
 import { displayName } from "../../lib/actions";
+import { logError } from "../../lib/errlog";
 import { parseYmd } from "../../lib/time";
 import { dayDiff, daysBetween, lenOf, sd, soFar, sum, windowStarts, type CRange } from "./data";
 import { durShort, siteLabel, spanOf } from "./fmt";
@@ -1321,6 +1322,7 @@ export function buildInsights(c: InsightCtx, limit: number): InsightResult {
       rows = template(c, d);
     } catch (e) {
       console.warn("insight template failed", template.name, e);
+      logError(`insight ${template.name}`, e, "", "warn");
     }
     for (const cand of rows) {
       const ins = mk(cand);
