@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Global context menu, imperative dialogs and toasts, driven by lib/ui.ts + store.toasts.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { t as tx } from "../i18n";
 import { dialog, menu, closeMenu, resolveDialog, type MenuItem } from "../lib/ui";
 import { runUndo, toasts, undoToast } from "../lib/store";
 import Icon from "./Icon.vue";
@@ -176,14 +177,14 @@ function dismissToast(id: number) {
         v-if="undoToast"
         :key="undoToast.id"
         class="utoast"
-        :class="{ placed: !!undoToast.at }"
+        :class="{ placed: !!undoToast.at, wide: !!undoToast.label }"
         role="status"
         :style="undoToast.at ? { left: undoToast.at.left + 12 + 'px', top: undoToast.at.bottom - 36 - 42 + 'px', width: undoToast.at.width - 24 + 'px' } : undefined"
       >
         <Icon name="check" :size="13" :stroke="2.2" />
         <span class="ut">{{ undoToast.text }}</span>
-        <button type="button" class="ub" @click="runUndo">撤销</button>
-        <button type="button" class="ux" aria-label="关闭" @click="closeUndo"><Icon name="x" :size="12" /></button>
+        <button type="button" class="ub" @click="runUndo">{{ undoToast.label ?? tx('common.undo') }}</button>
+        <button type="button" class="ux" :aria-label="tx('common.close')" @click="closeUndo"><Icon name="x" :size="12" /></button>
       </div>
     </Transition>
   </Teleport>
@@ -206,8 +207,8 @@ function dismissToast(id: number) {
       @enter="resolveDialog(true)"
     />
     <template #footer>
-      <Button @click="resolveDialog(false)">取消</Button>
-      <Button :variant="dialog?.danger ? 'destructive' : 'primary'" @click="resolveDialog(true)">{{ dialog?.ok ?? "确定" }}</Button>
+      <Button @click="resolveDialog(false)">{{ tx('common.cancel') }}</Button>
+      <Button :variant="dialog?.danger ? 'destructive' : 'primary'" @click="resolveDialog(true)">{{ dialog?.ok ?? tx('common.ok') }}</Button>
     </template>
   </Dialog>
 </template>
@@ -368,6 +369,9 @@ function dismissToast(id: number) {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.utoast.wide {
+  max-width: calc(100vw - 32px);
 }
 .utoast .ub {
   border: 0;

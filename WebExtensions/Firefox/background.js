@@ -50,7 +50,7 @@ function connect() {
         clearInterval(autoReConnectIntervalId);
         chrome.browserAction.setIcon({ path: 'icons/socket-active.png' });
         keepAlive();
-        console.log("已连接Tai!");
+        console.log("Connected to Tai");
     };
     webSocket.onmessage = (event) => {
         console.log(event.data);
@@ -58,12 +58,12 @@ function connect() {
             //  Tai：离开 / 锁屏 / 暂停 / 睡眠，结算当前网页并停止计时
             isSleep = true;
             calDuration();
-            console.log("睡眠");
+            console.log("Tai: away, stop counting");
         }
         else if (event.data === 'wake') {
             //  Tai：恢复计时，从现在起重新统计当前网页（不用等切换标签页）
             isSleep = false;
-            console.log("唤醒");
+            console.log("Tai: back, count again");
             resumeActive();
         }
 
@@ -71,7 +71,7 @@ function connect() {
     webSocket.onclose = (event) => {
         isConnected = false;
         chrome.browserAction.setIcon({ path: 'icons/socket-inactive.png' });
-        console.warn('与Tai失去连接...');
+        console.warn('Lost the connection to Tai');
         webSocket = null;
         startAutoReConnect();
     };
@@ -89,7 +89,7 @@ function startAutoReConnect() {
     autoReConnectIntervalId = setInterval(
         () => {
             if (!isConnected) {
-                console.log("尝试重新连接Tai...")
+                console.log("Connecting to Tai again")
                 connect();
                 reconnectFail++;
                 //  达到重连失败阈值时进入睡眠状态
@@ -266,7 +266,7 @@ async function resumeActive() {
         activePage = null;
         onActivePage(tab);
     } catch (e) {
-        console.warn("唤醒后获取当前网页失败", e);
+        console.warn("Reading the current page after coming back failed", e);
     }
 }
 
@@ -303,7 +303,7 @@ function calDuration() {
  * 启动焦点监听（用于检测用户是否处于浏览器中
  */
 function startWatchFocus() {
-    console.log("开始监听焦点");
+    console.log("Watching the focus");
     setInterval(
         async () => {
             const focused = await isFocused();
@@ -313,7 +313,7 @@ function startWatchFocus() {
                     //  重置统计
                     const tab = await getCurrentTab();
                     onActivePage(tab);
-                    console.warn("重置统计")
+                    console.warn("Counting starts over")
                 }
             }
             else {
@@ -321,7 +321,7 @@ function startWatchFocus() {
                     isChromeFocused = false;
                     //  更新时间
                     calDuration();
-                    console.warn("更新时间")
+                    console.warn("Time updated")
                 }
             }
         },

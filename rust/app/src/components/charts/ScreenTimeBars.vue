@@ -32,6 +32,7 @@
  *        hover(index | null)
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { t as tx } from "../../i18n";
 import ChartCallout from "./ChartCallout.vue";
 import { DIM, durShort, durTicks, hourRange, normalizeColor, tokens, type CalloutContent } from "../../lib/charts";
 
@@ -57,7 +58,7 @@ const props = withDefaults(
     format?: (sec: number) => string;
     emptyText?: string;
   }>(),
-  { selected: null, color: "var(--primary)", seriesName: "使用", peak: false, height: "100%", legend: false, avgLabel: "平均", yAxis: true, emptyText: "这段时间没有记录" },
+  { selected: null, color: "var(--primary)", peak: false, height: "100%", legend: false, yAxis: true },
 );
 const emit = defineEmits<{ select: [index: number]; hover: [index: number | null] }>();
 
@@ -68,7 +69,7 @@ const stacks = computed(() => {
     props.stacks && props.stacks.length
       ? props.stacks
       : props.values
-        ? [{ key: "__v", name: props.seriesName, color: props.color, values: props.values }]
+        ? [{ key: "__v", name: props.seriesName ?? tx("chart.used"), color: props.color, values: props.values }]
         : [];
   void tokens();
   return src.map((s) => ({ ...s, color: s.color.startsWith("var(") ? s.color : normalizeColor(s.color) }));
@@ -91,7 +92,7 @@ const peakText = computed(() => {
   const i = peakIdx.value;
   if (i < 0) return "";
   if (typeof props.peak === "string") return props.peak;
-  return props.unit === "hour" ? `高峰 ${Number(props.labels[i]) || i}时` : props.labels[i];
+  return props.unit === "hour" ? tx("chart.peakHour", { h: Number(props.labels[i]) || i }) : props.labels[i];
 });
 /** Peak label anchor: % from the left (centre of the column) and from the bottom (top of the column). */
 const peakPos = computed(() => {
@@ -179,7 +180,7 @@ const h = computed(() => (typeof props.height === "number" ? props.height + "px"
           <span v-if="yAxis" class="stb-yl">{{ scale.fmt(t) }}</span>
         </div>
         <div v-if="avg && avg > 0 && !empty" class="stb-avg" :style="{ bottom: pctY(avg) + '%' }">
-          <span>{{ avgLabel }}</span>
+          <span>{{ avgLabel ?? tx('common.average') }}</span>
         </div>
       </div>
       <div
@@ -214,7 +215,7 @@ const h = computed(() => (typeof props.height === "number" ? props.height + "px"
         :style="{ left: peakPos.left + '%', bottom: `calc(${peakPos.bottom}% + 3px)` }"
         aria-hidden="true"
       >{{ peakText }}</div>
-      <div v-if="empty" class="stb-empty">{{ emptyText }}</div>
+      <div v-if="empty" class="stb-empty">{{ emptyText ?? tx('common.noRecords') }}</div>
     </div>
     <div class="stb-x" :class="{ noaxis: !yAxis }" aria-hidden="true">
       <div class="stb-xin" :style="{ gap: n > 40 ? '1px' : n > 14 ? '3px' : '6px' }">

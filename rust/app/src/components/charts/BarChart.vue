@@ -44,6 +44,7 @@
  * Emits: select(index)  click on a category      hover(index | null)
  */
 import { computed, ref } from "vue";
+import { t as tx } from "../../i18n";
 import Chart from "../Chart.vue";
 import {
   ANIM, DIM, TICK_FS, appleValueAxis, avgMarkLine, compactNum, cssColor, durAxis, durShort, hideTip, onColor, showTip, sparseInterval,
@@ -93,7 +94,6 @@ const props = withDefaults(
     rowHeight: 16,
     barSize: 28,
     height: "100%",
-    emptyText: "这段时间没有记录",
   },
 );
 const emit = defineEmits<{ select: [index: number]; hover: [index: number | null] }>();
@@ -125,7 +125,7 @@ const titleOf = (i: number) => props.titles?.[i] ?? cats.value[i];
 function tipHtml(i: number): string {
   if (i < 0 || i >= n.value || isFuture(i)) return "";
   const rows = series.value.map((s) => tipRow(s.css, s.label, fmt(s.values[i]), { icon: s.icon, kind: s.kind }));
-  const total = series.value.length > 1 && props.stacked ? tipRow(null, "合计", fmt(totals.value[i]), { strong: true }) : "";
+  const total = series.value.length > 1 && props.stacked ? tipRow(null, tx("common.total"), fmt(totals.value[i]), { strong: true }) : "";
   return tip(tipTitle(titleOf(i)), ...rows, total);
 }
 
@@ -284,7 +284,7 @@ const hStyle = computed(() => ({
     @hover="(e) => emit('hover', e ? e.dataIndex : null)"
   />
   <div v-else class="hb" :class="{ inside: labels === 'inside', slotted: !!$slots.label }" :style="hStyle">
-    <div v-if="empty" class="hb-empty">{{ emptyText }}</div>
+    <div v-if="empty" class="hb-empty">{{ emptyText ?? tx('common.noRecords') }}</div>
     <template v-else>
       <div class="hb-rows" @mouseleave="onRowLeave">
         <div

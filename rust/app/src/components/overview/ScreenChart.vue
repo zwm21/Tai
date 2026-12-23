@@ -9,6 +9,7 @@
 //   daily:  totals per day (no-record days are gaps), the previous equal range dashed, faint weekend bands, and the
 //           average as a short tick on the y axis only (no line across the plot).
 import { computed, ref } from "vue";
+import { t as tx } from "../../i18n";
 import Chart from "../Chart.vue";
 import AppIcon from "../AppIcon.vue";
 import { useSize } from "./useSize";
@@ -46,7 +47,7 @@ const props = withDefaults(
     height: number;
     emptyText?: string;
   }>(),
-  { web: () => [], prev: () => [], avg: 0, shade: () => [], strip: () => [], emptyText: "这段时间没有记录" },
+  { web: () => [], prev: () => [], avg: 0, shade: () => [], strip: () => [] },
 );
 const emit = defineEmits<{ pick: [index: number] }>();
 
@@ -129,7 +130,7 @@ const option = computed(() => {
     {
       ...base,
       id: "apps",
-      name: "应用",
+      name: tx("common.apps"),
       data: props.apps,
       lineStyle: { width: 2, color: c1, join: "round" },
       itemStyle: { color: c1, borderColor: t.card, borderWidth: 1 },
@@ -152,7 +153,7 @@ const option = computed(() => {
     series.push({
       ...base,
       id: "web",
-      name: "网页",
+      name: tx("ov.screen.series.web"),
       data: props.web,
       lineStyle: { width: 1, color: alpha(c2, 0.9) },
       itemStyle: { color: c2 },
@@ -164,7 +165,7 @@ const option = computed(() => {
     series.push({
       ...base,
       id: "prev",
-      name: "对比",
+      name: tx("ov.screen.series.prev"),
       data: props.prev,
       silent: true,
       lineStyle: { width: 1.25, color: alpha(muted, 0.9), type: [4, 3] },

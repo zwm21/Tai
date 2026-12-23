@@ -4,6 +4,7 @@
 // window's hours (quiet). Right end: icon · name · hours of the last window; left end: rank numbers. Hovering a lane
 // brings it to full strength and fades the rest to 30%. Pure SVG + HTML labels (icons), so it re-themes via CSS vars.
 import { computed, ref } from "vue";
+import { t as tx } from "../../i18n";
 import AppIcon from "../AppIcon.vue";
 import { hideTip, showTip, tip, tipIconTitle, tipRow, tipSub } from "../../lib/charts";
 import { durShort } from "./fmt";
@@ -95,9 +96,9 @@ function onPoint(ev: MouseEvent, l: BumpLane, i: number) {
     ev,
     tip(
       tipIconTitle(l.name, l.icon),
-      tipSub(`${props.windows[i]}${props.live && i === n.value - 1 ? " · 进行中" : ""}`),
-      tipRow(null, "排名", r == null ? "没有用" : r > 6 ? "6 名以后" : `第 ${r} 名`),
-      tipRow(null, "时长", durShort(l.secs[i] ?? 0)),
+      tipSub(`${props.windows[i]}${props.live && i === n.value - 1 ? ` · ${tx("ov.trend.now")}` : ""}`),
+      tipRow(null, tx("ov.trend.rank"), r == null ? tx("ov.notUsed") : r > 6 ? tx("ov.trend.rank.below6") : tx("ov.trend.rank.n", { n: r })),
+      tipRow(null, tx("common.duration"), durShort(l.secs[i] ?? 0)),
     ),
   );
 }
@@ -146,7 +147,7 @@ function leave() {
       <span class="en">{{ e.l.name }}</span>
       <span class="ev tnum">{{ durShort(e.l.secs[n - 1] ?? 0) }}</span>
     </div>
-    <div v-if="!lanes.length" class="none">{{ emptyText ?? "记录还不够 8 周" }}</div>
+    <div v-if="!lanes.length" class="none">{{ emptyText ?? tx("ov.trend.none") }}</div>
   </div>
 </template>
 

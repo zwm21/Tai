@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, ref, watch } from "vue";
+import { t } from "../../i18n";
 import IconButton from "./IconButton.vue";
 
 const props = withDefaults(
@@ -73,7 +74,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
             <h2 class="t"><slot name="title">{{ title }}</slot></h2>
             <p v-if="description" class="d">{{ description }}</p>
           </div>
-          <IconButton v-if="showClose" class="x" icon="close" size="sm" title="关闭" :disabled="busy" @click="close" />
+          <IconButton v-if="showClose" class="x" icon="close" size="sm" :title="t('common.close')" :disabled="busy" @click="close" />
           <div v-if="$slots.default" class="bd"><slot /></div>
           <div v-if="$slots.footer" class="ft"><slot name="footer" /></div>
         </div>

@@ -5,11 +5,19 @@ use std::sync::Arc;
 
 use chrono::{NaiveDate, NaiveDateTime};
 use serde::Serialize;
-use tai_core::config::Config;
+use serde_json::json;
+use tai_core::cat_io::{self, CategoryFile, CategoryImport, FileError};
+use tai_core::config::{Config, Reminder, ReminderKind};
+use tai_core::filter::{can_record_title, process_key, url_entry};
 use tai_core::models::*;
+use tai_core::reminders::ReminderInfo;
+use tai_core::rules::{Draft, RuleKind, RulePreview, SaveError, SavedCategory};
+use tai_core::title_store::AppWindows;
 use tai_core::tracker::{Shared, Status};
+use tai_core::window_rules::{RuleError, TitleRule, WindowUsage};
 use tauri::{AppHandle, Manager, State};
 
+use crate::err::coded;
 use crate::AppState;
 
 type R<T> = Result<T, String>;
@@ -44,8 +52,10 @@ pub fn get_config(st: State<AppState>) -> Config {
 }
 
 #[tauri::command]
-pub fn save_config(app: AppHandle, st: State<AppState>, config: Config) -> R<()> {
+pub fn save_config(app: AppHandle, st: State<AppState>, mut config: Config) -> R<()> {
     let old = st.shared.config.read().clone();
+    // The page saves the copy it holds, which may be older than the notice.
+    config.behavior.is_title_notice_shown |= old.behavior.is_title_notice_shown;
     config.save(&st.config_path).map_err(e("save_config"))?;
     let diff = config.switch_diff(&old);
     if !diff.is_empty() {
@@ -53,13 +63,51 @@ pub fn save_config(app: AppHandle, st: State<AppState>, config: Config) -> R<()>
     }
     st.shared.set_config(config.clone());
     crate::diagnostics::apply_level(&config);
+    if old.general.language != config.general.language {
+        crate::apply_language(&app, &config);
+    }
     if old.general.is_startatboot != config.general.is_startatboot {
         crate::set_autostart(&app, config.general.is_startatboot);
     }
     if old.general.is_web_enabled != config.general.is_web_enabled {
         crate::apply_web_server(&app, config.general.is_web_enabled);
     }
+    if old.general.show_tray_icon != config.general.show_tray_icon {
+        crate::tray::set_visible(&app, config.general.show_tray_icon);
+    }
+    if old.general.zoom_percent() != config.general.zoom_percent() {
+        crate::zoom::apply(&app);
+    }
+    if old.backup != config.backup {
+        st.backup.poke();
+    }
     Ok(())
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReminderState {
+    rules: Vec<ReminderInfo>,
+    /// Windows shows no notifications (switched off in its settings).
+    blocked: bool,
+}
+
+/// Target name, icon and today's time of each rule in 设置 › 提醒 (`rules` may be newer than the saved ones).
+#[tauri::command(async)]
+pub fn reminder_state(app: AppHandle, st: State<AppState>, rules: Vec<Reminder>) -> R<ReminderState> {
+    let infos = st.shared.reminder_infos(&rules).map_err(e("reminder_state"))?;
+    Ok(ReminderState { blocked: !rules.is_empty() && crate::notify::blocked(&app), rules: infos })
+}
+
+/// A deleted category takes its reminders with it: SQLite gives its id to the next new category.
+fn drop_category_reminders(app: AppHandle, st: State<AppState>, kind: ReminderKind, id: i64) -> R<()> {
+    let mut cfg = st.shared.config.read().clone();
+    let n = cfg.reminders.len();
+    cfg.reminders.retain(|r| r.kind != kind || r.target_id != id);
+    if cfg.reminders.len() == n {
+        return Ok(());
+    }
+    save_config(app, st, cfg)
 }
 
 #[derive(Serialize)]
@@ -184,23 +232,37 @@ pub fn set_app_category(st: State<AppState>, app_ids: Vec<i64>, category_id: i64
     shared(&st).db.set_app_category(&app_ids, category_id).map_err(e("set_app_category"))
 }
 
+/// `(website, app category)` of the websites counted in an app category (#400).
+#[tauri::command]
+pub fn site_app_categories(st: State<AppState>) -> R<Vec<(i64, i64)>> {
+    shared(&st).db.site_app_categories().map_err(e("site_app_categories"))
+}
+
+/// Apps and websites into an app category in one step; 0 = out of it.
+#[tauri::command]
+pub fn set_app_category_members(st: State<AppState>, app_ids: Vec<i64>, site_ids: Vec<i64>, category_id: i64) -> R<()> {
+    shared(&st).db.set_app_category_members(&app_ids, &site_ids, category_id).map_err(e("set_app_category_members"))
+}
+
 #[tauri::command]
 pub fn set_app_alias(st: State<AppState>, app_id: i64, alias: String) -> R<()> {
     let alias: String = alias.trim().chars().take(15).collect();
     shared(&st).db.set_app_alias(app_id, &alias).map_err(e("set_app_alias"))
 }
 
-/// Clear an app's stats; `month` = "yyyy-MM" for one month, None for everything.
-#[tauri::command]
-pub fn clear_app(st: State<AppState>, app_id: i64, month: Option<String>) -> R<()> {
-    let m = match month {
-        Some(m) => {
-            let dd = d(&format!("{m}-01"))?;
-            Some((chrono::Datelike::year(&dd), chrono::Datelike::month(&dd)))
-        }
-        None => None,
-    };
-    shared(&st).db.clear_app(app_id, m).map_err(e("clear_app"))
+/// What [`clear_app`] would remove.
+#[tauri::command(async)]
+pub fn clear_app_preview(st: State<AppState>, app_id: i64, scope: ClearScope) -> R<AppClear> {
+    let r = scope.range().map_err(e("clear_app_preview"))?;
+    shared(&st).db.app_clear_preview(app_id, r).map_err(e("clear_app_preview"))
+}
+
+#[tauri::command(async)]
+pub fn clear_app(app: AppHandle, st: State<AppState>, app_id: i64, scope: ClearScope) -> R<AppClear> {
+    let r = scope.range().map_err(e("clear_app"))?;
+    let done = shared(&st).db.clear_app(app_id, r).map_err(e("clear_app"))?;
+    crate::tray::refresh_tooltip(&app);
+    Ok(done)
 }
 
 #[derive(Serialize)]
@@ -209,17 +271,30 @@ pub struct IgnoreState {
     ignored: bool,
     by_regex: bool,
     white_listed: bool,
+    /// Window titles of this app: `on`, `off` = on the user's list, `never` = not recorded for any or never for this one.
+    titles: &'static str,
 }
 
 #[tauri::command]
 pub fn app_ignore_state(st: State<AppState>, process: String, exe_path: String) -> IgnoreState {
     let cfg = st.shared.config.read();
-    let exact = cfg.behavior.ignore_process_list.iter().any(|p| p == &process);
+    // Process names match case-insensitively (#387), so an exact entry differing only in case is not a regex hit.
+    let same = |p: &String| p.trim().to_lowercase() == process.to_lowercase();
+    let exact = cfg.behavior.ignore_process_list.iter().any(same);
     let any = st.shared.filter.read().is_app_ignored(&process, &exe_path);
+    let key = process_key(&process);
+    let titles = if !cfg.behavior.is_window_title_enabled || !can_record_title(&process) {
+        "never"
+    } else if cfg.behavior.title_ignore_process_list.iter().any(|p| process_key(p) == key) {
+        "off"
+    } else {
+        "on"
+    };
     IgnoreState {
         ignored: any,
         by_regex: any && !exact,
-        white_listed: cfg.behavior.process_white_list.iter().any(|p| p == &process),
+        white_listed: cfg.behavior.process_white_list.iter().any(same),
+        titles,
     }
 }
 
@@ -238,9 +313,18 @@ fn toggle_list(app: &AppHandle, st: &State<AppState>, which: &str, value: String
         "ignoreProcess" => &mut cfg.behavior.ignore_process_list,
         "ignoreUrl" => &mut cfg.behavior.ignore_url_list,
         "whiteList" => &mut cfg.behavior.process_white_list,
+        "urlWhiteList" => &mut cfg.behavior.url_white_list,
+        "titleIgnore" => &mut cfg.behavior.title_ignore_process_list,
         _ => return Err(crate::diagnostics::ipc_fail("(argument)", format!("bad list {which}"))),
     };
-    list.retain(|v| v != &value);
+    // Other ways to write the same entry go too: process lists match case-insensitively, so removing "EXCEL" also drops
+    // a hand-typed "Excel".
+    list.retain(|v| match which {
+        "ignoreUrl" => v != &value,
+        "urlWhiteList" => url_entry(v) != url_entry(&value),
+        "titleIgnore" => process_key(v) != process_key(&value),
+        _ => v.trim().to_lowercase() != value.to_lowercase(),
+    });
     if on {
         list.push(value);
     }
@@ -272,28 +356,45 @@ pub fn categories(st: State<AppState>) -> R<Vec<Category>> {
     shared(&st).db.categories().map_err(e("categories"))
 }
 
-#[tauri::command]
-pub fn save_category(st: State<AppState>, category: Category) -> R<i64> {
-    let db = &shared(&st).db;
-    let name = category.name.trim();
-    if name.is_empty() {
-        return Err("分类名称不能为空".into());
-    }
-    if db.categories().map_err(e("save_category"))?.iter().any(|c| c.name == name && c.id != category.id) {
-        return Err("分类名称已存在".into());
-    }
-    let c = Category { name: name.to_string(), ..category };
-    if c.id == 0 {
-        db.create_category(&c).map_err(e("save_category"))
-    } else {
-        db.update_category(&c).map_err(e("save_category"))?;
-        Ok(c.id)
+#[tauri::command(async)]
+pub fn category_rules(st: State<AppState>, kind: RuleKind, category_id: i64) -> R<Vec<String>> {
+    shared(&st).db.category_rules(kind, category_id).map_err(e("category_rules"))
+}
+
+/// What the rules in the editor would catch.
+#[tauri::command(async)]
+pub fn rule_preview(st: State<AppState>, kind: RuleKind, category_id: i64, rules: Vec<String>, directories: Vec<String>) -> R<RulePreview> {
+    let draft = Draft { category_id, rules: &rules, directories: &directories };
+    shared(&st).db.rule_preview(kind, &draft).map_err(e("rule_preview"))
+}
+
+fn save_err(cmd: &'static str) -> impl FnOnce(SaveError) -> String {
+    move |x| match x {
+        SaveError::TooWide(rule) => coded(cmd, "ruleTooWide", json!({ "rule": rule })),
+        SaveError::Taken { pattern, category } => coded(cmd, "ruleTaken", json!({ "rule": pattern, "category": category })),
+        SaveError::Other(x) => e(cmd)(format!("{x:#}")),
     }
 }
 
+/// `rules` None: leave them as they are. `apply`: apps to move into the category.
+#[tauri::command(async)]
+pub fn save_category(st: State<AppState>, category: Category, rules: Option<Vec<String>>, apply: Option<Vec<i64>>) -> R<SavedCategory> {
+    let db = &shared(&st).db;
+    let name = category.name.trim();
+    if name.is_empty() {
+        return Err(coded("save_category", "nameEmpty", json!({})));
+    }
+    if db.categories().map_err(e("save_category"))?.iter().any(|c| c.name == name && c.id != category.id) {
+        return Err(coded("save_category", "nameTaken", json!({})));
+    }
+    let c = Category { name: name.to_string(), ..category };
+    db.save_category(&c, rules.as_deref(), &apply.unwrap_or_default()).map_err(save_err("save_category"))
+}
+
 #[tauri::command]
-pub fn delete_category(st: State<AppState>, id: i64) -> R<()> {
-    shared(&st).db.delete_category(id).map_err(e("delete_category"))
+pub fn delete_category(app: AppHandle, st: State<AppState>, id: i64) -> R<()> {
+    shared(&st).db.delete_category(id).map_err(e("delete_category"))?;
+    drop_category_reminders(app, st, ReminderKind::Category, id)
 }
 
 // ------------------------------------------------------------------ web
@@ -381,16 +482,31 @@ pub fn set_site_alias(st: State<AppState>, site_id: i64, alias: String) -> R<()>
     shared(&st).db.set_site_alias(site_id, &alias).map_err(e("set_site_alias"))
 }
 
-#[tauri::command]
-pub fn clear_site(st: State<AppState>, site_id: i64) -> R<()> {
-    shared(&st).db.clear_site(site_id).map_err(e("clear_site"))
+/// What clearing a website would remove; `group` = with its sub-domains, like on its page.
+#[tauri::command(async)]
+pub fn clear_site_preview(st: State<AppState>, site_id: i64, group: bool, scope: ClearScope) -> R<SiteClear> {
+    let r = scope.range().map_err(e("clear_site_preview"))?;
+    shared(&st).db.site_clear_preview(site_id, group, r).map_err(e("clear_site_preview"))
+}
+
+/// `site_ids`: what [`clear_site_preview`] counted.
+#[tauri::command(async)]
+pub fn clear_site(st: State<AppState>, site_ids: Vec<i64>, scope: ClearScope) -> R<SiteClear> {
+    let r = scope.range().map_err(e("clear_site"))?;
+    shared(&st).db.clear_site(&site_ids, r).map_err(e("clear_site"))
 }
 
 #[tauri::command]
 pub fn url_ignore_state(st: State<AppState>, domain: String) -> IgnoreState {
     let f = st.shared.filter.read();
-    let exact = st.shared.config.read().behavior.ignore_url_list.iter().any(|u| u == &domain);
-    IgnoreState { ignored: exact || f.is_url_ignored(&domain), by_regex: !exact && f.is_url_regex_ignored(&domain), white_listed: false }
+    let cfg = st.shared.config.read();
+    let exact = cfg.behavior.ignore_url_list.iter().any(|u| u == &domain);
+    IgnoreState {
+        ignored: exact || f.is_url_ignored(&domain),
+        by_regex: !exact && f.is_url_regex_ignored(&domain),
+        white_listed: cfg.behavior.url_white_list.iter().any(|u| url_entry(u) == url_entry(&domain)),
+        titles: "never",
+    }
 }
 
 #[tauri::command]
@@ -398,39 +514,113 @@ pub fn web_categories(st: State<AppState>) -> R<Vec<WebCategory>> {
     shared(&st).db.web_categories().map_err(e("web_categories"))
 }
 
-#[tauri::command]
-pub fn save_web_category(st: State<AppState>, category: WebCategory) -> R<i64> {
+#[tauri::command(async)]
+pub fn save_web_category(st: State<AppState>, category: WebCategory, rules: Option<Vec<String>>, apply: Option<Vec<i64>>) -> R<SavedCategory> {
     let db = &shared(&st).db;
     let name = category.name.trim();
     if name.is_empty() {
-        return Err("分类名称不能为空".into());
+        return Err(coded("save_web_category", "nameEmpty", json!({})));
     }
     let all = db.web_categories().map_err(e("save_web_category"))?;
     if all.iter().any(|c| c.name == name && c.id != category.id) {
-        return Err("分类名称已存在".into());
+        return Err(coded("save_web_category", "nameTaken", json!({})));
     }
     if !category.color.is_empty() && all.iter().any(|c| c.color.eq_ignore_ascii_case(&category.color) && c.id != category.id) {
-        return Err("分类颜色已被使用".into());
+        return Err(coded("save_web_category", "colorTaken", json!({})));
     }
     let c = WebCategory { name: name.to_string(), ..category };
-    if c.id == 0 {
-        db.create_web_category(&c).map_err(e("save_web_category"))
-    } else {
-        db.update_web_category(&c).map_err(e("save_web_category"))?;
-        Ok(c.id)
-    }
+    db.save_web_category(&c, rules.as_deref(), &apply.unwrap_or_default()).map_err(save_err("save_web_category"))
 }
 
 #[tauri::command]
-pub fn delete_web_category(st: State<AppState>, id: i64) -> R<()> {
-    shared(&st).db.delete_web_category(id).map_err(e("delete_web_category"))
+pub fn delete_web_category(app: AppHandle, st: State<AppState>, id: i64) -> R<()> {
+    shared(&st).db.delete_web_category(id).map_err(e("delete_web_category"))?;
+    drop_category_reminders(app, st, ReminderKind::SiteCategory, id)
 }
 
 // ------------------------------------------------------------------ data management
 
+#[tauri::command(async)]
+pub fn clear_range(app: AppHandle, st: State<AppState>, start: String, end: String) -> R<()> {
+    shared(&st).db.clear_range(d(&start)?, d(&end)?).map_err(e("clear_range"))?;
+    crate::tray::refresh_tooltip(&app);
+    Ok(())
+}
+
+/// The notice about window titles is on the screen: record them from now on. Returns the settings with that in them.
 #[tauri::command]
-pub fn clear_range(st: State<AppState>, start: String, end: String) -> R<()> {
-    shared(&st).db.clear_range(d(&start)?, d(&end)?).map_err(e("clear_range"))
+pub fn title_notice_shown(st: State<AppState>) -> R<Config> {
+    let mut config = st.shared.config.read().clone();
+    if !config.behavior.is_title_notice_shown {
+        config.behavior.is_title_notice_shown = true;
+        config.save(&st.config_path).map_err(e("title_notice_shown"))?;
+        log::info!("window titles: the user was told");
+        st.shared.set_config(config.clone());
+    }
+    Ok(config)
+}
+
+/// The windows of an app, those of the period first.
+#[tauri::command(async)]
+pub fn app_windows(st: State<AppState>, app_id: i64, start: String, end: String) -> R<AppWindows> {
+    shared(&st).db.app_windows(app_id, d(&start)?, d(&end)?).map_err(e("app_windows"))
+}
+
+/// Delete one window of an app: its title and what belongs to it. The time of the app stays.
+#[tauri::command(async)]
+pub fn delete_window(st: State<AppState>, app_id: i64, name: String) -> R<()> {
+    shared(&st).db.delete_window(app_id, &name).map(drop).map_err(e("delete_window"))
+}
+
+/// The rules that count windows in another category than their app.
+#[tauri::command]
+pub fn window_rules(st: State<AppState>) -> R<Vec<TitleRule>> {
+    shared(&st).db.window_rules().map_err(e("window_rules"))
+}
+
+/// `(windows, seconds)` a rule with this text matches in an app, over all records.
+#[tauri::command(async)]
+pub fn window_rule_preview(st: State<AppState>, app_id: i64, pattern: String) -> R<(i64, i64)> {
+    shared(&st).db.window_rule_preview(app_id, &pattern).map_err(e("window_rule_preview"))
+}
+
+/// Count one window in a category; None = with its app.
+#[tauri::command(async)]
+pub fn set_window_category(st: State<AppState>, app_id: i64, name: String, category: Option<i64>) -> R<()> {
+    shared(&st).db.set_window_category(app_id, &name, category).map_err(e("set_window_category"))
+}
+
+/// Returns the id of the rule. The errors do not repeat its text: it can be a title.
+#[tauri::command(async)]
+pub fn save_window_rule(st: State<AppState>, id: Option<i64>, app_id: i64, pattern: String, category_id: i64) -> R<i64> {
+    shared(&st).db.save_window_rule(id, app_id, &pattern, category_id).map_err(|x| match x {
+        RuleError::TooWide => coded("save_window_rule", "titleRuleWide", json!({})),
+        RuleError::TooLong => coded("save_window_rule", "titleRuleLong", json!({})),
+        RuleError::Other(x) => e("save_window_rule")(format!("{x:#}")),
+    })
+}
+
+#[tauri::command(async)]
+pub fn delete_window_rule(st: State<AppState>, id: i64) -> R<()> {
+    shared(&st).db.delete_window_rule(id).map_err(e("delete_window_rule"))
+}
+
+/// Windows that count in another category than their app, over a period, and what the apps gave.
+#[tauri::command(async)]
+pub fn window_usage(st: State<AppState>, start: String, end: String) -> R<WindowUsage> {
+    shared(&st).db.window_usage(d(&start)?, d(&end)?).map_err(e("window_usage"))
+}
+
+/// How many different window titles are recorded.
+#[tauri::command(async)]
+pub fn title_count(st: State<AppState>) -> R<i64> {
+    shared(&st).db.title_count().map_err(e("title_count"))
+}
+
+/// Delete the window titles of one app, or of all. The time of the apps stays.
+#[tauri::command(async)]
+pub fn clear_titles(st: State<AppState>, app_id: Option<i64>) -> R<()> {
+    shared(&st).db.clear_titles(app_id).map(drop).map_err(e("clear_titles"))
 }
 
 /// What 清空已忽略应用的记录 would remove under the current ignore lists (#383).
@@ -441,10 +631,12 @@ pub fn ignored_data(st: State<AppState>) -> R<IgnoredData> {
 }
 
 /// Delete the records of the apps / sites currently matched by the ignore lists (#383); returns what was removed.
-#[tauri::command]
-pub fn clear_ignored(st: State<AppState>) -> R<IgnoredData> {
+#[tauri::command(async)]
+pub fn clear_ignored(app: AppHandle, st: State<AppState>) -> R<IgnoredData> {
     let rule = tai_core::filter::Filter::new(&st.shared.config.read().behavior);
-    shared(&st).db.clear_ignored(&rule).map_err(e("clear_ignored"))
+    let done = shared(&st).db.clear_ignored(&rule).map_err(e("clear_ignored"))?;
+    crate::tray::refresh_tooltip(&app);
+    Ok(done)
 }
 
 #[tauri::command]
@@ -454,12 +646,39 @@ pub fn export_data(st: State<AppState>, dir: String, start: String, end: String)
         .map_err(e("export_data"))
 }
 
+/// Tab-separated text for 复制为表格 (#183): one row per app and site, or per day with `daily`.
+#[tauri::command(async)]
+pub fn usage_table(st: State<AppState>, start: String, end: String, daily: bool) -> R<String> {
+    tai_core::export::table_text(&shared(&st).db, d(&start)?, d(&end)?, daily).map_err(e("usage_table"))
+}
+
+/// Write the categories and what is in them to a file (#207).
+#[tauri::command(async)]
+pub fn export_categories(st: State<AppState>, path: String) -> R<()> {
+    let text = cat_io::export_categories(&shared(&st).db).and_then(|f| f.to_text()).map_err(e("export_categories"))?;
+    std::fs::write(path, text).map_err(e("export_categories"))
+}
+
+/// Add the categories of a file. `dry_run`: only count what it would add.
+#[tauri::command(async)]
+pub fn import_categories(st: State<AppState>, path: String, dry_run: bool) -> R<CategoryImport> {
+    if std::fs::metadata(&path).map_err(e("import_categories"))?.len() > 16 * 1024 * 1024 {
+        return Err(coded("import_categories", "catFileBad", json!({})));
+    }
+    let bytes = std::fs::read(&path).map_err(e("import_categories"))?;
+    let file = CategoryFile::parse(&bytes).map_err(|e| match e {
+        FileError::Bad => coded("import_categories", "catFileBad", json!({})),
+        FileError::Newer => coded("import_categories", "catFileNewer", json!({})),
+    })?;
+    cat_io::import_categories(&shared(&st).db, &file, dry_run).map_err(e("import_categories"))
+}
+
 /// Read a user-picked text file (list import). Size-limited.
 #[tauri::command]
 pub fn read_text_file(path: String) -> R<String> {
     let meta = std::fs::metadata(&path).map_err(e("read_text_file"))?;
     if meta.len() > 4 * 1024 * 1024 {
-        return Err("文件过大".into());
+        return Err(coded("read_text_file", "fileTooBig", json!({})));
     }
     std::fs::read_to_string(&path).map_err(e("read_text_file"))
 }

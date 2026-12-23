@@ -9,9 +9,10 @@
 // totals, rolling 7-day app totals (live morning), site trends, per-app hour profiles — everything the 洞察 templates need
 // and no card shows. Results for ranges that end before today are cached.
 import { shallowReactive } from "vue";
-import { api, type AppUsage, type Bucket, type CategoryTotal, type SiteUsage, type Summary, type WebSummary } from "../../lib/api";
+import { api, dataGen, type AppUsage, type Bucket, type CategoryTotal, type SiteAppUsage, type SiteUsage, type Summary, type WebSummary, type WindowUsage } from "../../lib/api";
 import { insights, type AppTrend, type NewApp, type SiteHourRow, type SiteTrend, type WebHour } from "../../lib/insights";
 import { state } from "../../lib/store";
+import { lang } from "../../i18n";
 import { parseYmd, ymd } from "../../lib/time";
 import { dayDiff, daysBetween, hourly, lenOf, sd, soFar, sum, windowStarts, type CRange } from "./data";
 
@@ -38,13 +39,13 @@ export function registerCacheClear(f: () => void) {
 }
 let statsKey = "";
 /**
- * Past-day caches hold numbers computed with the statistics rule (「统计里不算已忽略的应用」 + the ignore list).
- * When that changes anywhere (Settings, 明细 …), drop them all before the next lookup. Call at the top of every
- * cached lookup.
+ * Past-day caches hold numbers computed with the statistics rule (「统计里不算已忽略的应用」 + the ignore list), and a few
+ * names in the language of the time. When either changes anywhere (Settings, 明细 …), or records were deleted or moved to
+ * another category, drop them all before the next lookup. Call at the top of every cached lookup.
  */
 export function checkStatsKey() {
   const c = state.config;
-  const k = JSON.stringify([c?.General.HideIgnoredInStats, c?.Behavior.IgnoreProcessList]);
+  const k = JSON.stringify([lang.value, dataGen.value, c?.General.HideIgnoredInStats, c?.Behavior.IgnoreProcessList]);
   if (k !== statsKey) {
     statsKey = k;
     clearCaches();
@@ -146,6 +147,10 @@ export interface BData {
   /** previous comparable period per app id (live day: yesterday scaled to the same time of day) */
   prevApps: Map<number, number>;
   catTotals: CategoryTotal[];
+  /** websites counted in app categories and what they took out of the browsers; null = there are none */
+  siteShare: SiteAppUsage | null;
+  /** the same for windows counted in other categories than their app */
+  windowShare: WindowUsage | null;
   /** previous comparable period per category id (same scaling as prevApps) */
   prevCats: Map<number, number>;
   /** 1 in the day view; recorded (non-empty) elapsed days in the week / range view */
@@ -204,7 +209,7 @@ export async function loadBento(r: CRange, webEnabled: boolean): Promise<BData> 
   const prevDays = range ? [] : daysBetween(r.prevStart, r.prevEnd);
   const hourDays = range ? (r.live ? [r.today] : []) : [...r.elapsed, sd(r.refDay, 1), ...prevDays];
 
-  const [summary, apps, catTotals, prevCatsArr, dailyB, hourMap, newApps, prevAppsArr, trends] = await Promise.all([
+  const [summary, apps, catTotals, prevCatsArr, dailyB, hourMap, newApps, prevAppsArr, trends, siteShare, windowShare] = await Promise.all([
     api.appSummary(r.start, r.refDay, r.prevStart, r.prevEnd),
     settle(api.appUsage(r.start, r.refDay, 80), [] as AppUsage[]),
     settle(api.categoryTotals(r.start, r.refDay), [] as CategoryTotal[]),
@@ -214,6 +219,8 @@ export async function loadBento(r: CRange, webEnabled: boolean): Promise<BData> 
     settle(insights.newApps(r.start, r.refDay), [] as NewApp[]),
     settle(api.appUsage(r.prevStart, r.prevEnd, 300), [] as AppUsage[]),
     settle(insights.appTrends(trendStart, r.refDay, 40), [] as AppTrend[]),
+    settle(state.siteAppCats.size ? api.siteAppUsage(r.start, r.refDay) : null, null as SiteAppUsage | null),
+    settle(state.windowRules.length ? api.windowUsage(r.start, r.refDay) : null, null as WindowUsage | null),
   ]);
   const hoursOf = (d: string) => hourMap.get(d) ?? zero24();
   const daily = byDay(dailyB);
@@ -282,6 +289,8 @@ export async function loadBento(r: CRange, webEnabled: boolean): Promise<BData> 
     apps: apps.filter((a) => a.seconds > 0),
     prevApps,
     catTotals,
+    siteShare,
+    windowShare,
     prevCats,
     n: nData,
     hours: dayH,
