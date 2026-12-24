@@ -4,6 +4,7 @@
 import { computed, ref } from "vue";
 import { lang } from "../../i18n";
 import { parts } from "../../i18n/core";
+import { corner } from "../../lib/corners";
 import { state } from "../../lib/store";
 import { dur, periodWithin } from "../../lib/detail";
 import { addDays, parseYmd, ymd, type Sel } from "../../lib/time";
@@ -209,7 +210,7 @@ export function mergedBlocks(grid: number[][], x0: number, y0: number, cw: numbe
           const d1 = dir(a, p);
           const d2 = dir(p, b);
           const convex = d1[0] * d2[1] - d1[1] * d2[0] > 0;
-          const rr = convex ? Math.min(r, Math.hypot(p[0] - a[0], p[1] - a[1]) / 2, Math.hypot(b[0] - p[0], b[1] - p[1]) / 2) : 0;
+          const rr = convex ? Math.min(corner(r), Math.hypot(p[0] - a[0], p[1] - a[1]) / 2, Math.hypot(b[0] - p[0], b[1] - p[1]) / 2) : 0;
           const s = [p[0] - d1[0] * rr, p[1] - d1[1] * rr];
           const e = [p[0] + d2[0] * rr, p[1] + d2[1] * rr];
           d += `${i ? "L" : "M"}${s[0].toFixed(1)},${s[1].toFixed(1)}`;

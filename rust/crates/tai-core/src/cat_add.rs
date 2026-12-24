@@ -7,6 +7,7 @@ use std::collections::{HashMap, HashSet};
 use anyhow::Result;
 use rusqlite::{params, Connection};
 
+use crate::app_names::find_app;
 use crate::filter::process_key;
 use crate::rules::{clean_folder, clean_rule, has_word, path_key, rule_key, RuleKind, Target};
 use crate::titles::TITLE_MAX_CHARS;
@@ -148,13 +149,18 @@ impl<'a> Adder<'a> {
         Ok(())
     }
 
-    /// Add a rule for windows of an app. `cat` None: they stay with the app.
+    /// Add a rule for windows of an app, under the name of the app here: it may have been merged into another one. `cat`
+    /// None: they stay with the app.
     pub fn window_rule(&mut self, process: &str, text: &str, cat: Option<&NewCategory>) -> Result<()> {
         let (process, text) = (process.trim(), text.trim());
         if process.is_empty() || !has_word(text) || text.chars().count() > TITLE_MAX_CHARS {
             return Ok(());
         }
-        let key = (process_key(process), text.to_lowercase());
+        let process = match find_app(self.c, process)? {
+            Some(id) => self.c.query_row("SELECT Name FROM AppModels WHERE ID=?1", [id], |r| r.get(0))?,
+            None => process.to_string(),
+        };
+        let key = (process_key(&process), text.to_lowercase());
         if let Some(owner) = self.windows.get(&key) {
             let same = cat.map_or(Some(&0), |c| self.names.get(&(RuleKind::App, c.name.trim().to_string()))) == Some(owner);
             self.skipped += !same as usize;
@@ -167,7 +173,7 @@ impl<'a> Adder<'a> {
                 None => return Ok(()),
             },
         };
-        crate::window_rules::add_rule(self.c, process, text, id)?;
+        crate::window_rules::add_rule(self.c, &process, text, id)?;
         self.windows.insert(key, id);
         self.added += 1;
         Ok(())

@@ -181,7 +181,6 @@ export function backend() {
     web_series: (a) => webSeries(a.kind, a.start, a.end),
     site_usage: (a) => list(siteSums(between(a.start, a.end)), sites, 'site', a.take),
     page_visits: () => [],
-    insight_web_hours: (a) => webSeries('hour', a.start, a.end).map((x) => ({ hour: +x.time.slice(11, 13), visits: 1, seconds: x.seconds })),
     insight_site_hour_matrix: () => [],
     insight_site_trends: (a) => {
       const days = between(a.start, a.end);

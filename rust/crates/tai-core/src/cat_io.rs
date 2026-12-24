@@ -4,9 +4,10 @@
 use std::collections::{BTreeMap, HashMap};
 
 use anyhow::Result;
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 
+use crate::app_names::find_app;
 use crate::cat_add::{folders_of, Adder, NewCategory, COLORS};
 use crate::db::Db;
 use crate::rules::{category_for, RuleKind};
@@ -251,8 +252,7 @@ pub fn import_categories(db: &Db, f: &CategoryFile, dry_run: bool) -> Result<Cat
 
     for (name, cat) in &f.apps {
         let Some(cat) = app_cats.get(cat).filter(|_| !name.trim().is_empty()) else { continue };
-        let known = tx.query_row("SELECT ID FROM AppModels WHERE Name=?1 ORDER BY ID LIMIT 1", [name], |r| r.get(0)).optional()?;
-        let id = match known {
+        let id = match find_app(&tx, name)? {
             Some(id) => id,
             None => {
                 tx.execute("INSERT INTO AppModels (Name, Alias, Description, File, CategoryID, IconFile, TotalTime) VALUES (?1,'','','',0,'',0)", [name])?;
@@ -340,6 +340,30 @@ mod tests {
         let id = db.ensure_app(name, "", "", "").unwrap().id;
         db.set_app_category(&[id], cat).unwrap();
         id
+    }
+
+    /// A file from before two apps were merged, or with names in another case.
+    #[test]
+    fn names_find_their_app() {
+        let (db, to) = (Db::open_in_memory().unwrap(), Db::open_in_memory().unwrap());
+        let chat = app_cat(&db, "Chat", &[], &[]);
+        for name in ["tg", "TELEGRAM", "new"] {
+            app(&db, name, chat);
+        }
+        for (p, text) in [("tg", "*news*"), ("telegram", "*NEWS*"), ("new", "*x*")] {
+            crate::window_rules::add_rule(&db.conn(), p, text, chat).unwrap();
+        }
+        for name in ["tg", "Telegram"] {
+            to.ensure_app(name, "", "", "").unwrap();
+        }
+        to.merge_apps(1, 2).unwrap();
+        let file = export_categories(&db).unwrap();
+        for apps in [2, 0] {
+            assert_eq!(import_categories(&to, &file, false).unwrap().apps, apps);
+        }
+        let list = |sql: &str| to.conn().query_row(sql, [], |r| r.get::<_, String>(0)).unwrap();
+        assert_eq!(list("SELECT group_concat(Name||' '||CategoryID) FROM (SELECT * FROM AppModels ORDER BY ID)"), "Telegram 1,new 1");
+        assert_eq!(list("SELECT group_concat(Process||' '||Pattern) FROM (SELECT * FROM CategoryRuleModels ORDER BY ID)"), "Telegram *news*,new *x*");
     }
 
     fn site(db: &Db, domain: &str, cat: i64) -> i64 {

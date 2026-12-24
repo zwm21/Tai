@@ -24,6 +24,9 @@
     "QQ音乐": "a product name",
     "辅助功能屏幕键盘": "a name to look up"
   },
+  "app/src/lib/notes.ts": {
+    "/^(下载|download)/i": "reads the headings of the release notes"
+  },
   "app/src/pages/Settings.vue": {
     "Tai": "the app's name",
     "Chrome / Edge": "browser names",

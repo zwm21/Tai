@@ -167,7 +167,7 @@ const option = computed<EChartsCoreOption>(() => {
       <div class="cov">
         <span class="pt">{{ tx("set.hist.coverage") }}</span>
         <div class="rad">
-          <Skeleton v-if="loading" :width="96" :height="96" :radius="48" />
+          <Skeleton v-if="loading" circle :height="96" />
           <RadialBarChart
             v-else
             :data="radial"

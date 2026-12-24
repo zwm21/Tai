@@ -76,7 +76,7 @@ pub(crate) fn day_slot(d: NaiveDate) -> u32 {
 }
 
 /// Slot of a stored date-time; None when it is not one.
-fn slot_of(text: &str) -> Option<u32> {
+pub(crate) fn slot_of(text: &str) -> Option<u32> {
     let t = parse_dt(text)?;
     (0..=4000).contains(&t.year()).then(|| day_slot(t.date()) + t.hour())
 }
@@ -104,15 +104,15 @@ pub(crate) fn day_text(day: u32) -> String {
     format!("{:04}-{:02}-{:02}", day / 10_000, day / 100 % 100, day % 100)
 }
 
-/// `owner` gives the id to count an item under, None leaves its rows out. Rows without an owner or a readable date are
-/// counted in `lost`.
+/// The rows of a table by the ids in it. Rows of items without an `owner` or a readable date are left out and counted in
+/// `lost`.
 fn read_table(c: &Connection, kind: &SlotKind, from: Option<NaiveDate>, owner: &dyn Fn(i64) -> Option<i64>, lost: &mut i64) -> Result<Slots> {
     let mut out = Slots::new();
     let since = from.map(|d| format!("WHERE {}>='{}'", kind.time, d.format("%Y-%m-%d"))).unwrap_or_default();
     let mut s = c.prepare(&format!("SELECT {}, {}, {} FROM {} {since}", kind.item, kind.time, kind.secs, kind.table))?;
     let mut rows = s.query([])?;
     while let Some(r) = rows.next()? {
-        let item = Some(r.get::<_, Option<i64>>(0)?.unwrap_or(0)).filter(|i| *i > 0).and_then(owner);
+        let item = Some(r.get::<_, Option<i64>>(0)?.unwrap_or(0)).filter(|i| *i > 0 && owner(*i).is_some());
         // A date the program cannot read is shown on no page either.
         let (Some(item), Some(slot)) = (item, r.get_ref(1)?.as_str().ok().and_then(slot_of)) else {
             *lost += 1;
@@ -131,7 +131,7 @@ pub(crate) fn read_slots(c: &Connection, kind: &SlotKind, from: Option<NaiveDate
     read_slots_as(c, kind, from, &Some, &mut 0)
 }
 
-/// [`read_slots`] with other ids for the items, see [`read_table`].
+/// [`read_slots`] with other ids for the items: `owner` gives the id to count an item under, None leaves its rows out.
 pub(crate) fn read_slots_as(
     c: &Connection,
     kind: &SlotKind,
@@ -148,7 +148,16 @@ pub(crate) fn read_slots_as(
         }
     }
     out.retain(|_, v| *v > 0);
-    Ok(out)
+    // Only now: two apps that become one can have used the same hour. Their hours are more than fits then, and what the
+    // day has beyond them would come out too large.
+    let mut owned = Slots::with_capacity(out.len());
+    for ((item, slot), secs) in out {
+        if let Some(id) = owner(item) {
+            let v = owned.entry((id, slot)).or_default();
+            *v = (*v + secs).min(kind.cap);
+        }
+    }
+    Ok(owned)
 }
 
 /// Whose time is cleared.

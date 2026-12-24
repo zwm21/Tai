@@ -35,6 +35,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { t as tx } from "../../i18n";
 import ChartCallout from "./ChartCallout.vue";
 import { DIM, durShort, durTicks, hourRange, normalizeColor, tokens, type CalloutContent } from "../../lib/charts";
+import { corner } from "../../lib/corners";
 
 export interface ScreenTimeStack { key: string | number; name: string; color: string; values: number[] }
 
@@ -172,7 +173,7 @@ const h = computed(() => (typeof props.height === "number" ? props.height + "px"
 </script>
 
 <template>
-  <div ref="root" class="stb" :class="{ hasSel: active != null, grown, hasPeak: !!peakPos }" :style="{ height: h, '--dim': DIM, '--br': (n <= 12 ? 6 : n > 40 ? 2 : 4) + 'px' }">
+  <div ref="root" class="stb" :class="{ hasSel: active != null, grown, hasPeak: !!peakPos }" :style="{ height: h, '--dim': DIM, '--br': corner(n <= 12 ? 6 : n > 40 ? 2 : 4) + 'px' }">
     <div class="stb-body" :class="{ noaxis: !yAxis }">
       <!-- gridlines + right labels -->
       <div class="stb-grid" aria-hidden="true">

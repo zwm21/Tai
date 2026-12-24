@@ -105,6 +105,8 @@ pub struct WindowGeometry {
 }
 
 pub const STATUS_EVENT: &str = "tai://status";
+/// Apps were merged or records imported: past days, categories and settings are not what the page has read.
+pub const CHANGED_EVENT: &str = "tai://changed";
 /// Payload: whether the main window can be seen (false = in the tray or minimized). lib/store.ts stops refreshing
 /// while it cannot (#335).
 const VISIBLE_EVENT: &str = "tai://visible";
@@ -640,6 +642,8 @@ pub fn run() {
             commands::set_app_alias,
             commands::clear_app_preview,
             commands::clear_app,
+            commands::app_merge_preview,
+            commands::merge_app,
             commands::app_ignore_state,
             commands::apps_ignored,
             commands::set_list_entry,
@@ -694,6 +698,10 @@ pub fn run() {
             commands::quit,
             update::check_update,
             update::known_update,
+            update::update_told,
+            update::skip_update,
+            update::ask_update_check,
+            update::set_update_check,
             lang::ui_language,
             diagnostics::log_frontend,
             diagnostics::diagnostics_text,

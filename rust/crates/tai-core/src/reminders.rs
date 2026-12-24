@@ -17,6 +17,7 @@ use crate::config::{Reminder, ReminderKind};
 use crate::db::Db;
 use crate::i18n::{trf, trn};
 use crate::models::CategoryTotal;
+use crate::pending::hits_all;
 use crate::timeutil::dur_text;
 use crate::tracker::Shared;
 
@@ -178,8 +179,29 @@ pub fn target_keys(db: &Db, rules: &[Reminder]) -> Result<Vec<Option<TargetKey>>
         .collect()
 }
 
+/// Of several rules for one app the one that stays: the first that is switched on, else the first.
+fn pick<'a>(rules: impl Iterator<Item = &'a Reminder> + Clone) -> Option<i64> {
+    rules.clone().find(|r| r.enabled).or_else(|| rules.clone().next()).map(|r| r.id)
+}
+
+fn is_for(r: &Reminder, app: i64) -> bool {
+    r.kind == ReminderKind::App && r.target_id == app
+}
+
+/// `rules` after the app `source` was merged into `target`, which keeps one of them, its own first.
+pub fn app_merged(rules: Vec<Reminder>, source: i64, target: i64) -> Vec<Reminder> {
+    let of = |app: i64| rules.iter().filter(move |r| is_for(r, app));
+    if of(source).next().is_none() {
+        return rules;
+    }
+    let stays = pick(of(target).chain(of(source)));
+    let mut out: Vec<Reminder> = rules.iter().filter(|r| !(is_for(r, source) || is_for(r, target)) || Some(r.id) == stays).cloned().collect();
+    out.iter_mut().filter(|r| is_for(r, source)).for_each(|r| r.target_id = target);
+    out
+}
+
 /// Point `rules` at the same targets ([`target_keys`]) in the new content. Returns them without the ones whose target
-/// is not there, and how many those were.
+/// is not there, and how many those were. Of two whose apps are one now, one stays.
 pub fn remap(db: &Db, rules: Vec<Reminder>, keys: &[Option<TargetKey>]) -> Result<(Vec<Reminder>, usize)> {
     let (cats, web) = (db.categories()?, db.web_categories()?);
     let n = rules.len();
@@ -198,6 +220,9 @@ pub fn remap(db: &Db, rules: Vec<Reminder>, keys: &[Option<TargetKey>]) -> Resul
         }
     }
     let lost = n - out.len();
+    let kept: BTreeSet<i64> =
+        out.iter().filter_map(|r| if r.kind == ReminderKind::App { pick(out.iter().filter(|o| is_for(o, r.target_id))) } else { Some(r.id) }).collect();
+    out.retain(|r| kept.contains(&r.id));
     Ok((out, lost))
 }
 
@@ -236,8 +261,17 @@ impl Shared {
             let mut slot = self.reminders_fired.lock();
             let fired = slot.get_or_insert_with(|| Fired::load(&self.reminders_path()));
             let mut totals = Totals::new(&self.db, today);
+            let mut stuck = false;
             let hits = due(&rules, fired, today, |r| {
-                totals.of(r).map_err(|e| log::warn!("reminder {}: today's total: {e:#}", r.id)).ok()
+                // Each question can wait ten seconds for a locked database.
+                if stuck {
+                    return None;
+                }
+                let read = totals.of(r).inspect_err(|e| {
+                    stuck = hits_all(e);
+                    log::warn!("reminder {}: today's total: {e:#}", r.id);
+                });
+                read.ok()
             });
             if hits.is_empty() {
                 return;
@@ -390,6 +424,30 @@ mod tests {
         assert_eq!(lost, 3);
     }
 
+    #[test]
+    fn one_reminder_stays_for_a_merged_app() {
+        let app = |id: i64, target: i64, enabled: bool| Reminder { enabled, ..rule(id, ReminderKind::App, target, 60) };
+        let get = |v: Vec<Reminder>| app_merged(v, 1, 2).iter().map(|r| (r.id, r.target_id)).collect::<Vec<_>>();
+        assert_eq!(get(vec![app(1, 1, true), app(2, 3, true)]), [(1, 2), (2, 3)]);
+        assert_eq!(get(vec![app(1, 1, true), app(2, 2, true)]), [(2, 2)], "that of the target");
+        assert_eq!(get(vec![app(1, 1, true), app(2, 2, false)]), [(1, 2)], "the one that is switched on");
+        assert_eq!(get(vec![app(1, 1, false), app(2, 2, false)]), [(2, 2)]);
+        // nothing for the source: two of the target are not touched, nor is a category with the same id
+        assert_eq!(get(vec![app(1, 2, true), app(2, 2, true)]), [(1, 2), (2, 2)]);
+        assert_eq!(get(vec![rule(1, ReminderKind::Category, 1, 60), app(2, 1, true)]), [(1, 1), (2, 2)]);
+
+        // an import that made two apps one
+        let old = Db::open_in_memory().unwrap();
+        for a in ["tg", "Telegram", "code"] {
+            old.ensure_app(a, "", "", "").unwrap();
+        }
+        let rules = vec![app(1, 1, false), app(2, 2, true), app(3, 3, true)];
+        let keys = target_keys(&old, &rules).unwrap();
+        old.merge_apps(1, 2).unwrap();
+        let (kept, lost) = remap(&old, rules, &keys).unwrap();
+        assert_eq!((kept.iter().map(|r| (r.id, r.target_id)).collect::<Vec<_>>(), lost), (vec![(2, 2), (3, 3)], 0));
+    }
+
     struct Fixture {
         shared: Arc<Shared>,
         seen: Arc<Mutex<Vec<Notice>>>,
@@ -500,6 +558,21 @@ mod tests {
         assert_eq!(f.seen.lock().iter().map(|n| n.title.as_str()).collect::<Vec<_>>(), ["chat 今天已经用了 50分钟"]);
         again.check_reminders_on(day(6));
         assert_eq!(f.seen.lock().len(), 1, "nothing used the next day");
+    }
+
+    /// Another program has the database: one question tells, the others would each wait ten seconds as well.
+    #[test]
+    fn a_locked_database_is_asked_for_one_rule_only() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("data.db");
+        let rules = (1..6).map(|id| rule(id, ReminderKind::App, 1, 1)).collect();
+        let shared = Shared::new(Arc::new(Db::open(&path).unwrap()), dir.path().to_path_buf(), Config { reminders: rules, ..Default::default() });
+        shared.db.conn().busy_timeout(std::time::Duration::from_millis(50)).unwrap();
+        let other = rusqlite::Connection::open(&path).unwrap();
+        other.execute_batch("BEGIN EXCLUSIVE").unwrap();
+        let logs = crate::diag::testlog::capture(|| shared.check_reminders_on(day(5)));
+        assert_eq!(logs.len(), 1, "{logs:?}");
+        assert!(logs[0].starts_with("WARN reminder 1: today's total: "), "{logs:?}");
     }
 
     #[test]

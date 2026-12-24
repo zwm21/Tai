@@ -9,6 +9,7 @@ import Chart from "../Chart.vue";
 import type { Bucket } from "../../lib/api";
 import { dateTitle, heatPieces, heatRamp, pieceColor, rampFrom, tip, tipRow, tipSub, tipTitle, todayYmd, tokens, type ChartEvent, type HeatRampName } from "../../lib/charts";
 import { dur } from "../../lib/time";
+import { corner } from "../../lib/corners";
 
 const props = withDefaults(
   defineProps<{
@@ -107,7 +108,7 @@ const option = computed(() => {
         type: "heatmap",
         coordinateSystem: "calendar",
         data: days.value.map((d) => [d.date, d.seconds]),
-        itemStyle: { borderRadius: Math.min(3, Math.round(c / 4)), borderColor: t.card, borderWidth: c >= 12 ? 2 : 1.5 },
+        itemStyle: { borderRadius: corner(Math.min(3, Math.round(c / 4))), borderColor: t.card, borderWidth: c >= 12 ? 2 : 1.5 },
         emphasis: { itemStyle: { borderColor: t.fg, borderWidth: 1 } },
         animationDuration: 300,
       },

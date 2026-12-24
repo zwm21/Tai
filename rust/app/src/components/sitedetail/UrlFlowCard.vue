@@ -8,6 +8,7 @@ import { t, tn } from "../../i18n";
 import { html } from "../../i18n/core";
 import type { UrlBins } from "../../lib/api";
 import { hideTip, showTip, tip, tipRow, tipTitle } from "../../lib/charts";
+import { corner } from "../../lib/corners";
 import { dur, rollingDays, urlBins } from "../../lib/detail";
 import { state } from "../../lib/store";
 import DCard from "./DCard.vue";
@@ -150,20 +151,20 @@ function hover(e: MouseEvent, i: number) {
           </template>
           <text class="ph" x="0" :y="G.thinY + 8">{{ refw }}</text>
           <template v-for="b in G.thin" :key="'t' + b.i">
-            <rect v-if="b.show" :x="b.x0" :y="G.thinY + 2" :width="b.w" height="6" rx="2" :fill="b.fill" opacity=".55" />
+            <rect v-if="b.show" :x="b.x0" :y="G.thinY + 2" :width="b.w" height="6" :rx="corner(2)" :fill="b.fill" opacity=".55" />
           </template>
           <text class="nm b" x="0" :y="G.y1 + G.RH / 2 + 4">{{ t("detail.urls.row") }}</text>
           <text class="nm b" x="0" :y="G.y2 + G.RH / 2 + 4">{{ t("detail.runs.time") }}</text>
           <template v-for="row in [G.top, G.bot]" :key="row[0].y">
             <g v-for="b in row" :key="b.i">
               <template v-if="b.show">
-                <rect :x="b.x0" :y="b.y" :width="b.w" :height="G.RH" rx="3" :fill="b.fill" @mousemove="hover($event, b.i)" @mouseleave="hideTip" />
+                <rect :x="b.x0" :y="b.y" :width="b.w" :height="G.RH" :rx="corner(3)" :fill="b.fill" @mousemove="hover($event, b.i)" @mouseleave="hideTip" />
                 <text v-if="b.txt" :class="['inl', { dk: b.dk }]" :x="b.x0 + b.w / 2" :y="b.y + G.RH / 2 + 4" text-anchor="middle">{{ b.txt }}</text>
               </template>
             </g>
           </template>
           <g v-for="l in G.legend" :key="l.nm">
-            <rect :x="l.x" :y="h - 13" width="9" height="9" rx="2" :fill="l.fill" />
+            <rect :x="l.x" :y="h - 13" width="9" height="9" :rx="corner(2)" :fill="l.fill" />
             <text class="ax b" :x="l.x + 13" :y="h - 4">{{ l.nm }}</text>
           </g>
         </template>

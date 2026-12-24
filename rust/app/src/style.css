@@ -169,6 +169,8 @@
   --chart-gap: var(--tile);              /* 1px separators between stacked segments = surface colour */
 
   /* ================================================================ radius */
+  --corner: 1;                           /* 设置 › 外观 › 圆角 (lib/corners.ts); vite.config.ts puts it into every px radius */
+  --corner-s: min(var(--corner), 1.5);   /* radii up to 3px and icons */
   --radius-sm: 4px;                      /* badges, menu items, checkbox, kbd */
   --radius-md: 6px;                      /* controls: button, input, select, tabs track, tooltip */
   --radius-lg: 8px;                      /* popover, menu, toast */
@@ -619,20 +621,21 @@ input:focus-visible, textarea:focus-visible { outline: none; }
   .bento { height: auto !important; grid-auto-rows: minmax(120px, auto); }
 }
 
-/* Continuous-curvature corners: squircle (superellipse(2)) instead of a circular arc (superellipse(1)), whose
-   curvature jumps where the corner meets the edge. Chromium 139+ / WebView2; older runtimes skip the block.
-   Circles and pills stay round: any new border-radius 50% / var(--radius-full) element belongs in this list. */
+/* 设置 › 外观 › 圆角 › 方圆. Continuous-curvature corners: squircle (superellipse(2)) instead of a circular arc
+   (superellipse(1)), whose curvature jumps where the corner meets the edge. Chromium 139+ / WebView2; older runtimes
+   skip the block. Circles and pills stay round: any new border-radius 50% / var(--radius-full) element belongs in this
+   list. !important: buttons with `all: unset` would drop it. */
 @supports (corner-shape: squircle) {
-  :where(*, *::before, *::after) {
-    corner-shape: squircle;
+  :where(html.squircle *) {
+    corner-shape: squircle !important;
   }
-  :where(
+  :where(html.squircle) :where(
     .dot, .sdot, .cs-mk.ring, .emo.none, .loc, .radio, .spin, .new,
     .b-dot, .ni-dot, .sd, .cdot, .tg i, .ui-dot,
-    .ai.circle, .ai.circle .ai-fallback,
+    .ai.circle, .ai.circle .ai-fallback, .ui-skel.circle,
     .ui-meter, .mtr-tr, .pb, .pb i,
     .ui-switch .track, .ui-switch .thumb
   ) {
-    corner-shape: round;
+    corner-shape: round !important;
   }
 }

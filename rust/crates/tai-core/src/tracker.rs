@@ -15,7 +15,8 @@ use std::time::Duration;
 use chrono::{Local, NaiveDateTime};
 use parking_lot::{Mutex, RwLock};
 
-use crate::config::Config;
+use crate::app_names::{same_name, Names, Who};
+use crate::config::{Config, Link};
 use crate::db::Db;
 use crate::filter::Filter;
 use crate::live::{LiveNow, RunTracker};
@@ -326,10 +327,17 @@ impl OsProbe {
         let fg = if paused {
             None
         } else {
-            let filter = shared.filter.read();
-            crate::win::foreground_app(&filter).map(|f| {
-                let trackable = !f.is_system && filter.should_track_app(&f.process, &f.exe_path);
-                let title = if trackable && filter.records_title(&f.process) { self.title(&f) } else { None };
+            // The filter is not held while the database is asked.
+            let front = crate::win::foreground_app(&shared.filter.read());
+            front.map(|f| {
+                let to = if f.is_system { None } else { shared.db.leads_to(&f.process) };
+                let to = to.as_ref().map(|(name, path)| (name.as_str(), path.as_str()));
+                let (trackable, with_title) = {
+                    let filter = shared.filter.read();
+                    let trackable = !f.is_system && filter.counts(&f.process, &f.exe_path, to);
+                    (trackable, trackable && filter.records_title(&f.process) && to.is_none_or(|t| filter.records_title(t.0)))
+                };
+                let title = if with_title { self.title(&f) } else { None };
                 Observed { process: f.process, exe_path: f.exe_path, trackable, title }
             })
         };
@@ -516,6 +524,10 @@ fn finish(engine: &mut Engine) -> Ticked<'static> {
 
 /// Create or refresh the app row (description, path, icon). False when the database could not be read or written.
 fn ensure_app(shared: &Shared, process: &str, exe: &str) -> bool {
+    // Its time goes to another app, whose row says what that one is.
+    if shared.db.leads_to(process).is_some() {
+        return true;
+    }
     #[cfg(windows)]
     let description = crate::win::file_description(exe);
     #[cfg(not(windows))]
@@ -549,7 +561,9 @@ fn ensure_app(shared: &Shared, process: &str, exe: &str) -> bool {
         }
         // An unreadable path (#99) never wipes a path recorded before.
         let differs = |new: &str, old: &str| !new.is_empty() && new != old;
-        if differs(&description, &app.description) || differs(exe, &app.file) || differs(&icon, &app.icon_file) {
+        // Merged into another app a moment ago, or that could not be read above: that one stays as it is.
+        let own = same_name(&app.name, process);
+        if own && (differs(&description, &app.description) || differs(exe, &app.file) || differs(&icon, &app.icon_file)) {
             db.set_app_meta(app.id, &description, exe, &icon)?;
         }
         Ok(())
@@ -611,50 +625,94 @@ impl Drop for LiveGuard<'_> {
 /// Store what a tick gave and publish the live numbers, also when it gave nothing to store.
 pub(crate) fn commit(shared: &Shared, runs: &mut RunTracker, t: NaiveDateTime, tick: Ticked) {
     // before the write, so the current use stays right when that fails
-    let run = runs.feed(t, &tick.segs, tick.open, tick.state, tick.gap);
+    let run = runs.feed(t, &tick.segs, tick.open, tick.state, tick.gap, &shared.db.names());
     let waiting = shared.has_pending();
     let some = !tick.segs.is_empty() || !tick.titles.is_empty();
-    {
+    let written = {
         let mut guard = LiveGuard::new(shared);
-        if some || waiting {
-            record(shared, tick.segs, tick.titles);
-        }
+        let written = (some || waiting) && record(shared, tick.segs, tick.titles);
         *shared.live.lock() = LiveNow { state: tick.state, tick: t, run };
         guard.done = true;
-    }
-    if some || waiting && !shared.has_pending() {
+        written
+    };
+    // Both read the database: not when it is stuck, each would wait for it once more.
+    if written {
         shared.check_reminders();
         shared.notify();
     }
 }
 
-fn record(shared: &Shared, segs: Vec<Segment>, titles: Vec<TitleSpan>) {
-    let links = shared.config.read().links.clone();
+/// The other apps in the link groups of `process` that are running, each once. A group is a list of apps, whatever name
+/// they are written with; `running` gives the names of all processes in lower case.
+fn linked(links: &[Link], names: &Names, process: &str, mut running: impl FnMut() -> HashSet<String>) -> Vec<String> {
+    let me = names.who(process);
+    let mut on: Option<HashSet<String>> = None;
+    let mut out: Vec<(Who, String)> = Vec::new();
+    for link in links {
+        let mut apps: Vec<(Who, &String)> = Vec::new();
+        for p in link.process_list.iter().filter(|p| !p.is_empty()) {
+            let who = names.who(p);
+            if apps.iter().all(|a| a.0 != who) {
+                apps.push((who, p));
+            }
+        }
+        if apps.len() < 2 || apps.iter().all(|a| a.0 != me) {
+            continue;
+        }
+        let on = on.get_or_insert_with(&mut running);
+        for (who, listed) in apps {
+            if who == me || out.iter().any(|o| o.0 == who) {
+                continue;
+            }
+            let (runs, name) = match &who {
+                Who::App(id) => {
+                    let own = names.of(*id).unwrap_or_default();
+                    let mut all = names.aliases.iter().filter(|a| a.1 == *id).map(|a| a.0.as_str()).chain([own]);
+                    (all.any(|n| on.contains(&n.to_lowercase())), own.to_string())
+                }
+                Who::Name(n) => (on.contains(n), listed.clone()),
+            };
+            if runs {
+                out.push((who, name));
+            }
+        }
+    }
+    out.into_iter().map(|o| o.1).collect()
+}
+
+#[cfg(windows)]
+fn running_processes() -> HashSet<String> {
+    crate::win::running_process_names().into_iter().map(|n| n.to_lowercase()).collect()
+}
+
+#[cfg(not(windows))]
+fn running_processes() -> HashSet<String> {
+    HashSet::new()
+}
+
+/// See [`Shared::write_time`] for what it returns.
+fn record(shared: &Shared, segs: Vec<Segment>, titles: Vec<TitleSpan>) -> bool {
+    let mut links = shared.config.read().links.clone();
+    links.retain(|l| l.process_list.len() >= 2);
+    let names = if links.is_empty() || segs.is_empty() { Default::default() } else { shared.db.names() };
     let mut running: Option<HashSet<String>> = None;
     let mut writes = Vec::new();
     for s in segs {
         log::debug!("segment: {} {} +{}s", s.process, s.start, s.seconds);
-        let mut linked = Vec::new();
-        // Linked processes get the same time if they are running.
-        for link in links.iter().filter(|l| l.process_list.len() >= 2 && l.process_list.contains(&s.process)) {
-            #[cfg(windows)]
-            let run = running.get_or_insert_with(|| crate::win::running_process_names().into_iter().collect());
-            #[cfg(not(windows))]
-            let run = running.get_or_insert_with(HashSet::new);
-            // Kept apart from the app's own time (`LinkLogModels`): linked time must not add to any total.
-            for other in link.process_list.iter().filter(|p| **p != s.process && run.contains(*p)) {
-                log::debug!("segment (linked via {}): {other} +{}s", s.process, s.seconds);
-                linked.push(Write::Link { process: other.clone(), start: s.start, seconds: s.seconds });
-            }
+        // Kept apart from the app's own time (`LinkLogModels`): linked time must not add to any total.
+        let mut also: Vec<Write> = Vec::new();
+        for process in linked(&links, &names, &s.process, || running.get_or_insert_with(running_processes).clone()) {
+            log::debug!("segment (linked via {}): {process} +{}s", s.process, s.seconds);
+            also.push(Write::Link { process, start: s.start, seconds: s.seconds });
         }
         writes.push(Write::App(s));
-        writes.append(&mut linked);
+        writes.append(&mut also);
     }
     // After the app's time, which limits them, and before the reminders, which may count them for another category.
     if !titles.is_empty() {
         writes.push(Write::Titles(titles));
     }
-    shared.write_time(writes);
+    shared.write_time(writes)
 }
 
 #[cfg(test)]
@@ -751,6 +809,45 @@ mod tests {
         Shared::new(Arc::new(Db::open_in_memory().unwrap()), std::env::temp_dir(), Config::default())
     }
 
+    /// Another program has the database: only the write waits for it. Reminders and the page would each wait again, and
+    /// a tick that takes too long looks like a sleeping computer.
+    #[test]
+    fn a_locked_database_is_asked_only_once() {
+        use crate::config::Reminder;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("data.db");
+        let config = Config { reminders: (1..4).map(|id| Reminder { id, target_id: 1, minutes: 1, ..Default::default() }).collect(), ..Default::default() };
+        let shared = Shared::new(Arc::new(Db::open(&path).unwrap()), dir.path().into(), config);
+        shared.db.ensure_app("code", "", "", "").unwrap();
+        shared.db.conn().busy_timeout(Duration::from_millis(50)).unwrap();
+        let (updates, fired) = (Arc::new(AtomicU64::new(0)), Arc::new(AtomicU64::new(0)));
+        let (u, f) = (updates.clone(), fired.clone());
+        *shared.on_update.lock() = Some(Box::new(move || {
+            u.fetch_add(1, Ordering::SeqCst);
+        }));
+        *shared.on_reminder.lock() = Some(Box::new(move |_| {
+            f.fetch_add(1, Ordering::SeqCst);
+        }));
+        let start = now().date().and_hms_opt(0, 0, 0).unwrap();
+        let seg = |min: i64| Segment { process: "code".into(), exe_path: String::new(), start: start + chrono::Duration::minutes(min), seconds: 60 };
+        let ticked = |segs: Vec<Segment>| Ticked { segs, titles: vec![], open: None, state: State::Tracking, gap: false };
+        let mut runs = RunTracker::default();
+
+        let other = rusqlite::Connection::open(&path).unwrap();
+        other.execute_batch("BEGIN EXCLUSIVE").unwrap();
+        let logs = crate::diag::testlog::capture(|| commit(&shared, &mut runs, start, ticked(vec![seg(0), seg(1)])));
+        assert_eq!(logs.iter().filter(|l| !l.starts_with("DEBUG")).count(), 1, "each question would log: {logs:?}");
+        assert!(shared.has_pending());
+        assert_eq!((updates.load(Ordering::SeqCst), fired.load(Ordering::SeqCst)), (0, 0));
+
+        other.execute_batch("ROLLBACK").unwrap();
+        shared.write_time_at(vec![], std::time::Instant::now() + Duration::from_secs(60), false);
+        assert!(!shared.has_pending());
+        commit(&shared, &mut runs, start, ticked(vec![seg(2)]));
+        assert_eq!((updates.load(Ordering::SeqCst), fired.load(Ordering::SeqCst)), (1, 3));
+        assert_eq!(shared.db.app_day_seconds(1, start.date()).unwrap(), 180);
+    }
+
     /// Without the row of an app its time cannot be stored: when that fails, it is tried again, not only the next day.
     #[test]
     fn an_app_that_could_not_be_stored_is_stored_later() {
@@ -796,6 +893,65 @@ mod tests {
         // capped per hour like the hour table
         shared.db.record_link_duration("term", 3000, start).unwrap();
         assert_eq!(shared.db.link_hours(2, d, d).unwrap(), vec![(start, 3600)]);
+    }
+
+    /// A link group is a list of apps: whatever name one is written with, it counts once.
+    #[test]
+    fn link_groups_know_merged_apps() {
+        let db = Db::open_in_memory().unwrap();
+        for a in ["tg", "Telegram", "code"] {
+            db.ensure_app(a, "", "", "").unwrap();
+        }
+        db.merge_apps(1, 2).unwrap();
+        let names = Names::load(&db.conn()).unwrap();
+        let group = |list: &[&str]| Link { name: String::new(), process_list: list.iter().map(|s| s.to_string()).collect() };
+        let get = |links: &[Link], front: &str, running: &[&str]| linked(links, &names, front, || running.iter().map(|s| s.to_lowercase()).collect());
+        let one = [group(&["tg", "Code", "Telegram"])];
+        assert_eq!(get(&one, "code", &["TG"]), ["Telegram"]);
+        assert_eq!(get(&one, "code", &["tg", "telegram"]), ["Telegram"], "one app under two names");
+        assert_eq!(get(&one, "tg", &["code", "telegram"]), ["code"], "not itself");
+        assert_eq!(get(&one, "CODE", &["other"]), Vec::<String>::new());
+        assert_eq!(get(&one, "other", &["tg", "code"]), Vec::<String>::new());
+        // only one app is left in it
+        assert_eq!(get(&[group(&["tg", "Telegram"])], "tg", &["telegram", "tg"]), Vec::<String>::new());
+        // in two groups with it, and an app that was never recorded
+        let two = [group(&["code", "tg"]), group(&["CODE", "telegram", "New", "new"])];
+        assert_eq!(get(&two, "code", &["tg", "new"]), ["Telegram", "New"]);
+    }
+
+    /// The old program goes on under its name: its time goes to the app it was merged into, whose row stays as it is.
+    #[test]
+    fn a_merged_app_is_recorded_under_its_old_name() {
+        let shared = shared_mem();
+        shared.db.ensure_app("tg", "Old", r"C:\old\tg.exe", "").unwrap();
+        shared.db.ensure_app("Telegram", "New", r"C:\new\Telegram.exe", "").unwrap();
+        shared.db.merge_apps(1, 2).unwrap();
+        assert!(ensure_app(&shared, "tg", r"C:\old\tg.exe"));
+        let apps = shared.db.all_apps().unwrap();
+        assert_eq!((apps.len(), apps[0].name.as_str(), apps[0].file.as_str(), apps[0].description.as_str()), (1, "Telegram", r"C:\new\Telegram.exe", "New"));
+        let seg = |process: &str| Segment { process: process.into(), exe_path: format!(r"C:\old\{process}.exe"), start: ndt("10:00:00"), seconds: 60 };
+        let title = TitleSpan { process: "tg".into(), start: ndt("10:00:00"), seconds: 60, title: Some("a".into()) };
+        record(&shared, vec![seg("tg")], vec![title]);
+        let day = ndt("10:00:00").date();
+        assert_eq!((shared.db.all_apps().unwrap().len(), shared.db.app_day_seconds(2, day).unwrap()), (1, 60));
+        assert_eq!(shared.db.app_windows(2, day, day).unwrap().named_secs, 60);
+    }
+
+    /// Merged between the two questions to the database, or the first one could not be answered.
+    #[test]
+    fn a_merge_in_between_leaves_the_target_as_it_is() {
+        let shared = shared_mem();
+        shared.db.ensure_app("Telegram", "New", r"C:\new\Telegram.exe", "").unwrap();
+        assert_eq!(shared.db.leads_to("tg"), None);
+        // nobody says that a row changed: the names from before are used
+        shared.db.conn().execute_batch("INSERT INTO AppAliasModels (Name, AppID) VALUES ('tg', 1)").unwrap();
+        assert_eq!(shared.db.leads_to("tg"), None);
+        assert!(ensure_app(&shared, "tg", r"C:\old\tg.exe"));
+        let apps = shared.db.all_apps().unwrap();
+        assert_eq!((apps.len(), apps[0].name.as_str(), apps[0].file.as_str()), (1, "Telegram", r"C:\new\Telegram.exe"));
+        // its own row follows the program, also when only the case differs
+        assert!(ensure_app(&shared, "telegram", r"D:\Telegram.exe"));
+        assert_eq!(shared.db.all_apps().unwrap()[0].file, r"D:\Telegram.exe");
     }
 
     /// L2: a panicking tick costs that tick only; three in a row publish Error and restart the engine; the next good

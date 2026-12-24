@@ -40,6 +40,11 @@ pub struct General {
     pub font_family: String,
     /// Ask GitHub for the latest version after starting, at most once a day (#294). New in the Rust version.
     pub check_update_on_start: bool,
+    /// Corner radius of a card in px (0–16, the page clamps it); the other corners keep their proportion to it. New in
+    /// the Rust version.
+    pub corner_size: u32,
+    /// Squircle corners instead of circular ones. New in the Rust version.
+    pub is_squircle: bool,
     /// Language of the UI: a code of [`crate::i18n::LANGS`], empty (or unknown) = the one Windows uses. New in the Rust
     /// version; for a file without the key see [`Config::load`].
     pub language: String,
@@ -141,6 +146,8 @@ impl Default for General {
             ui_zoom: 100,
             font_family: String::new(),
             check_update_on_start: false,
+            corner_size: 8,
+            is_squircle: false,
             language: String::new(),
             log_level: String::new(),
         }
@@ -424,7 +431,7 @@ impl Config {
         let (g, b, l) = (&self.general, &self.behavior, &self.live);
         let on = |v: bool| if v { "on" } else { "off" };
         format!(
-            "web stats {}, sleep watch {} ({} min), whitelist {} ({} entries), url whitelist {} ({} entries), ignored apps {}, ignored urls {}, overlay apps {}, window titles {} ({} apps excluded), hide ignored in stats {}, links {} ({} active), reminders {} ({} on), auto backup {}, live strip {} (second line {}), desktop panel {}, live locked {}, autostart {}, tray icon {}, language {}, zoom {}%, font {}, update check {}, log level {}",
+            "web stats {}, sleep watch {} ({} min), whitelist {} ({} entries), url whitelist {} ({} entries), ignored apps {}, ignored urls {}, overlay apps {}, window titles {} ({} apps excluded), hide ignored in stats {}, links {} ({} active), reminders {} ({} on), auto backup {}, live strip {} (second line {}), desktop panel {}, live locked {}, autostart {}, tray icon {}, language {}, zoom {}%, font {}, corners {}{}, update check {}, log level {}",
             on(g.is_web_enabled),
             on(b.is_sleep_watch),
             b.away_ms() / 60_000,
@@ -452,9 +459,19 @@ impl Config {
             g.language_kind(),
             g.zoom_percent(),
             g.font_kind(),
+            g.corner_size,
+            if g.is_squircle { " (squircle)" } else { "" },
             on(g.check_update_on_start),
             if g.log_level.is_empty() { "default" } else { g.log_level.as_str() },
         )
+    }
+
+    /// Take over what has a command of its own from the settings in use: `self` can be an older copy (the page's, or the
+    /// one an import began with).
+    pub fn keep_switches(&mut self, now: &Config) {
+        self.behavior.is_title_notice_shown |= now.behavior.is_title_notice_shown;
+        self.general.check_update_on_start = now.general.check_update_on_start;
+        self.live = now.live.clone();
     }
 
     /// What changed from `old` to `self`, for the log: switches by value, lists by size only (never their contents).
@@ -478,6 +495,7 @@ impl Config {
         flag("tray icon", og.show_tray_icon, ng.show_tray_icon);
         flag("save window size", og.is_save_window_size, ng.is_save_window_size);
         flag("update check at startup", og.check_update_on_start, ng.check_update_on_start);
+        flag("squircle corners", og.is_squircle, ng.is_squircle);
         flag("live strip", old.live.strip, self.live.strip);
         flag("live strip: screen time", old.live.screen_line, self.live.screen_line);
         flag("desktop panel", old.live.panel, self.live.panel);
@@ -504,6 +522,9 @@ impl Config {
         }
         if og.font_kind() != ng.font_kind() {
             out.push(format!("font {} -> {}", og.font_kind(), ng.font_kind()));
+        }
+        if og.corner_size != ng.corner_size {
+            out.push(format!("corners {} -> {}", og.corner_size, ng.corner_size));
         }
         if old.links != self.links {
             let active = |c: &Config| c.links.iter().filter(|l| l.process_list.len() >= 2).count();
@@ -596,6 +617,22 @@ mod tests {
         let text = format!("{} {:?}", c.summary(), c.switch_diff(&Config::default()));
         assert!(text.contains("auto backup on (every 1 day(s), keep 1)") && text.contains("backup folder changed"), "{text}");
         assert!(!text.contains("Private"), "{text}");
+    }
+
+    #[test]
+    fn an_older_copy_keeps_the_switches() {
+        let mut now = Config::default();
+        now.general.check_update_on_start = true;
+        now.behavior.is_title_notice_shown = true;
+        now.live.strip = !now.live.strip;
+        let mut old = Config::default();
+        old.general.theme = 1;
+        old.keep_switches(&now);
+        assert_eq!(old.general.theme, 1);
+        old.general.theme = now.general.theme;
+        assert_eq!(old, now);
+        old.keep_switches(&Config::default());
+        assert!(!old.general.check_update_on_start && old.behavior.is_title_notice_shown, "the user stays told");
     }
 
     #[test]
@@ -695,6 +732,17 @@ mod tests {
         assert!(new.summary().contains("sleep watch on (3 min)"));
     }
 
+    /// Round corners of the usual size unless the file says otherwise.
+    #[test]
+    fn corners() {
+        let old: Config = serde_json::from_str(r#"{"General":{"UiZoom":110}}"#).unwrap();
+        assert_eq!((old.general.corner_size, old.general.is_squircle), (8, false));
+        assert!(old.summary().contains("corners 8, "), "{}", old.summary());
+        let new: Config = serde_json::from_str(r#"{"General":{"UiZoom":110,"CornerSize":0,"IsSquircle":true}}"#).unwrap();
+        assert_eq!(new.switch_diff(&old), ["squircle corners off -> on", "corners 8 -> 0"]);
+        assert!(new.summary().contains("corners 0 (squircle), "), "{}", new.summary());
+    }
+
     /// #115 #296 #294: stored under their own keys, the zoom is clamped, and the window minimum grows with the zoom but
     /// not past the screen.
     #[test]
@@ -709,7 +757,7 @@ mod tests {
         assert!(text.contains(r#""UiZoom":125,"FontFamily":"My Font","CheckUpdateOnStart":true"#), "{text}");
         assert_eq!(serde_json::from_str::<Config>(&text).unwrap(), new);
         assert_eq!(new.switch_diff(&old), ["update check at startup off -> on", "zoom 100% -> 125%", "font default -> custom"]);
-        assert!(new.summary().contains("zoom 125%, font custom, update check on"), "{}", new.summary());
+        assert!(new.summary().contains("zoom 125%, font custom, corners 8, update check on"), "{}", new.summary());
         let mut g = new.general;
         assert_eq!(g.min_window_size(Some((1920.0, 1032.0))), (1075.0, 700.0));
         assert_eq!(g.min_window_size(Some((1280.0, 672.0))), (1075.0, 672.0), "1080p at 150 %");

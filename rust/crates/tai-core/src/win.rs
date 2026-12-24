@@ -745,6 +745,11 @@ pub fn run_as_admin(owner: isize, program: &str, args: &str, max: std::time::Dur
     if ended { AdminRun::Exit(code) } else { AdminRun::Failed }
 }
 
+/// Whether this window is the one the user works in.
+pub fn is_in_front(window: isize) -> bool {
+    unsafe { GetForegroundWindow().0 as isize == window }
+}
+
 /// Windows is shutting down, or the user is signing out.
 pub fn shutting_down() -> bool {
     use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_SHUTTINGDOWN};

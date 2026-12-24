@@ -1,6 +1,8 @@
 //! Tai core: usage tracking, storage and statistics. UI-agnostic; the Tauri app
 //! (or any other front end) drives it through these modules.
 
+pub mod app_merge;
+pub mod app_names;
 pub mod autostart;
 pub mod backup;
 mod cat_add;

@@ -28,6 +28,7 @@
 import { computed, ref } from "vue";
 import { t } from "../../i18n";
 import { dur } from "../../lib/time";
+import { corner } from "../../lib/corners";
 import { hideTip, hourRange, quantileLevels, showTip, tip, tipRow, tipTitle } from "../../lib/charts";
 
 export interface HeatCellEvent {
@@ -118,7 +119,7 @@ const isSel = (r: number, c: number) => !!props.selected && props.selected[0] ==
 const rootStyle = computed(() => ({
   height: typeof props.height === "number" ? props.height + "px" : props.height,
   "--hg-gap": props.gap + "px",
-  "--hg-r": props.radius + "px",
+  "--hg-r": corner(props.radius) + "px",
   "--hg-lw": props.rowLabelWidth ? props.rowLabelWidth + "px" : "max-content",
   "--hg-cols": nCols.value,
   "--hg-rows": Math.max(1, props.rows.length),

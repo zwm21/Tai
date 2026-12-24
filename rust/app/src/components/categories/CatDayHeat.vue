@@ -27,6 +27,7 @@ import {
 } from "../../lib/categories";
 import { fail, state } from "../../lib/store";
 import { tip, tipTitle } from "../../lib/charts";
+import { corner } from "../../lib/corners";
 import { today, ymd, type Sel } from "../../lib/time";
 import { components, cover, regionPath, type CellRect, type GridCell } from "../../lib/mergeRegions";
 import type { Sh } from "../appdetail/geo";
@@ -159,7 +160,7 @@ function layout(bw: number, bh: number): Out {
       if (lab) break;
     }
     if (!lab) continue; // a sliver without room for words is not drawn
-    const d = regionPath(cells, xs, ys, 3);
+    const d = regionPath(cells, xs, ys, corner(3));
     o.S.push({ t: "p", d, fill: "none", stroke: "var(--border)", sw: 1, dash: "3 2" });
     o.S.push(lab);
     o.H.push({ t: "p", key: `dz-${st}`, d, tip: () => tipTitle(texts[0]) });
@@ -192,7 +193,7 @@ function layout(bw: number, bh: number): Out {
     const color = info?.color ?? "var(--chart-uncategorized)";
     const faint = site && g.cells.length === 1 && !top4.has(g.k);
     const stl = blockStyle(g.k, color, faint);
-    const d = regionPath(g.cells, xs, ys, 4);
+    const d = regionPath(g.cells, xs, ys, corner(4));
     o.S.push({ t: "p", d, fill: stl.fill, stroke: stl.stroke, sw: 1 });
     const when = g.days.length === 1 ? md(g.days[0].day) : dateRange(g.days[0].day, g.days[g.days.length - 1].day, "spaced", y);
     o.H.push({

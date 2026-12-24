@@ -15,6 +15,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { t, type Key } from "../i18n";
 import { isTauri } from "../lib/api";
 import { state } from "../lib/store";
+import { updateNews } from "../lib/update";
 import Icon from "./Icon.vue";
 import LogoMark from "./LogoMark.vue";
 import RecordToggle from "./RecordToggle.vue";
@@ -84,12 +85,12 @@ const closeTip = computed(() => (state.config?.General.ShowTrayIcon === false ? 
         class="nav-item"
         :data-active="i === activeIdx ? 'true' : undefined"
         :aria-current="i === activeIdx ? 'page' : undefined"
-        :title="n.to === '/settings' && state.update ? t('top.update', { v: state.update.version }) : undefined"
+        :title="n.to === '/settings' && updateNews ? t('top.update', { v: updateNews.version }) : undefined"
         draggable="false"
       >
         <Icon :name="n.icon" :size="13" class="nav-ic" />
         <span>{{ t(n.label) }}</span>
-        <i v-if="n.to === '/settings' && state.update" class="new" />
+        <i v-if="n.to === '/settings' && updateNews" class="new" />
       </router-link>
     </nav>
 

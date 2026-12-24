@@ -57,6 +57,7 @@ function moveActive(d: number) {
 }
 
 // ------------------------------------------------------------- dialog
+const dlg = ref<InstanceType<typeof Dialog>>();
 const dlgOpen = computed({
   get: () => !!dialog.value,
   set: (v: boolean) => {
@@ -73,7 +74,7 @@ const promptValue = computed({
 // ------------------------------------------------------------- global keys
 function onKey(e: KeyboardEvent) {
   // confirm dialogs: Enter = OK (prompt dialogs handle Enter on the input)
-  if (dialog.value && dialog.value.input === undefined && e.key === "Enter" && !e.isComposing) {
+  if (dialog.value && dialog.value.input === undefined && e.key === "Enter" && !e.isComposing && dlg.value?.onTop()) {
     e.preventDefault();
     resolveDialog(true);
     return;
@@ -181,7 +182,7 @@ function dismissToast(id: number) {
         role="status"
         :style="undoToast.at ? { left: undoToast.at.left + 12 + 'px', top: undoToast.at.bottom - 36 - 42 + 'px', width: undoToast.at.width - 24 + 'px' } : undefined"
       >
-        <Icon name="check" :size="13" :stroke="2.2" />
+        <Icon :name="undoToast.sticky ? 'info' : 'check'" :size="13" :stroke="2.2" />
         <span class="ut">{{ undoToast.text }}</span>
         <button type="button" class="ub" @click="runUndo">{{ undoToast.label ?? tx('common.undo') }}</button>
         <button type="button" class="ux" :aria-label="tx('common.close')" @click="closeUndo"><Icon name="x" :size="12" /></button>
@@ -190,6 +191,7 @@ function dismissToast(id: number) {
   </Teleport>
 
   <Dialog
+    ref="dlg"
     v-model:open="dlgOpen"
     :title="dialog?.title ?? ''"
     :description="dialog?.message"

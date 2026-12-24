@@ -12,6 +12,7 @@ import { nextTick, ref, watch } from "vue";
 import type { EChartsCoreOption } from "echarts/core";
 import { lang, t as tx, tn } from "../i18n";
 import { dateText } from "../i18n/fmt";
+import { corner, cornerCss } from "./corners";
 import { state } from "./store";
 import { dur, parseYmd, today, weekdayName, ymd, ym, type Period } from "./time";
 import { displayName, siteName } from "./actions";
@@ -418,7 +419,7 @@ export function chartTheme(): object {
       borderWidth: 1,
       padding: [5, 8],
       textStyle: { color: t.popoverFg, fontSize: TIP_FS, fontFamily: t.font },
-      extraCssText: `border-radius:6px;box-shadow:${t.shadowTip};line-height:1.4;z-index:80;min-width:112px;`,
+      extraCssText: `border-radius:${cornerCss(6)};box-shadow:${t.shadowTip};line-height:1.4;z-index:80;min-width:112px;`,
       appendTo: "body",
       transitionDuration: 0.12,
       hideDelay: 60,
@@ -441,7 +442,7 @@ export function chartTheme(): object {
       lineStyle: { width: 2, cap: "round", join: "round" },
       emphasis: { lineStyle: { width: 2 } },
     },
-    bar: { barMaxWidth: 32, itemStyle: { color: t.primary, borderRadius: [4, 4, 0, 0] } },
+    bar: { barMaxWidth: 32, itemStyle: { color: t.primary, borderRadius: [corner(4), corner(4), 0, 0] } },
     pie: { itemStyle: { borderColor: t.card, borderWidth: 0, borderRadius: 0 }, padAngle: 0 },
     calendar: {
       splitLine: { show: false },
@@ -528,7 +529,7 @@ export function avgMarkLine(avg: number, label = tx("common.average")): object |
  *  unless the data overrides it, stacked segments butt together (shadcn: only the top segment is rounded, `top`),
  *  grow from the baseline in 300ms. */
 export function appleBar(o: { stacked?: boolean; top?: boolean; radius?: number } = {}): Record<string, unknown> {
-  const r = Math.min(8, o.radius ?? 4);
+  const r = corner(Math.min(8, o.radius ?? 4));
   return {
     type: "bar",
     itemStyle: {
@@ -680,6 +681,8 @@ export const iconRefKind = (r: IconRef | undefined | null, kind?: "app" | "site"
   kind ?? (r && typeof r === "object" ? r.kind : undefined) ?? "app";
 /** Corner radius for an icon of `size` px: sites are round favicons, apps a soft square (AppIcon look). */
 export const iconRadius = (size: number, kind: "app" | "site" = "app") => (kind === "site" ? Math.ceil(size / 2) : size >= 16 ? 4 : 3);
+/** `rad` = iconRadius(size, …) as the value of border-radius: a round icon stays round, with 方圆 too (style.css). */
+const iconCorner = (rad: number, size: number) => (rad >= size / 2 ? "50%;corner-shape:round!important" : cornerCss(rad, true));
 /** Hue of the letter avatar (same hash as components/AppIcon.vue). */
 export function letterHue(name: string): number {
   let h = 0;
@@ -696,7 +699,7 @@ function letterColors(name: string): { bg: string; fg: string } {
 function letterHtml(name: string, size: number, radius: number): string {
   const c = letterColors(name);
   return (
-    `<span style="width:${size}px;height:${size}px;border-radius:${radius}px;flex:none;display:inline-grid;place-items:center;` +
+    `<span style="width:${size}px;height:${size}px;border-radius:${iconCorner(radius, size)};flex:none;display:inline-grid;place-items:center;` +
     `font-size:${Math.max(7, Math.round(size * 0.6))}px;font-weight:600;line-height:1;background:${c.bg};color:${c.fg}">${esc(letterOf(name))}</span>`
   );
 }
@@ -729,7 +732,7 @@ export function tipIcon(icon: IconRef | undefined | null, name: string, o: { siz
   if (!src || brokenIcons.has(src)) return letterHtml(nm, size, rad);
   return (
     `<img src="${esc(src)}" alt="" data-tai-ic="${size}" data-r="${rad}" data-name="${esc(nm)}" ` +
-    `style="width:${size}px;height:${size}px;border-radius:${rad}px;flex:none;object-fit:contain">`
+    `style="width:${size}px;height:${size}px;border-radius:${iconCorner(rad, size)};flex:none;object-fit:contain">`
   );
 }
 // Canvas (ECharts) icons fail silently (an empty / undecodable favicon draws nothing): every src a canvas helper sees is
@@ -933,7 +936,7 @@ export function iconRich(icon: IconRef | undefined | null, size = 14, kind?: "ap
   const src = iconRefSrc(icon);
   const k = iconRefKind(icon, kind);
   const nm = (icon && typeof icon === "object" && icon.name) || name;
-  const r = iconRadius(size, k);
+  const r = k === "site" ? iconRadius(size, k) : corner(iconRadius(size, k));
   if (canvasOk(src)) return { width: size, height: size, borderRadius: r, backgroundColor: { image: src } };
   const lc = letterColors(nm);
   return {
@@ -1289,7 +1292,7 @@ export function tipRow(
     o.icon !== undefined
       ? tipIcon(o.icon, o.iconName ?? label, { kind: o.kind })
       : color
-        ? `<i style="width:8px;height:8px;border-radius:2px;background:${color};flex:none"></i>`
+        ? `<i style="width:8px;height:8px;border-radius:${cornerCss(2)};background:${color};flex:none"></i>`
         : "";
   return (
     `<div style="display:flex;align-items:center;gap:6px;min-width:120px;font-size:11px;line-height:16px;color:var(--muted-foreground);">` +
@@ -1495,7 +1498,8 @@ export function showTip(ev: MouseEvent | { clientX: number; clientY: number }, h
     tipEl.className = "tai-chart-tip";
     tipEl.style.cssText =
       "position:fixed;left:0;top:0;z-index:80;pointer-events:none;background:var(--popover);color:var(--popover-foreground);" +
-      "border:1px solid var(--border);border-radius:6px;padding:5px 8px;font:11px/1.4 var(--font);min-width:112px;" +
+      `border:1px solid var(--border);border-radius:${cornerCss(6)};` +
+      "padding:5px 8px;font:11px/1.4 var(--font);min-width:112px;" +
       "box-shadow:var(--shadow-pop);max-width:300px;transition:opacity 120ms ease-out;opacity:0;";
     document.body.appendChild(tipEl);
     window.addEventListener("mousemove", dropTip, { passive: true });

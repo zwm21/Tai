@@ -13,6 +13,7 @@ use chrono::{Local, NaiveDate, NaiveDateTime, Timelike};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
 
+use crate::app_names::find_app;
 use crate::cleared::{Cleared, Writes};
 use crate::db::{fmt_dt, Db};
 use crate::ledger::{day_slot, slot_text, Items, SlotItem, Slots};
@@ -95,7 +96,7 @@ pub(crate) fn fit_hour(app_secs: i64, titles: &[i64]) -> Vec<i64> {
 }
 
 /// Delete the texts no hour uses any more. `cond` is a condition on `AppModelID`.
-fn drop_unused(c: &Connection, cond: &str) -> Result<usize> {
+pub(crate) fn drop_unused(c: &Connection, cond: &str) -> Result<usize> {
     Ok(c.execute(
         &format!("DELETE FROM WindowTitleModels WHERE {cond} AND ID NOT IN (SELECT TitleID FROM TitleHourLogModels WHERE {cond})"),
         [],
@@ -259,9 +260,7 @@ impl Db {
         let tx = c.transaction()?;
         let mut past = false;
         for s in spans {
-            let app: Option<i64> =
-                tx.query_row("SELECT ID FROM AppModels WHERE Name=?1 ORDER BY ID LIMIT 1", [&s.process], |r| r.get(0)).optional()?;
-            let Some(app) = app else { continue };
+            let Some(app) = find_app(&tx, &s.process)? else { continue };
             let parts = self.cleared.lock().keep(Writes::Titles(app), s.start, s.seconds);
             for (at, secs) in parts.into_iter().flat_map(|(start, seconds)| split_hours(start, seconds)) {
                 let hour = hour_key(at);

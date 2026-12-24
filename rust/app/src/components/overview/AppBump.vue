@@ -7,6 +7,7 @@ import { computed, ref } from "vue";
 import { t as tx } from "../../i18n";
 import AppIcon from "../AppIcon.vue";
 import { hideTip, showTip, tip, tipIconTitle, tipRow, tipSub } from "../../lib/charts";
+import { corner } from "../../lib/corners";
 import { durShort } from "./fmt";
 import { useSize } from "./useSize";
 
@@ -112,7 +113,7 @@ function leave() {
   <div ref="box" class="bump" @mouseleave="leave">
     <svg v-if="W > 40 && H > 40 && lanes.length" :width="W" :height="H" class="svg">
       <!-- 6+ floor band -->
-      <rect :x="LEFT" :y="TOP + 6 * rowH" :width="W - LEFT - RIGHT" :height="rowH" rx="3" class="floor" />
+      <rect :x="LEFT" :y="TOP + 6 * rowH" :width="W - LEFT - RIGHT" :height="rowH" :rx="corner(3)" class="floor" />
       <text v-for="r in 6" :key="r" :x="LEFT - 6" :y="yOf(r) + 3.5" class="rk" text-anchor="end">{{ r }}</text>
       <text :x="LEFT - 4" :y="yOf(7) + 3.5" class="rk" text-anchor="end">6+</text>
       <text v-for="(t, i) in ticks" :key="'t' + i" :x="x(i)" :y="H - 3" class="tk" text-anchor="middle">{{ t }}</text>

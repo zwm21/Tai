@@ -9,6 +9,7 @@ use std::sync::atomic::Ordering;
 use anyhow::Result;
 use chrono::{Duration, NaiveDateTime, NaiveTime};
 
+use crate::app_names::Names;
 use crate::session::{Segment, State};
 use crate::tracker::Shared;
 
@@ -53,17 +54,18 @@ pub struct LiveNow {
 
 impl RunTracker {
     /// One tick: the segments it finished, the app in front with the start of its open part, the state, and whether
-    /// the computer slept before it.
-    pub fn feed(&mut self, now: NaiveDateTime, segs: &[Segment], open: Option<(&str, NaiveDateTime)>, state: State, gap: bool) -> Option<RunNow> {
+    /// the computer slept before it. Programs that `names` leads to one app are the same app.
+    pub(crate) fn feed(&mut self, now: NaiveDateTime, segs: &[Segment], open: Option<(&str, NaiveDateTime)>, state: State, gap: bool, names: &Names) -> Option<RunNow> {
+        let same = |a: &str, b: &str| a == b || names.who(a) == names.who(b);
         if let Some(r) = &mut self.run {
-            r.closed += segs.iter().filter(|s| s.process == r.process).map(|s| s.seconds).sum::<i64>();
+            r.closed += segs.iter().filter(|s| same(&s.process, &r.process)).map(|s| s.seconds).sum::<i64>();
         }
         if gap || matches!(state, State::Away | State::Locked | State::Paused | State::Error) {
             self.run = None;
         }
         match open {
             Some((p, _)) => match &mut self.run {
-                Some(r) if r.process == p => r.left_at = None,
+                Some(r) if same(&r.process, p) => r.left_at = None,
                 _ => self.run = Some(Run { process: p.to_string(), closed: 0, left_at: None }),
             },
             None => {
@@ -250,6 +252,20 @@ mod tests {
         assert_eq!(s.time(), (0, 61, 66));
         s.until("10:01:26", Some("a"));
         assert_eq!(s.time(), (20, 81, 86));
+    }
+
+    /// Both programs are still used after the merge, whichever of them the time goes to.
+    #[test]
+    fn merged_programs_are_one_use() {
+        for (source, target) in [(1, 2), (2, 1)] {
+            let mut s = Sim::start("10:00:00");
+            s.until("10:01:00", Some("a"));
+            s.shared.db.merge_apps(source, target).unwrap();
+            s.until("10:01:05", Some("b"));
+            assert_eq!(s.time(), (65, 65, 65), "{source} into {target}");
+            s.until("10:02:00", Some("a"));
+            assert_eq!(s.time(), (120, 120, 120), "{source} into {target}");
+        }
     }
 
     #[test]

@@ -203,20 +203,20 @@ impl Filter {
     /// cannot be opened (elevated / anti-cheat protected games, #99): name and file name rules still apply, rules on
     /// the folder cannot.
     pub fn should_track_app(&self, process: &str, exe_path: &str) -> bool {
+        self.counts(process, exe_path, None)
+    }
+
+    /// [`Filter::should_track_app`] for a process whose time goes to another app, `to` with name and path
+    /// ([`crate::db::Db::leads_to`]): neither may be ignored; on the whitelist one of them is enough.
+    pub fn counts(&self, process: &str, exe_path: &str, to: Option<(&str, &str)>) -> bool {
         if process.is_empty() || DEFAULT_IGNORE_PROCESS.iter().any(|p| p.eq_ignore_ascii_case(process)) {
             return false;
         }
-        if self.is_app_ignored(process, exe_path) {
+        let mut apps = std::iter::once((process, exe_path)).chain(to);
+        if apps.clone().any(|(name, path)| self.is_app_ignored(name, path)) {
             return false;
         }
-        if self.white_enabled {
-            let white = self.white_names.contains(&process.to_lowercase())
-                || regex_matches_app(&self.white_regs, process, exe_path);
-            if !white {
-                return false;
-            }
-        }
-        true
+        !self.white_enabled || apps.any(|(name, path)| self.white_names.contains(&name.to_lowercase()) || regex_matches_app(&self.white_regs, name, path))
     }
 
     /// Matched by the user's ignore list (exact name or regex on name/path, case-insensitive).
@@ -432,6 +432,26 @@ mod tests {
         let f = Filter::new(&b);
         assert!(f.should_track_app("Code", r"C:\Code.exe"));
         assert!(!f.should_track_app("chrome", r"C:\chrome.exe"));
+    }
+
+    /// An app that was merged into another one: `old` with its path goes to `New`.
+    #[test]
+    fn a_process_that_counts_for_another_app() {
+        let rule = |ignore: &[&str], white: &[&str]| {
+            let v = |l: &[&str]| l.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+            Filter::new(&Behavior { ignore_process_list: v(ignore), process_white_list: v(white), is_white_list: !white.is_empty(), ..Default::default() })
+        };
+        let counts = |f: &Filter| f.counts("old", r"C:\a\old.exe", Some(("New", r"D:\b\New.exe")));
+        assert!(counts(&rule(&[], &[])));
+        for ignored in ["old", "new", r"C:\\a\\.*", r"D:\\b\\.*"] {
+            assert!(!counts(&rule(&[ignored], &[])), "{ignored}");
+            assert!(!counts(&rule(&[ignored], &["old", "new"])), "{ignored}");
+        }
+        for white in ["OLD", "new", r"D:\\b\\.*"] {
+            assert!(counts(&rule(&[], &[white])), "{white}");
+        }
+        assert!(!counts(&rule(&[], &["other"])));
+        assert!(!rule(&[], &[]).counts("Taskmgr", "", Some(("New", ""))));
     }
 
     fn urls(white: &[&str], ignored: &[&str]) -> Filter {

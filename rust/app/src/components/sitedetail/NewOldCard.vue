@@ -9,6 +9,7 @@ import T from "../../i18n/T";
 import { dateParams, dateRange, dateText } from "../../i18n/fmt";
 import type { NewOldCol, SiteDetail } from "../../lib/api";
 import { hideTip, showTip, tip, tipRow, tipSub, tipTitle } from "../../lib/charts";
+import { corner } from "../../lib/corners";
 import { compareText, dur, md, periodShort, periodWithin, rankText } from "../../lib/detail";
 import { state } from "../../lib/store";
 import { isLiveRange, rangeOf, type Sel } from "../../lib/time";
@@ -159,14 +160,14 @@ function click(b: ReturnType<typeof geo>["bars"][number]) {
               :y="0"
               :width="b.hit.w"
               :height="h"
-              rx="4"
+              :rx="corner(4)"
               @mousemove="hover($event, b)"
               @mouseleave="hideTip"
               @click="click(b)"
             />
             <template v-if="b.tot > 0">
-              <rect v-if="b.hn > 0" :x="b.x" :y="g.bot - b.hn" :width="g.bw" :height="Math.max(1.5, b.hn)" rx="2" :fill="b.newFill" :opacity="b.newOp" pointer-events="none" />
-              <rect v-if="b.ho > 0.6" :x="b.x" :y="g.bot - b.hn - b.ho" :width="g.bw" :height="Math.max(1, b.ho - 1)" rx="2" :fill="b.oldFill" pointer-events="none" />
+              <rect v-if="b.hn > 0" :x="b.x" :y="g.bot - b.hn" :width="g.bw" :height="Math.max(1.5, b.hn)" :rx="corner(2)" :fill="b.newFill" :opacity="b.newOp" pointer-events="none" />
+              <rect v-if="b.ho > 0.6" :x="b.x" :y="g.bot - b.hn - b.ho" :width="g.bw" :height="Math.max(1, b.ho - 1)" :rx="corner(2)" :fill="b.oldFill" pointer-events="none" />
               <text :class="b.c.isPeriod ? 'val' : 'ph'" :x="b.cx" :y="g.bot - b.hh - 4" text-anchor="middle">{{ b.pct }}</text>
             </template>
             <text v-else-if="!b.c.future" class="ax" :x="b.cx" :y="g.bot - 4" text-anchor="middle">—</text>

@@ -188,7 +188,7 @@ button.ci:hover,
   flex: none;
   width: 14px;
   height: 14px;
-  border-radius: 4px;
+  border-radius: min(4px, 35%); /* never as round as a radio button */
   box-shadow: inset 0 0 0 1px var(--input-strong);
   color: var(--btn-primary-foreground);
 }

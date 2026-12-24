@@ -7,6 +7,7 @@ import { periodShort } from "./detail";
 import { state, toast, toastAction, fail, loadSiteAppCats, saveConfig } from "./store";
 import { confirm, copyText, openMenu, prompt, type MenuEntry } from "./ui";
 import { NEW_CATEGORY } from "./newCategory";
+import { mergeItem } from "./mergeApps";
 import { appTarget, reminderItem, siteTarget } from "./reminders";
 import { dayShort, dur, rangeOf, ymd, type Sel } from "./time";
 
@@ -206,7 +207,7 @@ function linkEntries(a: App): MenuEntry[] {
     ...links.map((l) => ({
       label: t("menu.linkTo", { name: l.Name }),
       icon: "link",
-      checked: l.ProcessList.includes(a.name),
+      checked: l.ProcessList.some((p) => p.toLowerCase() === a.name.toLowerCase()),
       run: async () => {
         await api.addToLink(l.Name, a.name).catch(fail);
         state.config = await api.config();
@@ -225,6 +226,7 @@ export async function appMenu(ev: MouseEvent, a: App, router: Router, after?: ()
     "-",
     { label: t("menu.alias"), icon: "edit", run: async () => (await editAppAlias(a)) && after?.() },
     reminderItem(appTarget(a)),
+    ...(ig.ignored ? [] : [mergeItem(a)]),
     { label: t("menu.copyAppName"), icon: "copy", run: () => copyText(a.name).then(() => toast(t("common.copied"))) },
     { label: t("menu.copyAppPath"), icon: "copy", disabled: !a.file, run: () => copyText(a.file).then(() => toast(t("common.copied"))) },
     { label: t("menu.appFolder"), icon: "folder", disabled: !a.file, run: () => api.revealInFolder(a.file).catch(fail) },
@@ -287,7 +289,7 @@ function categoryMenuAt(x: number, y: number, cats: { id: number; name: string }
   ]);
 }
 
-/** 应用 row: 打开详情 · 改分类 › · 设置别名… · 设提醒… · 打开所在文件夹 · 复制进程名 · ─ · 忽略这个应用 / 取消忽略 ·
+/** 应用 row: 打开详情 · 改分类 › · 设置别名… · 设提醒… · 合并到其他应用… · 打开所在文件夹 · 复制进程名 · ─ · 忽略这个应用 / 取消忽略 ·
  *  加入白名单 / 移出白名单 (white-list mode only) · 清空统计. */
 export async function appListMenu(ev: MouseEvent, a: App, c: ListMenuCtx) {
   const { clientX: x, clientY: y } = ev;
@@ -298,6 +300,7 @@ export async function appListMenu(ev: MouseEvent, a: App, c: ListMenuCtx) {
     { label: t("menu.list.category"), icon: "tag", shortcut: "›", run: () => categoryMenuAt(x, y, c.categories, c.current, (id) => void c.setCategory(id)) },
     { label: t("menu.list.alias"), icon: "edit", run: async () => (await editAppAlias(a)) && c.after?.() },
     reminderItem(appTarget(a)),
+    ...(ig.ignored ? [] : [mergeItem(a)]),
     { label: t("menu.list.folder"), icon: "folder", disabled: !a.file, run: () => api.revealInFolder(a.file).catch(fail) },
     { label: t("menu.list.copyProcess"), icon: "copy", run: () => copyText(a.name).then(() => toast(t("common.copied"))) },
     "-",

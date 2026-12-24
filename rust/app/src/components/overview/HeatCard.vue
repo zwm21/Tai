@@ -28,6 +28,7 @@ import { displayName } from "../../lib/actions";
 import { state } from "../../lib/store";
 import { accentText, cssColor, hideTip, mixColor, showTip, textPx as textW, tip, tipRow, tipSub, tipTitle, tokens } from "../../lib/charts";
 import { isMono, itemColor } from "../../lib/iconColor";
+import { corner } from "../../lib/corners";
 import { addDays, bucketsOf, parseYmd, rangeShort, spanDays, weekStart, ymd, type Unit } from "../../lib/time";
 import AppIcon from "../AppIcon.vue";
 import { Skeleton } from "../ui";
@@ -355,7 +356,7 @@ const draw = computed(() => {
       const x1 = g.gridX + (h + 1) * g.cw + (R ? 1.5 : -1);
       const y0 = g.ys[r];
       const y1 = D ? g.ys[r + 1] + 0.5 : g.ys[r] + g.hs[r];
-      const rad = Math.max(0, Math.min(4, g.hs[r] / 2, g.cw / 2 - 1));
+      const rad = Math.max(0, Math.min(corner(4), g.hs[r] / 2, g.cw / 2 - 1));
       const c = (a: boolean, b: boolean) => (!a && !b ? rad : 0);
       pieces.push({
         key: `${r}:${h}`, region: reg, x: x0, y: y0, w: x1 - x0, h: y1 - y0,

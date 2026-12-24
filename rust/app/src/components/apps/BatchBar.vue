@@ -73,7 +73,7 @@ b {
   place-items: center;
   width: 14px;
   height: 14px;
-  border-radius: 4px;
+  border-radius: min(4px, 35%); /* never as round as a radio button */
   background: var(--btn-primary);
   color: var(--btn-primary-foreground);
   flex: none;

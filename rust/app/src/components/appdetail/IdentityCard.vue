@@ -9,6 +9,7 @@ import { clearAppData, clearEntries, displayName, editAppAlias, toggleAppTitles,
 import { appCats } from "../../lib/charts";
 import { fail, state, toast } from "../../lib/store";
 import { NEW_CATEGORY, createCategory } from "../../lib/newCategory";
+import { mergeItem } from "../../lib/mergeApps";
 import { appTarget, reminderItem } from "../../lib/reminders";
 import type { Sel } from "../../lib/time";
 import { copyText, openMenu } from "../../lib/ui";
@@ -83,6 +84,7 @@ function more(ev: MouseEvent) {
     { label: t("menu.launch"), icon: "play", disabled: !a.file, run: () => api.openPath(a.file).catch(fail) },
     { label: t("menu.list.alias"), icon: "edit", run: alias },
     reminderItem(appTarget(a)),
+    ...(props.ig && !props.ig.ignored ? [mergeItem(a)] : []),
     { label: t("menu.list.copyProcess"), icon: "copy", run: () => copyText(a.name).then(() => toast(t("common.copied"))) },
     { label: t("menu.copyAppPath"), icon: "copy", disabled: !a.file, run: () => copyText(a.file).then(() => toast(t("common.copied"))) },
     ...(props.ig && props.ig.titles !== "never"

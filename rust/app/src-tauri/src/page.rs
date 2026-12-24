@@ -100,8 +100,19 @@ fn lost(app: &AppHandle) {
     static TIMES: Mutex<Vec<Instant>> = Mutex::new(Vec::new());
     let Some(w) = app.get_webview_window("main") else { return };
     let open = w.is_visible().unwrap_or(false);
-    let minimized = w.is_minimized().unwrap_or(false);
-    let at = w.outer_position().ok().filter(|_| open && !minimized);
+    // `is_focused` can say no while the page has the focus.
+    #[cfg(windows)]
+    let front = w.hwnd().is_ok_and(|h| tai_core::win::is_in_front(h.0 as isize));
+    #[cfg(not(windows))]
+    let front = w.is_focused().unwrap_or(false);
+    let how = if w.is_minimized().unwrap_or(false) {
+        Show::Minimized
+    } else if front {
+        Show::InFront
+    } else {
+        Show::Behind
+    };
+    let at = w.outer_position().ok().filter(|_| open && how != Show::Minimized);
     log::error!("WebView2 ended on its own; the window {}", if open { "is made again" } else { "waits until it is opened" });
     if let Err(e) = w.destroy() {
         log::error!("the window without a page stays: {e}");
@@ -121,17 +132,25 @@ fn lost(app: &AppHandle) {
         log::error!("WebView2 ended four times within ten minutes");
         return failed(app, tr("rs.window.often"));
     }
-    make(app, at, minimized);
+    make(app, at, how);
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Show {
+    InFront,
+    /// Without taking the focus from the program in use.
+    Behind,
+    Minimized,
 }
 
 /// Open the window although there is none, see [`lost`].
 pub fn open_again(app: &AppHandle) {
     let h = app.clone();
     // Never on the main thread: making a webview there waits for itself.
-    std::thread::spawn(move || make(&h, None, false));
+    std::thread::spawn(move || make(&h, None, Show::InFront));
 }
 
-fn make(app: &AppHandle, at: Option<PhysicalPosition<i32>>, minimized: bool) {
+fn make(app: &AppHandle, at: Option<PhysicalPosition<i32>>, how: Show) {
     if BUILDING.swap(true, Ordering::SeqCst) {
         return;
     }
@@ -140,11 +159,22 @@ fn make(app: &AppHandle, at: Option<PhysicalPosition<i32>>, minimized: bool) {
     match r {
         Ok(w) => {
             log::info!("the window is there again");
-            if minimized {
-                let _ = w.minimize();
-            } else {
-                crate::show_main_window(app);
+            match how {
+                Show::InFront => crate::show_main_window(app),
+                Show::Behind => {
+                    let _ = w.show();
+                }
+                Show::Minimized => {
+                    // Without `show` it is missing in the taskbar. That opens a maximized one, so once more.
+                    let _ = w.minimize();
+                    let _ = w.show();
+                    let _ = w.minimize();
+                }
             }
+            // Its size was set while it was hidden, and that can have hidden the page. The answers come after all that.
+            let seen = w.is_visible().unwrap_or(true) && !w.is_minimized().unwrap_or(false);
+            crate::PAGE_SHOWN.store(!seen, Ordering::Relaxed);
+            crate::set_page_shown(app, seen);
         }
         Err(e) => failed(app, &format!("{e:#}")),
     }
@@ -173,11 +203,12 @@ fn build(app: &AppHandle, at: Option<PhysicalPosition<i32>>) -> anyhow::Result<W
         let _ = w.set_size(LogicalSize::new(width, height));
         let _ = w.center();
     }
-    // Before it is maximized: that happens on the screen it is on.
     if let Some(p) = at {
         let _ = w.set_position(p);
     }
     if g.maximized {
+        // On the screen it was on, and in its middle once it is not maximized any more.
+        let _ = w.center();
         let _ = w.maximize();
     }
     Ok(w)

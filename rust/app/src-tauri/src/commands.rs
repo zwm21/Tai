@@ -6,6 +6,8 @@ use std::sync::Arc;
 use chrono::{NaiveDate, NaiveDateTime};
 use serde::Serialize;
 use serde_json::json;
+use tai_core::app_merge::{self, AppMerge, AppMergeError};
+use tai_core::app_names::same_name;
 use tai_core::cat_io::{self, CategoryFile, CategoryImport, FileError};
 use tai_core::config::{Config, Live, LivePatch, Reminder, ReminderKind};
 use tai_core::filter::{can_record_title, process_key, url_entry};
@@ -15,7 +17,7 @@ use tai_core::rules::{Draft, RuleKind, RulePreview, SaveError, SavedCategory};
 use tai_core::title_store::AppWindows;
 use tai_core::tracker::{Shared, Status};
 use tai_core::window_rules::{RuleError, TitleRule, WindowUsage};
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::err::coded;
 use crate::AppState;
@@ -56,9 +58,8 @@ pub fn save_config(app: AppHandle, st: State<AppState>, mut config: Config) -> R
     let old = {
         let _w = st.config_write.lock();
         let old = st.shared.config.read().clone();
-        // The page saves the copy it holds, which may be older than the notice and the switches of the live displays.
-        config.behavior.is_title_notice_shown |= old.behavior.is_title_notice_shown;
-        config.live = old.live.clone();
+        // The page saves the copy it holds, which may be older than the notice and the switches with their own commands.
+        config.keep_switches(&old);
         config.save(&st.config_path).map_err(e("save_config"))?;
         st.shared.set_config(config.clone());
         old
@@ -279,6 +280,50 @@ pub fn clear_app(app: AppHandle, st: State<AppState>, app_id: i64, scope: ClearS
     Ok(done)
 }
 
+fn merge_err(cmd: &'static str) -> impl FnOnce(AppMergeError) -> String {
+    move |x| match x {
+        AppMergeError::Browser => coded(cmd, "mergeBrowser", json!({})),
+        AppMergeError::NoSpace { need } => coded(cmd, "diskFull", json!({ "size": crate::backup::size_text(need) })),
+        AppMergeError::Failed(x) => {
+            log::error!("{cmd}: {x:#}");
+            coded(cmd, "mergeFailed", json!({}))
+        }
+    }
+}
+
+/// What [`merge_app`] would give.
+#[tauri::command(async)]
+pub fn app_merge_preview(st: State<AppState>, source: i64, target: i64) -> R<AppMerge> {
+    shared(&st).db.app_merge_preview(source, target).map_err(merge_err("app_merge_preview"))
+}
+
+/// Merge the app `source` into `target`, after a backup. Recording goes on meanwhile.
+#[tauri::command(async)]
+pub fn merge_app(app: AppHandle, st: State<AppState>, source: i64, target: i64) -> R<AppMerge> {
+    let Some(_one) = crate::legacy::Importing::begin() else { return Err(coded("merge_app", "busy", json!({}))) };
+    // A backup in between would keep half of it.
+    let _no_backup = st.backup.hold();
+    let shared = shared(&st);
+    let done = app_merge::merge_with_backup(&shared.db, &shared.data_dir, source, target).map_err(merge_err("merge_app"))?;
+    {
+        let _w = st.config_write.lock();
+        let old = shared.config.read().clone();
+        let mut config = old.clone();
+        app_merge::follow(&mut config, &done, source, target);
+        if config != old {
+            // The records are merged: the settings must follow, for now at least.
+            if let Err(e) = config.save(&st.config_path) {
+                log::error!("merge_app: save config: {e:#}");
+            }
+            shared.set_config(config);
+        }
+    }
+    crate::tray::refresh_tooltip(&app);
+    let _ = app.emit(crate::CHANGED_EVENT, ());
+    let _ = app.emit("tai://updated", ());
+    Ok(done)
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct IgnoreState {
@@ -355,7 +400,7 @@ pub fn set_list_entry(app: AppHandle, st: State<AppState>, list: String, value: 
 pub fn add_to_link(app: AppHandle, st: State<AppState>, link_name: String, process: String) -> R<()> {
     let mut cfg = st.shared.config.read().clone();
     for l in &mut cfg.links {
-        l.process_list.retain(|p| p != &process);
+        l.process_list.retain(|p| !same_name(p, &process));
         if l.name == link_name {
             l.process_list.push(process.clone());
         }
@@ -571,6 +616,7 @@ pub fn title_notice_shown(st: State<AppState>) -> R<Config> {
         config.save(&st.config_path).map_err(e("title_notice_shown"))?;
         log::info!("window titles: the user was told");
         st.shared.set_config(config.clone());
+        crate::update::ask_next_time();
     }
     Ok(config)
 }

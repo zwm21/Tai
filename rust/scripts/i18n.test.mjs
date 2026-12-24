@@ -152,6 +152,47 @@ test('language of the chart library', async () => {
   assert.deepEqual(got, ['en EN', 'qps EN', 'zh-CN ZH']);
 });
 
+test('screen time by category', async () => {
+  const { REST, foldSlots, layerAt, layersOf, unitFor } = await ui.load('components/overview/catBars.ts');
+  const day = (d, ...values) => ({ time: `${d} 00:00:00`, values });
+  const known = new Set([1, 2, 3, 4, 5, 6, 7, 8]);
+  // 9 was deleted; Sunday 6 and Monday 7 December are in different weeks
+  const b = [day('2026-12-06', [1, 60], [9, 5]), day('2026-12-07', [1, 10], [2, 90], [0, 5]), day('2026-12-08')];
+  const slots = foldSlots(b, 'day', known);
+  assert.deepEqual(slots.map((s) => [s.s, s.total, [...s.by]]), [['2026-12-06', 65, [[1, 60], [0, 5]]], ['2026-12-07', 105, [[1, 10], [2, 90], [0, 5]]], ['2026-12-08', 0, []]]);
+  assert.deepEqual(layersOf(slots), [{ id: 2, ids: [2], total: 90 }, { id: 1, ids: [1], total: 70 }, { id: 0, ids: [0], total: 10 }]);
+  assert.deepEqual(foldSlots(b, 'week', known).map((s) => [s.s, s.e, s.total]), [['2026-12-06', '2026-12-06', 65], ['2026-12-07', '2026-12-08', 105]]);
+  assert.deepEqual(foldSlots(b, 'month', known).map((s) => [s.s, s.e, s.total]), [['2026-12-06', '2026-12-08', 170]]);
+  assert.equal(foldSlots(Array.from({ length: 24 }, (_, h) => ({ time: `2026-12-06 ${String(h).padStart(2, '0')}:00:00`, values: [] })), 'hour', known).length, 24);
+  const over = foldSlots([{ time: '2026-12-06 14:00:00', values: [[1, 3600], [2, 1200]] }], 'hour', known);
+  assert.deepEqual(over.map((s) => [s.total, ...s.by.values()]), [[3600, 2700, 900]]);
+  const many = (n) => foldSlots([day('2026-12-06', ...Array.from({ length: n }, (_, i) => [i + 1, 100 - i]), [0, 500])], 'day', known);
+  assert.deepEqual(layersOf(many(6)).map((l) => l.id), [1, 2, 3, 4, 5, 6, 0]);
+  const l7 = layersOf(many(7));
+  assert.deepEqual(l7.map((l) => l.id), [1, 2, 3, 4, 5, REST, 0]);
+  assert.equal(layerAt(l7[5], many(7)[0]), 95 + 94);
+  assert.deepEqual([31, 120, 121, 365, 732].map(unitFor), ['day', 'day', 'week', 'week', 'month']);
+});
+
+test('release notes', async () => {
+  const { releaseNotes } = await ui.load('lib/notes.ts');
+  const md = [
+    '> **投票** / Vote', '', '## 新功能', '', '- **合并**：右键（[#440](https://github.com/o/r/issues/440)）', '', '  备份在 `Data\\backup`', '',
+    '## 改进', '', '- a', '- <b>b</b>', '', '## What’s new in English', '', '- **Merge**: right-click', '', '## 下载 / Download', '', '- x.exe',
+  ].join('\r\n');
+  const show = (l) => l.map((b) => `${b.kind}${b.sub ? '+' : ''} ${b.text.map((x) => (x.url ? `<${x.t}|${x.url}>` : x.code ? `\`${x.t}\`` : x.b ? `*${x.t}*` : x.t)).join('')}`);
+  assert.deepEqual(show(releaseNotes(md, 'zh-CN')), [
+    'h 新功能', 'li *合并*：右键（<#440|https://github.com/o/r/issues/440>）', 'p+ 备份在 `Data\\backup`', 'h 改进', 'li a', 'li <b>b</b>',
+  ]);
+  assert.deepEqual(show(releaseNotes(md, 'en')), ['li *Merge*: right-click']);
+  // written another way: everything there is
+  assert.deepEqual(show(releaseNotes('Fixes\n\n---\n* one\n1. two [bad](javascript:x)', 'en')), ['p Fixes', 'li one', 'li two [bad](javascript:x)']);
+  assert.deepEqual(show(releaseNotes('## 新功能\n- a\n## 下载\n- b', 'en')), ['h 新功能', 'li a']);
+  assert.deepEqual(show(releaseNotes('> vote\n## What’s new in English\n- a\n## Download\n- b', 'zh-CN')), ['h What’s new in English', 'li a']);
+  assert.deepEqual(show(releaseNotes('- [w](https://x.org/a_(b)) (see [c](http://d.org/e))', 'en')), ['li <w|https://x.org/a_(b)> (see <c|http://d.org/e>)']);
+  assert.deepEqual(releaseNotes('', 'zh-CN'), []);
+});
+
 test('errors', async () => {
   const { errText } = await ui.load('lib/err.ts');
   assert.equal(errText('{"args":{},"code":"nameTaken"}'), '分类名称已存在');

@@ -228,10 +228,9 @@ impl Shared {
                 icons.push((p.url, p.icon));
             }
         }
-        if writes.is_empty() {
+        if writes.is_empty() || !self.write_time(writes) {
             return;
         }
-        self.write_time(writes);
         self.check_reminders();
         // After the pages, whose rows they go to.
         for (url, icon) in icons {

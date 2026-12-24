@@ -11,7 +11,7 @@ use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use chrono::{DateTime, Local};
+use chrono::{DateTime, Datelike, Local};
 use parking_lot::Mutex;
 use serde::Deserialize;
 use tungstenite::{Message, WebSocket};
@@ -249,6 +249,12 @@ fn browser_at(stream: &TcpStream) -> Option<String> {
     }
 }
 
+/// Longest time one record can have. The extensions up to 0.1.2 send one for all the time a page was open: only its end
+/// can count then, about the time before nothing is known any more (`KEEP_HOURS` in `web_gate.rs`).
+const MAX_SECS: i64 = 48 * 3600;
+/// No extension sends more than this, but any program on this PC can connect.
+const ABSURD_SECS: i64 = 366 * 86400;
+
 /// Handle one message of the extension in `browser` ([`Page::browser`]).
 pub fn handle_text(shared: &Shared, browser: Option<&str>, text: &str) {
     if text == "ping" {
@@ -259,7 +265,7 @@ pub fn handle_text(shared: &Shared, browser: Option<&str>, text: &str) {
         log::debug!("web message dropped: not a record ({} bytes)", text.len());
         return;
     };
-    if n.duration <= 0 {
+    if !(1..=ABSURD_SECS).contains(&n.duration) {
         log::debug!("web record {} dropped: duration {}", crate::url::domain(&n.url), n.duration);
         return;
     }
@@ -272,10 +278,13 @@ pub fn handle_text(shared: &Shared, browser: Option<&str>, text: &str) {
         }
     }
     let start = DateTime::from_timestamp(n.active_time, 0)
+        .filter(|t| (1970..=9999).contains(&t.year()))
         .map(|t| t.with_timezone(&Local).naive_local())
         .unwrap_or_else(|| Local::now().naive_local());
+    let seconds = n.duration.min(MAX_SECS);
+    let start = start + chrono::Duration::seconds(n.duration - seconds);
     // It counts once it is known that somebody was there (`web_gate.rs`).
-    shared.add_page(Page { browser: browser.map(str::to_string), url: n.url, title: n.title, icon: n.icon, start, seconds: n.duration });
+    shared.add_page(Page { browser: browser.map(str::to_string), url: n.url, title: n.title, icon: n.icon, start, seconds });
 }
 
 /// An icon that could not be loaded is asked for again after this long.
@@ -352,6 +361,31 @@ mod tests {
         let d = chrono::NaiveDate::from_ymd_opt(2026, 1, 5).unwrap();
         let (total, sites, _) = db.web_totals(d, d).unwrap();
         assert_eq!((total, sites), (42, 1));
+    }
+
+    /// Any program on this PC can connect: what no extension sends must not cost the records of the others.
+    #[test]
+    fn absurd_numbers_are_dropped() {
+        let db = Arc::new(Db::open_in_memory().unwrap());
+        let shared = Shared::new(db.clone(), std::env::temp_dir(), Config::default());
+        shared.hold_pages();
+        let (day, start) = ts(10, 0);
+        let msg = |at: i64, secs: i64| format!(r#"{{"Url":"https://github.com/x","Title":"X","Icon":"","Duration":{secs},"ActiveTime":{at}}}"#);
+        handle_text(&shared, None, &msg(start, 60));
+        for secs in [i64::MAX, i64::MIN, ABSURD_SECS + 1, -1, 0] {
+            handle_text(&shared, None, &msg(start, secs));
+        }
+        for at in [i64::MAX, i64::MIN, 8_210_266_876_799, 253_402_300_800] {
+            handle_text(&shared, None, &msg(at, 60));
+        }
+        let later = day + chrono::Duration::hours(1);
+        shared.write_settled_pages(later, later);
+        assert_eq!(db.web_totals(day.date(), day.date()).unwrap().0, 60);
+        // A page that was open for four days, sent by an old extension: its last two days.
+        let days = |a: u64, b: u64| db.web_totals(day.date() - chrono::Days::new(a), day.date() - chrono::Days::new(b)).unwrap().0;
+        handle_text(&shared, None, &msg(start - 4 * 86400, 4 * 86400));
+        shared.write_settled_pages(later, later);
+        assert_eq!((days(9, 3), days(2, 0)), (0, MAX_SECS + 60));
     }
 
     fn ts(h: u32, m: u32) -> (chrono::NaiveDateTime, i64) {

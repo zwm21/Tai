@@ -72,6 +72,7 @@
 | Periods | Every page can show a day, week, month, year or your own range, compared with the period before |
 | Insights | Says in plain words what is different today, such as “1.5 hours more than usual” |
 | Categories | Group apps and websites. Rules sort them automatically by name, folder or address. A website can count in an app category, its time is then taken out of the browser. Categorize many at once or by dragging, with undo |
+| Merge apps | When a renamed program shows up twice, right-click to merge the two. Time under the old name counts there from then on. A backup is saved first |
 | Ignore list and allowlist | Leave out apps and websites by process name, address or regular expression, or track only the apps or websites on the allowlist |
 | Linked apps | For work on several screens: a group of apps counts time together |
 | Reminders | Set minutes per day for an app, a website or a category and get a Windows notification when you reach them |
@@ -79,7 +80,7 @@
 | Backup and merging | Saves a copy to a folder of your choice automatically, a cloud folder works too. Records of another computer can be merged in without counting anything twice |
 | Export | Saves any period as CSV (UTF-8 with BOM, opens in Excel), or copies it as a table to paste |
 | Languages | English and Simplified Chinese. New installs follow Windows, and you can change it in Settings → General |
-| Appearance | Light, dark or like Windows. Chart colors come from the icons of your apps and websites. Zoom and font can be changed |
+| Appearance | Light, dark or like Windows. Chart colors come from the icons of your apps and websites. Zoom, font and corners can be changed |
 
 ## Getting started
 
@@ -241,7 +242,7 @@ The installer is `rust/target/release/bundle/nsis/Tai_<version>_x64-setup.exe`, 
 
 - Everything is stored in the program folder on your PC, in `Data\data.db` (SQLite, not encrypted) and `Data\AppConfig.json`
 - Window titles (such as document or chat names) are stored only on this PC. You can turn this off in Settings or exclude single apps. Browsers and password managers are left out by default. Automatic backups contain no window titles; exported CSV and category files may
-- Tai goes online in two cases only: to download website icons when website tracking is on, and to ask GitHub for the latest version number when you click “Check for updates” or turn on “Check on start” (off by default)
+- Tai goes online in two cases only: to download website icons when website tracking is on, and to ask GitHub for the latest version and its release notes when you click “Check for updates” or turn on “Check on start” (off by default)
 - Tai does not collect or upload anything about you
 - The browser extension talks only to Tai on the same PC
 

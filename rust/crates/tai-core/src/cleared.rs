@@ -80,6 +80,20 @@ impl Marks {
         self.0.clear();
     }
 
+    /// The app `from` was merged into `to`: what was cleared of it must not come back there.
+    pub fn moved(&mut self, from: i64, to: i64) {
+        for m in &mut self.0 {
+            match &mut m.what {
+                Cleared::Apps(ids) if ids.contains(&from) => {
+                    ids.remove(&from);
+                    ids.insert(to);
+                }
+                Cleared::Titles(Some(id)) if *id == from => *id = to,
+                _ => {}
+            }
+        }
+    }
+
     /// The parts of `[start, start + seconds)` nobody cleared, in order.
     pub fn keep(&self, w: Writes, start: NaiveDateTime, seconds: i64) -> Vec<(NaiveDateTime, i64)> {
         let mut parts = vec![(start, start + Duration::seconds(seconds.max(0)))];

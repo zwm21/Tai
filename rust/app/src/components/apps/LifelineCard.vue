@@ -15,6 +15,7 @@ import { dateText } from "../../i18n/fmt";
 import { api, type CatalogKind, type Lifeline } from "../../lib/api";
 import { durShort, STALE_DAYS } from "../../lib/catalog";
 import { hideTip, showTip, textPx, tip, tipIconTitle, tipRow } from "../../lib/charts";
+import { corner } from "../../lib/corners";
 import { itemColor } from "../../lib/iconColor";
 import { addDays, parseYmd, rangeOf, today, ymd, type Sel } from "../../lib/time";
 import { dayDiff, fitText, mdText, metaOf, openItem, periodFacts, textW, uid, usageOf, useChartData, type Item } from "./chartData";
@@ -258,7 +259,7 @@ const open = (it: Item) => openItem(router, it.kind, it.id, props.sel);
             <g v-for="g in L.rows" :key="g.row.l.id" class="row" @click="open(g.row.item)">
               <rect class="hit" x="0" :y="g.yc - L.rh / 2" :width="w" :height="L.rh" @mousemove="rowTip($event, L, g)" @mouseleave="hideTip" />
               <clipPath :id="g.clip">
-                <rect v-for="(s, si) in g.segs" :key="si" :x="s.x" :y="g.yc - 4" :width="s.w" height="8" rx="2" />
+                <rect v-for="(s, si) in g.segs" :key="si" :x="s.x" :y="g.yc - 4" :width="s.w" height="8" :rx="corner(2)" />
               </clipPath>
               <g :clip-path="`url(#${g.clip})`" class="nohit">
                 <rect v-for="m in g.months" :key="m.k" :x="m.x" :y="g.yc - 4" :width="m.w" height="8" :fill="g.c" :opacity="m.op" />

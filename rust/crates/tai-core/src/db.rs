@@ -59,6 +59,7 @@ CREATE TABLE IF NOT EXISTS "WebUrlModels" ([ID] INTEGER PRIMARY KEY,[Title] nvar
 /// `SiteAppCategoryModels`: websites whose time counts for an app category.
 /// `ImportSourceModels`, `ImportSlotModels`: where recorded time comes from, see `ledger.rs`.
 /// `WindowTitleModels`, `TitleHourLogModels`: window titles and their share of an app's hour, see `title_store.rs`.
+/// `AppAliasModels`: process names of apps that were merged into another one, see `app_names.rs`.
 ///
 /// The names end in `s` like all others: 1.x derives table names from its class names that way.
 const RUST_SCHEMA: &str = r#"
@@ -70,6 +71,7 @@ CREATE TABLE IF NOT EXISTS "ImportSourceModels" ([ID] INTEGER PRIMARY KEY,[Key] 
 CREATE TABLE IF NOT EXISTS "ImportSlotModels" ([Kind] INTEGER NOT NULL,[ItemID] INTEGER NOT NULL,[Slot] INTEGER NOT NULL,[SourceID] INTEGER NOT NULL,[Seen] INTEGER NOT NULL DEFAULT 0,[Given] INTEGER NOT NULL DEFAULT 0,PRIMARY KEY (Kind,ItemID,Slot,SourceID)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS "WindowTitleModels" ([ID] INTEGER PRIMARY KEY,[AppModelID] INTEGER NOT NULL,[Title] nvarchar NOT NULL,UNIQUE (AppModelID,Title));
 CREATE TABLE IF NOT EXISTS "TitleHourLogModels" ([AppModelID] INTEGER NOT NULL,[Hour] INTEGER NOT NULL,[TitleID] INTEGER NOT NULL,[Time] INTEGER NOT NULL,PRIMARY KEY (AppModelID,Hour,TitleID)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS "AppAliasModels" ([ID] INTEGER PRIMARY KEY,[Name] nvarchar NOT NULL UNIQUE,[AppID] INTEGER NOT NULL);
 "#;
 
 /// The tables of [`RUST_SCHEMA`].
@@ -81,18 +83,20 @@ pub const RUST_TABLES: &[&str] = &[
     "ImportSlotModels",
     "WindowTitleModels",
     "TitleHourLogModels",
+    "AppAliasModels",
 ];
 
 /// Columns added to [`RUST_SCHEMA`] later.
 const RUST_LATE_COLUMNS: &[(&str, &str, &str)] = &[("CategoryRuleModels", "Process", "nvarchar NOT NULL DEFAULT ''")];
 
-/// Rules and websites of categories that are gone (deleted by 1.x, which does not know these tables). Rules of a kind
-/// this version does not know are left alone.
+/// Rules and websites of categories that are gone (deleted by 1.x, which does not know these tables), and merged names
+/// whose app is gone: its id is given out again. Rules of a kind this version does not know are left alone.
 const DROP_OWNERLESS: &str = "
 DELETE FROM CategoryRuleModels WHERE (Kind='app' AND CategoryID NOT IN (SELECT ID FROM CategoryModels))
   OR (Kind='title' AND CategoryID<>0 AND CategoryID NOT IN (SELECT ID FROM CategoryModels))
   OR (Kind='site' AND CategoryID NOT IN (SELECT ID FROM WebSiteCategoryModels));
 DELETE FROM SiteAppCategoryModels WHERE CategoryID NOT IN (SELECT ID FROM CategoryModels) OR SiteID NOT IN (SELECT ID FROM WebSiteModels);
+DELETE FROM AppAliasModels WHERE AppID NOT IN (SELECT ID FROM AppModels);
 ";
 
 /// Indexes the C# version never had. Plain indexes are invisible to the old app,
@@ -149,10 +153,12 @@ pub struct Db {
     /// Apps left out of statistics (`General.HideIgnoredInStats` + the ignore list); None = nothing is left out.
     /// Set by [`Db::set_stats_filter`] (the tracker's `Shared::set_config`).
     pub(crate) stats_rule: parking_lot::RwLock<Option<std::sync::Arc<crate::filter::Filter>>>,
-    /// Bumped when the rule or the app rows it is matched against change (key of `stats_memo`).
+    /// Bumped when the rule or the app rows it is matched against change (key of `stats_memo` and `names`).
     pub(crate) stats_gen: std::sync::atomic::AtomicU64,
     /// `((stats_gen, epoch), hidden app ids)`, see `store.rs` `stats_hidden`.
     pub(crate) stats_memo: Mutex<Option<crate::store::StatsMemo>>,
+    /// Memo of [`Db::names`]. Locked after the connection.
+    pub(crate) names: Mutex<crate::app_names::NamesMemo>,
     /// What was cleared since the start ([`crate::cleared`]). Locked after the connection.
     pub(crate) cleared: Mutex<crate::cleared::Marks>,
     /// See [`Db::set_host`].
@@ -240,6 +246,7 @@ impl Db {
             stats_rule: Default::default(),
             stats_gen: Default::default(),
             stats_memo: Mutex::new(None),
+            names: Default::default(),
             cleared: Default::default(),
             host: Default::default(),
             importing: Default::default(),
@@ -532,7 +539,7 @@ pub(crate) fn complete_tables(conn: &Connection) -> Result<()> {
 fn add_rust_tables(conn: &Connection, rep: &mut MigrateReport) -> Result<()> {
     conn.execute_batch(RUST_SCHEMA).context("create 2.0 tables")?;
     add_columns(conn, RUST_LATE_COLUMNS, rep)?;
-    conn.execute_batch(DROP_OWNERLESS).context("drop rules without a category")
+    conn.execute_batch(DROP_OWNERLESS).context("drop rows without an owner")
 }
 
 fn add_tables(conn: &Connection, rep: &mut MigrateReport) -> Result<()> {
@@ -668,20 +675,22 @@ mod tests {
     }
 
     #[test]
-    fn drops_rules_and_websites_without_a_category() {
+    fn drops_rows_without_an_owner() {
         let c = Connection::open_in_memory().unwrap();
         migrate(&c).unwrap();
         c.execute_batch(
             "INSERT INTO CategoryModels (ID, Name) VALUES (1,'a'); INSERT INTO WebSiteCategoryModels (ID, Name) VALUES (2,'w');
              INSERT INTO WebSiteModels (ID, Domain) VALUES (1,'a.com'),(2,'b.com');
              INSERT INTO CategoryRuleModels (ID, Kind, CategoryID, Pattern) VALUES (1,'app',1,'x'),(2,'app',2,'x'),(3,'site',2,'x'),(4,'site',1,'x'),(5,'title',9,'x'),(6,'title',0,'x'),(7,'title',1,'x');
-             INSERT INTO SiteAppCategoryModels VALUES (1,1),(2,7),(3,1);",
+             INSERT INTO SiteAppCategoryModels VALUES (1,1),(2,7),(3,1);
+             INSERT INTO AppModels (ID, Name) VALUES (1,'a'); INSERT INTO AppAliasModels (Name, AppID) VALUES ('b',1),('c',2);",
         )
         .unwrap();
         migrate(&c).unwrap();
         let list = |sql: &str| c.query_row(sql, [], |r| r.get::<_, String>(0)).unwrap();
         assert_eq!(list("SELECT group_concat(ID) FROM CategoryRuleModels"), "1,3,6,7");
         assert_eq!(list("SELECT group_concat(SiteID) FROM SiteAppCategoryModels"), "1");
+        assert_eq!(list("SELECT group_concat(Name) FROM AppAliasModels"), "b", "the id of c's app is given out again");
     }
 
     /// Something written after an import began must not be lost: the content is not replaced.

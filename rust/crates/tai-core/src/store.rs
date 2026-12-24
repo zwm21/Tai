@@ -12,6 +12,7 @@ use anyhow::Result;
 use chrono::{Datelike, Duration, NaiveDate, NaiveDateTime};
 use rusqlite::{params, Connection, OptionalExtension, Row};
 
+use crate::app_names::{find_app, same_name};
 use crate::cleared::{Cleared, Writes};
 use crate::db::{fmt_dt, parse_dt, Db};
 use crate::filter::Filter;
@@ -205,11 +206,17 @@ impl Db {
         Ok(v)
     }
 
-    /// Insert if no app with this process name exists (the category rules sort it then); returns the stored app.
+    /// Insert if no app with this process name exists (the category rules sort it then); returns the stored app. A row
+    /// whose name differs only by case takes this name: 1.x finds no other.
     pub fn ensure_app(&self, name: &str, description: &str, file: &str, icon_file: &str) -> Result<App> {
         let c = self.conn();
         if let Some(a) = app_by_name(&c, name)? {
-            return Ok(a);
+            if a.name == name || !same_name(&a.name, name) {
+                return Ok(a);
+            }
+            c.execute("UPDATE AppModels SET Name=?2 WHERE ID=?1", params![a.id, name])?;
+            self.apps_changed();
+            return Ok(App { name: name.into(), ..a });
         }
         let category = category_for(&c, RuleKind::App, name, file);
         c.execute(
@@ -446,8 +453,7 @@ impl Db {
         let Some(c) = self.conn_within(std::time::Duration::from_millis(50)) else {
             return Ok(None);
         };
-        let id: Option<i64> = c.query_row("SELECT ID FROM AppModels WHERE Name=?1 ORDER BY ID LIMIT 1", [process], |r| r.get(0)).optional()?;
-        let app = id.map_or(Ok(0), |id| self.app_day_seconds_in(&c, id, day))?;
+        let app = find_app(&c, process)?.map_or(Ok(0), |id| self.app_day_seconds_in(&c, id, day))?;
         Ok(Some((app, self.total_seconds_in(&c, day, day)?)))
     }
 
@@ -902,8 +908,8 @@ pub(crate) fn forget_category(tx: &Connection, id: i64) -> Result<usize> {
 }
 
 fn app_by_name(c: &Connection, name: &str) -> rusqlite::Result<Option<App>> {
-    c.query_row(&format!("SELECT {} FROM AppModels a WHERE a.Name=?1 ORDER BY a.ID LIMIT 1", app_cols("a")), [name], row_app)
-        .optional()
+    let Some(id) = find_app(c, name)? else { return Ok(None) };
+    c.query_row(&format!("SELECT {} FROM AppModels a WHERE a.ID=?1", app_cols("a")), [id], row_app).optional()
 }
 
 /// Add `secs` to the row for `(app, bucket)`, creating it if needed, capped at `cap`.

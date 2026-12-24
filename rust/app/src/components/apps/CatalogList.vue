@@ -30,7 +30,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from "vue";
 import { onBeforeRouteLeave, useRoute, useRouter } from "vue-router";
 import { t as tx, tn } from "../../i18n";
-import { api, type Spark } from "../../lib/api";
+import { api, dataGen, type Spark } from "../../lib/api";
 import { appListMenu, ignoreMany, selectionMenu, setSiteAppCategory, siteAppEntries, siteListMenu, toggleIgnoreSite, type ListMenuCtx } from "../../lib/actions";
 import type { AppHourCell } from "../../lib/api";
 import { NEW_CATEGORY, createCategory } from "../../lib/newCategory";
@@ -78,6 +78,7 @@ import { periodIn, periodRef, vsPrev } from "../../lib/period";
 import { addDays, dur, parseYmd, selToQuery, spanDays, today, ymd, type Sel } from "../../lib/time";
 import Icon from "../Icon.vue";
 import { Button, Skeleton } from "../ui";
+import { openPopovers } from "../ui/dialogs";
 import BatchBar from "./BatchBar.vue";
 import CatalogRow, { type RowCtx } from "./CatalogRow.vue";
 import CatalogToolbar from "./CatalogToolbar.vue";
@@ -285,6 +286,20 @@ watch(
     if (last && (!feedMode.value || ls.tab === "apps")) pagesFor.value = "";
   },
 );
+// records deleted or merged, here or elsewhere: the hours of past days change too
+watch(dataGen, () => {
+  cache.clear();
+  cellCache.clear();
+  const n = seq;
+  setTimeout(() => {
+    refreshSparks();
+    if (n === seq) load(true, true);
+    if (feedMode.value && ls.tab === "apps") loadCells(true);
+    else cellsFor.value = "";
+    if (feedMode.value && ls.tab === "sites") loadPages(true, pages.value.length);
+    else pagesFor.value = "";
+  }, 200);
+});
 // ignore list changed elsewhere (context menu, settings) → the ignored flags change
 watch(
   () => JSON.stringify([state.config?.Behavior.IgnoreProcessList ?? [], state.config?.Behavior.IgnoreURLList ?? []]),
@@ -493,6 +508,11 @@ watch([feedMode, () => ls.tab], ensureFeed);
 onMounted(ensureFeed);
 
 const itemById = computed(() => new Map(items.value.map((r) => [r.id, r])));
+// a selected app that was merged into another one is gone
+watch(itemById, (m) => {
+  const left = [...selected.value].filter((id) => m.has(id));
+  if (left.length < selected.value.size) selected.value = new Set(left);
+});
 const groupOpt = computed(() => ({
   multiDay: multiDay.value,
   focusDay: focusDay.value || undefined,
@@ -983,6 +1003,8 @@ async function openCat(r: CatalogItem, el: HTMLElement, key = r.kind + r.id) {
 function closeCat() {
   catPop.value = null;
 }
+const catMe = Symbol();
+watch(catPop, (p) => (p ? openPopovers.add(catMe) : openPopovers.delete(catMe)));
 function onDocDown(e: PointerEvent) {
   if (catPop.value && !catPanel.value?.contains(e.target as Node)) {
     const cell = (e.target as HTMLElement).closest?.(".c.cat, .frow .cat");
@@ -1001,6 +1023,7 @@ onMounted(() => {
   window.addEventListener("resize", closeCat);
 });
 onBeforeUnmount(() => {
+  openPopovers.delete(catMe);
   window.removeEventListener("pointerdown", onDocDown, true);
   window.removeEventListener("keydown", onDocKey, true);
   window.removeEventListener("resize", closeCat);
@@ -1573,7 +1596,7 @@ defineExpose({ reload, focusSearch: () => toolbar.value?.focusSearch() });
   place-items: center;
   width: 14px;
   height: 14px;
-  border-radius: 4px;
+  border-radius: min(4px, 35%); /* never as round as a radio button */
   box-shadow: inset 0 0 0 1px var(--subtle-foreground);
   color: var(--btn-primary-foreground);
   cursor: pointer;

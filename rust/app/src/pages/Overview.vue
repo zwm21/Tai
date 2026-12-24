@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // 概览 · design/13-header-insights.md §8 (chosen layout, authoritative) over 12-dense-varied.md / 11-shadcn-bento.md.
-// 8 cards, 8 forms, 8 questions; 12 columns × 3 equal rows, gap 8, padding 12, no header row (the period title goes to
+// 8 cards, 8 questions; 12 columns × 3 equal rows, gap 8, padding 12, no header row (the period title goes to
 // #tb-title and PeriodNav to #tb-period in the top bar):
 //
 //   base 1360–1599            narrow < 1360               wide ≥ 1600
@@ -8,21 +8,21 @@
 //   E E E E E F F F F D D D   E E E E E E F F F D D D     F F F F F E E E E D D D
 //   N N N N N M M M M D D D   N N N N N N M M M D D D     N N N N N M M M M D D D
 //
-// A 屏幕时间 = area (range 今天|7天|30天|90天), I 洞察 = ranked text lines (components/overview/insights.ts),
+// A 屏幕时间 = bars stacked by category (#441; range 今天|7天|30天|90天), I 洞察 = ranked text lines (components/overview/insights.ts),
 // B 分类 = 今天/平时 100% strip + category rows (CategoryStrip, §9.4), E 时段热力 = square grid (cell size from the card, never stretched: "热力图太宽"), F 网站 = treemap,
-// D 应用排行 = meter list (a short list shrinks to its rows and 什么时候用的 = app lanes fills the column, §9.6), N 应用走势 · 近 8 周 = bump line, M 近 12 月 = bars (the only bar chart).
-// Item colours = icon colours (lib/iconColor), category colours only in B. No focus, rings, goals or productivity.
+// D 应用排行 = meter list (a short list shrinks to its rows and 什么时候用的 = app lanes fills the column, §9.6), N 应用走势 · 近 8 周 = bump line, M 近 12 月 = bars.
+// Item colours = icon colours (lib/iconColor), category colours only in A and B. No focus, rings, goals or productivity.
 // URL state: ?r=week, ?d=yyyy-MM-dd.
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { t as tx, tn } from "../i18n";
 import { cap } from "../i18n/core";
 import { clockWord, dateRange, dateText } from "../i18n/fmt";
-import { api, dataGen, type App, type WebSite } from "../lib/api";
+import { api, dataGen, type App, type CategoryBucket, type WebSite } from "../lib/api";
 import { state, fail } from "../lib/store";
 import { appMenu, displayName, siteMenu } from "../lib/actions";
 import { parseYmd, rangeOf, selFromQuery, selToQuery, sameSelQuery, today, ymd, type Period } from "../lib/time";
-import { hourRange, tip, tipAppRow, tipTitle, type CalloutFn, type CalloutRow } from "../lib/charts";
+import { cssColor, hourRange, parseRgb, tip, tipAppRow, tipTitle, type CalloutContent, type CalloutFn } from "../lib/charts";
 import { iconColor, itemColor } from "../lib/iconColor";
 import PeriodNav from "../components/PeriodNav.vue";
 import Icon from "../components/Icon.vue";
@@ -30,12 +30,14 @@ import { Skeleton } from "../components/ui";
 import { TreemapChart, type TreemapItem } from "../components/charts";
 import { REST_ID } from "../components/charts/TreemapChart.vue";
 import HourPopover from "../components/overview/HourPopover.vue";
-import { catInfos } from "../lib/categories";
-import { daysBetween, rangeFor, sd, sum, type Mode } from "../components/overview/data";
+import { catInfos, knownCats } from "../lib/categories";
+import { INK, isAchromatic, mix } from "../components/categories/draw";
+import { daysBetween, rangeFor, sd, sum, type CRange, type Mode } from "../components/overview/data";
 import { dayId, dayTitle, deltaOf, durShort, md, pctOf, rangeTitle, signedDur, siteLabel, weekId, weekTitle, weekdayOf, wordsOf, MIN_HOUR_SEC } from "../components/overview/fmt";
-import { clearCaches, loadBento, loadInsightExtra, monthsBack, topAppsAt, type BData, type InsightExtra } from "../components/overview/load";
+import { clearCaches, loadBento, loadInsightExtra, monthsBack, type BData, type InsightExtra } from "../components/overview/load";
 import { buildInsights, markShown, type Insight, type InsightResult } from "../components/overview/insights";
 import BCard from "../components/overview/BCard.vue";
+import { REST, foldSlots, layerAt, layersOf, unitFor, type CatUnit } from "../components/overview/catBars";
 import CategoryStrip, { type CatDef } from "../components/overview/CategoryStrip.vue";
 import { loadCatNorm, type CatNorm } from "../components/overview/catNorm";
 import type { Ref } from "../components/overview/words";
@@ -105,7 +107,8 @@ const onResize = () => {
 onMounted(() => window.addEventListener("resize", onResize, { passive: true }));
 onBeforeUnmount(() => window.removeEventListener("resize", onResize));
 const layout = computed(() => (vw.value >= 1600 ? "wide" : vw.value >= 1360 ? "base" : "narrow"));
-/** row height < 225px or window < 1200px: descriptions go, legends / Δ shrink (13 §8.2) */
+/** row height < 225px or window < 1200px: descriptions go, legends / Δ shrink (13 §8.2). A keeps its description: the comparison
+ *  and what a bar stands for are only there */
 /** 时段热力 shows many rows (年 / long 自定义): the card reports the height its rows need (px, 0 = none) and the middle
  *  grid row gets it, as far as the top / bottom rows keep the height they need to read normally (owner: "年度时间就太小了，
  *  看看如何动态调解", §9.8.8): mid = clamp(even third, need, inner − 2 gaps − TOP_MIN − BOT_MIN) */
@@ -149,6 +152,10 @@ const aRange = ref<ARange>("p");
 const aCustom = ref<{ s: string; e: string } | null>(null);
 /** daily totals fetched for an A custom range outside b.daily */
 const aExtra = ref<Map<string, number>>(new Map());
+/** what the bars of A stand for, and their data */
+interface ASpan { unit: CatUnit; s: string; e: string; key: string }
+const aCats = shallowRef<(ASpan & { buckets: CategoryBucket[] }) | null>(null);
+const catsOf = async (q: ASpan) => ({ ...q, buckets: await api.categorySeries(q.unit === "hour" ? "hour" : "day", q.s, q.e) });
 let ticket = 0;
 async function load(silent = false) {
   const s = ++ticket;
@@ -156,7 +163,10 @@ async function load(silent = false) {
   let t: ReturnType<typeof setTimeout> | undefined;
   if (!silent) t = setTimeout(() => s === ticket && (dim.value = true), 150);
   try {
-    const d = await loadBento(rr, webEnabled.value);
+    const [d, bars] = await Promise.all([
+      loadBento(rr, webEnabled.value),
+      catsOf(aSpanOf(rr)).catch((e) => (s === ticket && fail(e), null)),
+    ]);
     if (s !== ticket) return;
     if (rr.mode !== r.value.mode || rr.anchor !== r.value.anchor) {
       extra.value = null;
@@ -164,6 +174,8 @@ async function load(silent = false) {
     }
     r.value = rr;
     data.value = d;
+    if (bars?.key === aSpan.value.key) aCats.value = bars;
+    else syncBars();
     loaded.value = true;
     resolveIcons(d);
     loadCatNorm(rr, d).then((n) => s === ticket && (catNorm.value = n), () => s === ticket && (catNorm.value = { cut: new Map(), full: new Map(), n: 0 }));
@@ -271,7 +283,7 @@ const topTitle = computed(() => {
 const emptyLive = computed(() => loaded.value && r.value.live && !isWeek.value && total.value < 60);
 const goYesterday = () => (anchor.value = parseYmd(sd(ymd(today()), -1)));
 
-// ------------------------------------------------------------------ A · 屏幕时间 (area, range control)
+// ------------------------------------------------------------------ A · 屏幕时间 (bars, range control)
 const lastDays = (...ns: number[]) => ns.map((n) => ({ v: String(n), l: tx("ov.screen.days", { n }) }));
 const aOptions = computed<{ v: string; l: string }[]>(() =>
   isRange.value
@@ -293,7 +305,7 @@ async function pickACustom(c: { s: string; e: string }) {
   const len = daysBetween(c.s, c.e).length;
   const ps = sd(c.s, -len);
   const b = d.value;
-  if (b && ps < b.dailyStart) {
+  if (b && (ps < b.dailyStart || c.e > r.value.refDay)) {
     try {
       const list = await api.appSeries("day", ps, c.e);
       const m = new Map<string, number>();
@@ -311,45 +323,46 @@ const dayVal = (day: string): number | null => {
   const v = d.value?.daily.get(day) ?? aExtra.value.get(day) ?? 0;
   return v > 0 ? v : null;
 };
+/** the days the card shows on the page range `x`; null = the hours of its day */
+function aWindow(x: CRange): string[] | null {
+  if (aRange.value === "p") return x.mode === "day" ? null : x.days;
+  if (aRange.value === "custom" && aCustom.value) return daysBetween(aCustom.value.s, aCustom.value.e);
+  const n = aRange.value === "custom" ? 7 : aRange.value;
+  return daysBetween(sd(x.refDay, -(n - 1)), x.refDay);
+}
+function aSpanOf(x: CRange): ASpan {
+  const w = aWindow(x);
+  const unit = w ? unitFor(w.length) : "hour";
+  const [s, e] = w ? [w[0], w[w.length - 1]] : [x.anchor, x.anchor];
+  return { unit, s, e, key: `${unit} ${s} ${e}` };
+}
+const aSpan = computed(() => aSpanOf(r.value));
 /** multi-day window: the days and the previous equal window */
 const aDays = computed(() => {
-  if (hourlyA.value) return null;
-  if (aRange.value === "p") return { days: r.value.days, prev: r.value.days.map((x) => sd(x, -rlen.value)) };
-  if (aRange.value === "custom" && aCustom.value) {
-    const days = daysBetween(aCustom.value.s, aCustom.value.e);
-    return { days, prev: days.map((x) => sd(x, -days.length)) };
-  }
-  const n = aRange.value === "custom" ? 7 : aRange.value;
-  const days = daysBetween(sd(r.value.refDay, -(n - 1)), r.value.refDay);
-  return { days, prev: days.map((x) => sd(x, -n)) };
+  const days = aWindow(r.value);
+  return days && { days, prev: days.map((x) => sd(x, -days.length)) };
 });
 const screen = computed(() => {
   const x = d.value;
   if (hourlyA.value) {
     const fut = (h: number) => h > nowHour.value;
     return {
-      labels: Array.from({ length: 24 }, (_, h) => String(h)),
       apps: (x?.hours ?? []).map((v, h) => (fut(h) ? null : v)),
-      web: (web.value?.hours ?? []).map((v, h) => (fut(h) ? null : v)),
-      prev: x?.prevHours ?? [],
+      prev: [] as number[],
       days: [] as string[],
-      prevDays: [] as string[],
     };
   }
   const w = aDays.value!;
   return {
-    labels: w.days.map((day) => (w.days.length <= 7 && isWeekLike(w.days) ? dateText("date.axisDay", day) : shortDay(day))),
     apps: w.days.map(dayVal),
-    web: [] as number[],
     prev: w.prev.map(dayVal),
     days: w.days,
-    prevDays: w.prev,
   };
 });
 const aStats = computed(() => {
   const s = screen.value;
   if (hourlyA.value) return { total: total.value, prev: prevTotal.value, avg: 0, prevAvg: 0, rec: 0, n: 0 };
-  const live = r.value.live && s.days.includes(r.value.today);
+  const live = s.days.includes(r.value.today);
   const full = s.days.map((day, i) => ({ v: s.apps[i], p: s.prev[i], day })).filter((x) => !(live && x.day === r.value.today));
   const cur = full.map((x) => x.v).filter((v): v is number => v != null);
   const prv = full.map((x) => x.p).filter((v): v is number => v != null);
@@ -384,49 +397,98 @@ function stripTip(h: number): string | null {
   if (!top.length) return null;
   return tip(tipTitle(`${hourRange(h)} · ${durShort(screen.value.apps[h] ?? 0)}`), ...top.map((t) => tipAppRow(t.app, durShort(t.seconds))));
 }
-const screenCallout = computed<CalloutFn>(() => {
-  const s = screen.value;
-  const hourly = hourlyA.value;
-  return (i) => {
-    const a = s.apps[i];
-    if (a == null && (s.prev[i] ?? 0) <= 0) return null;
-    const rows: CalloutRow[] = [];
-    if (hourly) {
-      if ((s.web[i] ?? 0) > 0) rows.push({ color: "var(--chart-2)", name: tx("ov.screen.web"), value: durShort(s.web[i] ?? 0) });
-      rows.push({ color: "var(--chart-uncategorized)", name: tx("ov.screen.sameHour", { ref: prevLabel.value }), value: durShort(s.prev[i] ?? 0) });
-      for (const t of (d.value?.hourApps[i] ?? []).slice(0, 3)) rows.push({ color: colorOfApp(t.app), name: displayName(t.app), value: durShort(t.seconds), icon: t.app.iconFile ?? "", kind: "app" });
-      return { value: durShort(a ?? 0), label: hourRange(i), color: "var(--chart-1)", rows };
-    }
-    const pd = s.prevDays[i];
-    rows.push({ color: "var(--chart-uncategorized)", name: dateText("date.mdw", pd), value: s.prev[i] != null ? durShort(s.prev[i]!) : tx("chart.noneDay") });
-    if (a != null && a > 0) {
-      const top = topAppsAt(s.days[i], null, 3);
-      if (top == null) rows.push({ color: "transparent", name: "…", value: "" });
-      else for (const t of top) rows.push({ color: colorOfApp(t.app), name: displayName(t.app), value: durShort(t.seconds), icon: t.app.iconFile ?? "", kind: "app" });
-    }
-    return { value: a == null ? tx("chart.noneDay") : durShort(a), label: dateText("date.mdw", s.days[i]), color: "var(--chart-1)", rows };
+let asked = "";
+/** The bars of the range just picked on the card (a page range brings its own, see `load`). */
+async function syncBars() {
+  const q = aSpan.value;
+  if (aCats.value?.key === q.key || asked === q.key) return;
+  asked = q.key;
+  let got: typeof aCats.value = { ...q, buckets: [] };
+  try {
+    got = await catsOf(q);
+  } catch (e) {
+    fail(e);
+  }
+  if (asked === q.key) asked = "";
+  if (aSpan.value.key === q.key) aCats.value = got;
+}
+watch(() => aSpan.value.key, syncBars);
+/** Black, white and grey categories: shades of the ink, darker ones darker, away from the greys of 其余 and 未分类. */
+function greysOf(ids: number[]): Map<number, string> {
+  const level = (id: number) => parseRgb(cssColor(catColor(id)))[0] * (state.dark ? -1 : 1);
+  const list = ids.filter((id) => id > 0 && isAchromatic(catColor(id))).sort((a, b) => level(a) - level(b));
+  return new Map(list.map((id, i) => [id, mix(INK, 100 - (30 * i) / Math.max(1, list.length - 1))]));
+}
+const aBars = computed(() => {
+  const x = aCats.value;
+  if (!x) return null;
+  const slots = foldSlots(x.buckets, x.unit, knownCats("app"));
+  const ls = layersOf(slots);
+  const greys = greysOf(ls.map((l) => l.id));
+  const layers = ls.map((l) => ({
+    ...l,
+    name: l.id === REST ? tn("cats.otherCats", l.ids.length) : catName(l.id),
+    color: greys.get(l.id) ?? (l.id > 0 ? mix(catColor(l.id), 85) : catColor(l.id)),
+    values: slots.map((s) => layerAt(l, s)),
+  }));
+  const names = slots.length <= 7 && isWeekLike(slots.map((q) => q.s));
+  const label = (s: string, i: number) => (x.unit === "hour" ? String(i) : x.unit === "month" ? dateText("date.m", s) : x.unit === "day" && names ? dateText("date.axisDay", s) : shortDay(s));
+  return {
+    unit: x.unit,
+    slots,
+    layers,
+    labels: slots.map((q, i) => label(q.s, i)),
+    shade: x.unit === "day" ? slots.flatMap((q, i) => (isWeekend(q.s) ? [i] : [])) : [],
   };
 });
-function onScreenPick(i: number) {
-  if (!hourlyA.value) return pickDay(screen.value.days[i]);
-  if ((screen.value.apps[i] ?? 0) > 0) openHour(r.value.anchor, i);
+/** `h` = height of the chart: the tooltip may cover the legend under it, not more */
+function screenCallout(i: number, h: number): CalloutContent | null {
+  const b = aBars.value;
+  const s = b?.slots[i];
+  if (!b || !s) return null;
+  const hour = b.unit === "hour";
+  // the same hour of the day before, or the same day of the range before
+  const pd = sd(s.s, -b.slots.length);
+  const prev = hour ? (d.value?.prevHours[i] ?? 0) : b.unit === "day" ? (dayVal(pd) ?? 0) : 0;
+  if (!s.total && !prev) return null;
+  const parts = b.layers.map((l) => ({ rest: l.id === REST, color: l.color, name: l.name, v: l.values[i], n: l.ids.length })).filter((x) => x.v > 0).sort((x, y) => y.v - x.v);
+  const room = Math.max(2, Math.floor((h - 16) / 15) - (prev ? 1 : 0));
+  if (parts.length > room) {
+    // one 其余 row, also when the bar has one of its own
+    parts.sort((x, y) => Number(x.rest) - Number(y.rest));
+    const rest = parts.splice(room - 1);
+    parts.push({ color: "var(--chart-other)", name: tn("cats.otherCats", sum(rest.map((x) => x.n))), v: sum(rest.map((x) => x.v)), n: 0, rest: true });
+  }
+  const rows = parts.map((x) => ({ color: x.color, name: x.name, value: durShort(x.v) }));
+  if (prev) rows.unshift({ color: "transparent", name: hour ? tx("ov.screen.sameHour", { ref: prevLabel.value }) : dateText("date.mdw", pd), value: durShort(prev) });
+  return {
+    value: s.total || hour ? durShort(s.total) : tx("chart.noneDay"),
+    label: hour ? hourRange(i) : b.unit === "month" ? dateText("date.ym", s.s) : s.s === s.e ? dateText("date.mdw", s.s) : dateRange(s.s, s.e, "long"),
+    rows,
+  };
 }
-const aFoot = computed(() => {
-  if (!loaded.value) return "";
+function onScreenPick(i: number) {
+  const b = aBars.value;
+  const s = b?.slots[i];
+  if (!b || !s) return;
+  if (b.unit === "day") return pickDay(s.s);
+  if (!s.total) return;
+  if (b.unit === "hour") return openHour(s.s, i);
+  period.value = b.unit;
+  anchor.value = parseYmd(s.s);
+  endD.value = null;
+}
+const aDesc = computed(() => {
   if (hourlyA.value) {
     const p = prevTotal.value;
     const ref = words.value.prev;
     const cmp = p > 0 ? tx("ov.screen.vs", { ref, delta: signedDur(total.value - p) }) : tx("ov.screen.nonePrev", { ref });
     return [cmp, webTotal.value >= 60 ? tx("ov.screen.webDur", { dur: durShort(webTotal.value) }) : ""].filter(Boolean).join(" · ");
   }
-  const s = aStats.value;
-  const dashed = aRange.value === "p" && r.value.mode === "week" ? tx("ov.screen.dashedWeek") : tn("ov.screen.dashedDays", screen.value.days.length);
-  return [tx("ov.screen.recorded", { n: s.rec, all: s.n }), tx("ov.screen.mark"), s.prevAvg > 0 ? dashed : ""].filter(Boolean).join(" · ");
-});
-const aDesc = computed(() => {
-  if (hourlyA.value) return tx("ov.screen.desc.hour", { ref: prevWord.value });
-  const w = aDays.value!;
-  return tx("ov.screen.desc.day", { range: dateRange(w.days[0], w.days[w.days.length - 1], "plain") });
+  const { unit, s, e } = aSpan.value;
+  const what = unit === "day" ? [aBars.value?.shade.length ? tx("ov.screen.weekend") : "", aStats.value.avg > 0 ? tx("ov.screen.mark") : ""] : [tx(unit === "week" ? "ov.screen.perWeek" : "ov.screen.perMonth")];
+  const days = s === e ? dateText(s.slice(0, 4) === r.value.today.slice(0, 4) ? "date.mdw" : "date.ymdw", s) : dateRange(s, e, "long");
+  return [days, ...what].filter(Boolean).join(" · ");
 });
 
 // ------------------------------------------------------------------ I · 洞察 (components/overview/InsightBlock.vue, §9.1)
@@ -817,30 +879,34 @@ function openHour(date: string, hour: number) {
 
     <div ref="ovEl" class="ov" :class="[layout, { dim, compact, noweb: !webEnabled }]" :style="rowsStyle">
       <!-- A · 屏幕时间 -->
-      <BCard class="ca" :title="tx('ov.screen.title')" :description="loaded ? aDesc : ''" :foot="aFoot">
+      <BCard class="ca" :title="tx('ov.screen.title')" :description="loaded ? aDesc : ''">
         <template #meta>
           <span class="tot tnum">{{ loaded ? durShort(aStats.total) : "—" }}</span>
           <DeltaBadge v-if="aDelta" v-bind="aDelta" />
-          <span v-if="loaded && !hourlyA && aStats.avg > 0" class="avg tnum">{{ tx("apps.avg", { dur: durShort(aStats.avg) }) }}</span>
+          <span v-if="loaded && !hourlyA && aStats.avg > 0" class="avg tnum" :title="tx('ov.screen.recorded', { n: aStats.rec, all: aStats.n })">{{ tx("apps.avg", { dur: durShort(aStats.avg) }) }}</span>
         </template>
         <template #right>
           <CardRange :options="aShownOptions" :value="aKey" :custom="aRange === 'custom' ? aCustom : null" @pick="pickA" @custom="pickACustom" />
         </template>
-        <Skeleton v-if="!loaded" height="100%" :radius="6" />
+        <template v-if="loaded && aBars?.layers.length" #footer>
+          <span class="lgs">
+            <span v-for="l in aBars.layers" :key="l.id" class="lg" :title="`${l.name} ${durShort(l.total)}`"><i :style="{ background: l.color }" /><span class="truncate">{{ l.name }}</span></span>
+          </span>
+        </template>
+        <Skeleton v-if="!loaded || !aBars" height="100%" :radius="6" />
         <Fill v-else v-slot="{ h }">
           <ScreenChart
-            :kind="hourlyA ? 'hour' : 'day'"
-            :labels="screen.labels"
-            :apps="screen.apps"
-            :web="screen.web"
-            :prev="screen.prev"
-            :avg="aStats.avg"
-            :shade="screen.days.map((x, i) => (isWeekend(x) ? i : -1)).filter((i) => i >= 0)"
+            :class="{ old: aCats?.key !== aSpan.key }"
+            :hourly="aBars.unit === 'hour'"
+            :labels="aBars.labels"
+            :layers="aBars.layers"
+            :avg="aBars.unit === 'day' ? aStats.avg : 0"
+            :shade="aBars.shade"
             :strip="aStrip"
             :strip-tip="stripTip"
-            :callout="screenCallout"
+            :callout="(i: number) => screenCallout(i, h)"
             :height="h"
-            :empty-text="noneText"
+            :empty-text="aRange === 'p' ? noneText : tx('common.noRecords')"
             @pick="onScreenPick"
           />
         </Fill>
@@ -984,7 +1050,7 @@ function openHour(date: string, hour: number) {
 .cf { grid-area: f; }
 .cn { grid-area: n; }
 .cm { grid-area: m; }
-.ov.compact :deep(.bc-h p) {
+.ov.compact > :not(.ca) :deep(.bc-h p) {
   display: none;
 }
 
@@ -1063,6 +1129,41 @@ function openHour(date: string, hour: number) {
   color: var(--foreground);
   font-weight: 500;
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
+}
+
+/* ---------------- A: the legend, one line; the longest names shrink first (grid tracks grow evenly to their content) ---------------- */
+.lgs {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, max-content);
+  justify-content: start;
+  gap: 12px;
+}
+.compact .lgs {
+  gap: 8px;
+}
+.lg {
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.lg i {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+/* bars of the range before while the picked one loads, like .ov.dim */
+.old {
+  opacity: 0.55;
+  transition: opacity 0.1s 0.15s;
+}
+/* the tooltip has up to 8 rows: it may cover the legend */
+.ca :deep(.fill) {
+  overflow: visible;
 }
 
 /* ---------------- I 洞察 ---------------- */

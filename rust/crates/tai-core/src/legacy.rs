@@ -562,7 +562,7 @@ pub fn import_data(db: &Db, root: &Path, src: &Source) -> Result<ImportReport, I
         if !db.has_rows()? {
             return Ok(None);
         }
-        let p = backup_path(root);
+        let p = backup_path(root, BEFORE_IMPORT);
         db.backup_to(&p)?;
         Ok(Some(p))
     })()
@@ -625,7 +625,7 @@ fn merge_steps(db: &Db, root: &Path, src: &Source, between: impl FnOnce()) -> Re
     // Deleted at the end: it is declared before the connections to the files in it.
     let tmp = Tmp::new(root).map_err(ImportError::Unchanged)?;
     let hold = db.begin_import();
-    let backup = backup_path(root);
+    let backup = backup_path(root, BEFORE_IMPORT);
     let undo = |e| {
         let _ = std::fs::remove_file(&backup);
         ImportError::Unchanged(e)
@@ -633,7 +633,7 @@ fn merge_steps(db: &Db, root: &Path, src: &Source, between: impl FnOnce()) -> Re
     let (work, report) = db.backup_to(&backup).and_then(|()| merged_copy(&src_db, &backup, &tmp.0)).map_err(undo)?;
     between();
     if report.written {
-        if let Err(e) = db.replace_from_conn(&work, Some(hold.changes), true) {
+        if let Err(e) = db.replace_from_conn(&work, Some(hold.changes), report.joined == 0) {
             if e.is::<crate::db::Written>() {
                 return Err(undo(e));
             }
@@ -749,27 +749,33 @@ const BEFORE_IMPORT: &str = "data-before-import-";
 /// Backups made before an import that stay.
 pub const KEEP_BEFORE_IMPORT: usize = 3;
 
-fn backup_path(root: &Path) -> PathBuf {
+/// A new file in `Data/backup`: `prefix` and the time.
+pub(crate) fn backup_path(root: &Path, prefix: &str) -> PathBuf {
     let dir = root.join("Data").join("backup");
     let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
-    let mut p = dir.join(format!("{BEFORE_IMPORT}{stamp}.db"));
+    let mut p = dir.join(format!("{prefix}{stamp}.db"));
     let mut n = 1;
     while p.exists() {
         n += 1;
-        p = dir.join(format!("{BEFORE_IMPORT}{stamp}-{n}.db"));
+        p = dir.join(format!("{prefix}{stamp}-{n}.db"));
     }
     p
 }
 
-/// After an import worked: of the files named exactly like [`backup_path`] does, only the newest stay, and `new` in any
-/// case. A renamed one is the user's.
-fn drop_old_backups(root: &Path, new: Option<&Path>) {
-    let Ok(rd) = std::fs::read_dir(root.join("Data").join("backup")) else { return };
+/// The files named exactly like [`backup_path`] does, oldest first. A renamed one is the user's.
+pub(crate) fn own_backups(root: &Path, prefix: &str) -> Vec<((chrono::NaiveDateTime, u32), PathBuf)> {
+    let Ok(rd) = std::fs::read_dir(root.join("Data").join("backup")) else { return vec![] };
     let mut all: Vec<_> = rd
         .flatten()
-        .filter_map(|e| Some((crate::backup::parse_stamp(e.file_name().to_str()?.strip_prefix(BEFORE_IMPORT)?)?, e.path())))
+        .filter_map(|e| Some((crate::backup::parse_stamp(e.file_name().to_str()?.strip_prefix(prefix)?)?, e.path())))
         .collect();
     all.sort();
+    all
+}
+
+/// After an import worked: only the newest stay, and `new` in any case.
+fn drop_old_backups(root: &Path, new: Option<&Path>) {
+    let all = own_backups(root, BEFORE_IMPORT);
     let old = all.len().saturating_sub(KEEP_BEFORE_IMPORT);
     for (_, p) in all.into_iter().take(old).filter(|(_, p)| Some(p.as_path()) != new) {
         if let Err(e) = std::fs::remove_file(&p) {
@@ -1241,10 +1247,21 @@ mod tests {
         assert_eq!((rep.backup, rep.merge.unwrap().seen_before, sum(), backups()), (None, true, now, 1));
         clean();
 
+        // an app was merged there: here it is joined, and what is known about ids is no longer true
+        rec(&db, "MINE", 60, crate::db::parse_dt("2026-12-01 10:00:00").unwrap());
+        assert_eq!(sum(), now, "cleared");
+        db.conn().execute("INSERT INTO AppModels (Name) VALUES ('Mine')", []).unwrap();
+        let rep = merge_data(&db, &root, &src).unwrap();
+        assert_eq!((rep.merge.unwrap().joined, rep.backup.is_some(), sum()), (1, true, now));
+        rec(&db, "mine", 60, crate::db::parse_dt("2026-12-01 10:00:00").unwrap());
+        assert_eq!(sum(), now + 60);
+        let (now, kept) = (sum(), backups());
+        assert_eq!(kept, 2);
+
         // not usable: nothing is changed
         for bad in [Source::File(tmp.path().join("gone.db")), Source::File(old.join("Tai.exe"))] {
             assert!(matches!(merge_data(&db, &root, &bad), Err(ImportError::Unchanged(_))));
-            assert_eq!((sum(), backups()), (now, 1));
+            assert_eq!((sum(), backups()), (now, kept));
             clean();
         }
         // the 1.x folder is as it was

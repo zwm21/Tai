@@ -16,11 +16,12 @@ import T from "../i18n/T";
 import { dateText } from "../i18n/fmt";
 import { api, type AppInfo, type CategoryImport, type Config } from "../lib/api";
 import { state, fail, loadCategories, saveConfig, setLive, SYSTEM_FONT, toast } from "../lib/store";
+import { applyCorners, canSquircle, CORNER } from "../lib/corners";
 import { confirm, copyText } from "../lib/ui";
 import { openLegacyImport } from "../lib/legacy";
 import { backupLine, everyText, fileSize } from "../lib/backup";
 import { ymd, today, addDays, dur } from "../lib/time";
-import { Button, EmptyState, IconButton, Input, SearchInput, Segmented, Select, Skeleton, Switch, type SegOption, type SelectOption } from "../components/ui";
+import { Button, EmptyState, IconButton, Input, SearchInput, Segmented, Select, Skeleton, Slider, Switch, type SegOption, type SelectOption } from "../components/ui";
 import { durShort } from "../lib/charts";
 import { change } from "../lib/time";
 import Icon from "../components/Icon.vue";
@@ -28,6 +29,7 @@ import LogoMark from "../components/LogoMark.vue";
 import StringList from "../components/StringList.vue";
 import SettingSection from "../components/settings/SettingSection.vue";
 import SettingRow from "../components/settings/SettingRow.vue";
+import CornerSample from "../components/settings/CornerSample.vue";
 import ThemePicker from "../components/settings/ThemePicker.vue";
 import DateRange from "../components/settings/DateRange.vue";
 import LinkGroups from "../components/settings/LinkGroups.vue";
@@ -39,6 +41,7 @@ import RangeBars from "../components/settings/RangeBars.vue";
 import CardTrend from "../components/settings/CardTrend.vue";
 import { START_PAGES, statusName, themeName } from "../components/settings/names";
 import { reloadUsage, sliceDays, useUsage } from "../components/settings/usage";
+import { checkNow, openUpdate, setUpdateCheck, updateNews } from "../lib/update";
 import { QUERY_KEY, VIS_KEY } from "../components/settings/context";
 import { useWindowWidth } from "../components/apps/useWindowWidth";
 
@@ -154,6 +157,25 @@ const awayMinutes = computed<SelectOption<number>[]>(() => [1, 3, 5, 10, 15, 30]
 
 const ZOOMS: SegOption<number>[] = [100, 110, 125].map((v) => ({ value: v, label: `${v}%` }));
 
+// ------------------------------------------------------------------ corners (外观)
+const cornerShapes = computed<SegOption[]>(() => (["round", "squircle"] as const).map((v) => ({ value: v, label: t(`set.corner.${v}`) })));
+const cornerShape = computed({
+  get: () => (cfg.value?.General.IsSquircle ? "squircle" : "round"),
+  set: (v) => (cfg.value!.General.IsSquircle = v === "squircle"),
+});
+const cornerChanged = computed(() => {
+  const g = cfg.value?.General;
+  return !!g && (g.CornerSize !== CORNER.default || g.IsSquircle);
+});
+function resetCorners() {
+  Object.assign(cfg.value!.General, { CornerSize: CORNER.default, IsSquircle: false });
+}
+// While dragging, not only once it is saved. Also after a save: that one may be older than what the slider shows.
+watch(
+  () => [cfg.value?.General, state.config?.General].map((g) => `${g?.CornerSize} ${g?.IsSquircle}`).join(),
+  () => cfg.value && applyCorners(cfg.value.General),
+);
+
 // ------------------------------------------------------------------ live display
 /** Not a part of `cfg`: the tray and the display's own menu change it too. */
 const live = computed(() => state.config?.Live);
@@ -253,7 +275,7 @@ const indexDetail = computed<Partial<Record<SectionId, { t: string; c?: string; 
     reminders: { t: String(c.Reminders.filter((r) => r.Enabled).length) },
     links: { t: c.Links.length ? `${liveLinks.value}/${c.Links.length}` : "0" },
     data: c.Backup.IsEnabled && state.backup?.error ? { t: t("set.idx.backupFailed"), c: "var(--destructive)", dot: true } : undefined,
-    about: state.update ? { t: t("set.idx.update"), c: "var(--primary-text)", dot: true } : { t: info.value ? `v${info.value.version}` : "" },
+    about: updateNews.value ? { t: t("set.idx.update"), c: "var(--primary-text)", dot: true } : { t: info.value ? `v${info.value.version}` : "" },
   };
 });
 
@@ -567,8 +589,7 @@ const updateText = computed(() => {
 async function checkUpdate() {
   checking.value = true;
   try {
-    state.update = await api.checkUpdate();
-    checked.value = "latest";
+    checked.value = (await checkNow()) ? null : "latest";
   } catch {
     checked.value = "failed"; // logged by the backend
   } finally {
@@ -762,6 +783,15 @@ const saveText = computed(() => t(saving.value ? "set.saving" : savedFlash.value
               <Input v-if="fontMode === 'custom'" v-model="fontName" size="sm" class="font-in" :placeholder="t('set.font.placeholder')" :maxlength="64" />
               <Segmented v-model="fontMode" :options="fonts" size="sm" />
             </template>
+          </SettingRow>
+          <SettingRow icon="corner" :label="t('set.corner')" :description="t('set.corner.d')" :keywords="t('set.corner.kw')">
+            <template #control>
+              <Button v-if="cornerChanged" size="sm" variant="ghost" @click="resetCorners">{{ t("set.corner.reset") }}</Button>
+              <Slider v-model="cfg.General.CornerSize" :min="CORNER.min" :max="CORNER.max" :mark="CORNER.default" :label="t('set.corner')" />
+              <span class="corner-n tnum">{{ cfg.General.CornerSize }}</span>
+              <Segmented v-if="canSquircle" v-model="cornerShape" :options="cornerShapes" size="sm" />
+            </template>
+            <CornerSample />
           </SettingRow>
         </SettingSection>
 
@@ -1123,12 +1153,12 @@ const saveText = computed(() => t(saving.value ? "set.saving" : savedFlash.value
           </SettingRow>
           <SettingRow icon="refresh" :label="t('set.update')" :description="updateText" :keywords="t('set.update.kw')">
             <template #control>
-              <Button v-if="state.update" size="sm" variant="primary" icon="external" @click="openUrl(state.update.url)">{{ t("set.update.download") }}</Button>
+              <Button v-if="state.update" size="sm" variant="primary" @click="openUpdate(state.update)">{{ t("set.update.notes") }}</Button>
               <Button size="sm" :loading="checking" @click="checkUpdate">{{ t("set.update") }}</Button>
             </template>
           </SettingRow>
           <SettingRow icon="clock" :label="t('set.updateOnStart')" :description="t('set.updateOnStart.d')" :keywords="t('set.updateOnStart.kw')">
-            <template #control><Switch v-model="cfg.General.CheckUpdateOnStart" size="sm" /></template>
+            <template #control><Switch :model-value="!!state.config?.General.CheckUpdateOnStart" size="sm" @update:model-value="(v) => setUpdateCheck(v).catch(fail)" /></template>
           </SettingRow>
           <SettingRow icon="code" :label="t('set.home')" description="github.com/woijfwefw/Tai" :keywords="t('set.home.kw')" clickable external @click="openUrl('https://github.com/woijfwefw/Tai')" />
           <SettingRow icon="message" :label="t('set.feedback')" :description="t('set.feedback.d')" :keywords="t('set.feedback.kw')" clickable external @click="openUrl('https://github.com/woijfwefw/Tai/issues')" />
@@ -1193,6 +1223,12 @@ const saveText = computed(() => t(saving.value ? "set.saving" : savedFlash.value
   display: flex;
   align-items: center;
   gap: 6px;
+}
+
+.corner-n {
+  width: 18px;
+  font-size: var(--fs-base);
+  text-align: right;
 }
 
 /* ---------------------------------------------------------------- layout */

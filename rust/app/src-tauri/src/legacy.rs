@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use serde::Serialize;
 use serde_json::json;
+use tai_core::config::Config;
 use tai_core::legacy::{self, Env, ImportError, ImportMode, LegacyCandidate, LegacyStatus, PickError, Source, TaskOff};
 use tai_core::reminders;
 use tai_core::tracker::Tracker;
@@ -19,8 +20,23 @@ type R<T> = Result<T, String>;
 
 const CMD: &str = "legacy_import";
 
-/// One import at a time.
 static IMPORTING: AtomicBool = AtomicBool::new(false);
+
+/// One import or merge of apps at a time: while it lives, [`Importing::begin`] gives no other.
+pub struct Importing(());
+
+impl Importing {
+    pub fn begin() -> Option<Self> {
+        // Not `then_some`: it makes the value in any case, and dropping it would end the one that is running.
+        (!IMPORTING.swap(true, Ordering::SeqCst)).then(|| Self(()))
+    }
+}
+
+impl Drop for Importing {
+    fn drop(&mut self) {
+        IMPORTING.store(false, Ordering::SeqCst);
+    }
+}
 
 fn root(st: &State<AppState>) -> PathBuf {
     st.shared.data_dir.clone()
@@ -106,14 +122,11 @@ pub struct ImportSummary {
 /// for a fresh 2.0). A database file: the content only.
 #[tauri::command]
 pub async fn legacy_import(app: AppHandle, dir: String, mode: ImportMode) -> R<ImportSummary> {
-    if IMPORTING.swap(true, Ordering::SeqCst) {
-        return Err(coded(CMD, "busy", json!({})));
-    }
+    let Some(_one) = Importing::begin() else { return Err(coded(CMD, "busy", json!({}))) };
     let h = app.clone();
-    let r = tauri::async_runtime::spawn_blocking(move || import(&h, Path::new(&dir), mode)).await.map_err(crate::diagnostics::ipc_err("legacy_import (task)"));
-    IMPORTING.store(false, Ordering::SeqCst);
-    let r = r?;
+    let r = tauri::async_runtime::spawn_blocking(move || import(&h, Path::new(&dir), mode)).await.map_err(crate::diagnostics::ipc_err("legacy_import (task)"))?;
     if r.is_ok() {
+        let _ = app.emit(crate::CHANGED_EVENT, ());
         let _ = app.emit("tai://updated", ());
     }
     r
@@ -160,8 +173,8 @@ fn import(app: &AppHandle, dir: &Path, mode: ImportMode) -> R<ImportSummary> {
     let current = shared.config.read().clone();
     // Asked before there are more records.
     let with_settings = !merge || legacy::status(&shared.db, &root).is_ok_and(|s| s.fresh);
-    // Reminders name their targets by id: remember what those are called. A merge changes no id.
-    let targets = match if merge { Ok(None) } else { reminders::target_keys(&shared.db, &current.reminders).map(Some) } {
+    // Reminders name their targets by id: remember what those are called.
+    let targets = match reminders::target_keys(&shared.db, &current.reminders) {
         Ok(k) => k,
         Err(e) => {
             log::error!("legacy import: reminders: {e:#}");
@@ -190,7 +203,8 @@ fn import(app: &AppHandle, dir: &Path, mode: ImportMode) -> R<ImportSummary> {
     let mut config_imported = old_config.is_some();
     let mut cfg = old_config.unwrap_or_else(|| current.clone());
     let mut reminders_lost = 0;
-    if let Some(targets) = targets {
+    // A merge keeps the ids, except of apps that turned out to be another one here.
+    if report.merge.as_ref().is_none_or(|m| m.joined > 0) {
         (cfg.reminders, reminders_lost) = reminders::remap(&shared.db, current.reminders.clone(), &targets).unwrap_or_else(|e| {
             log::error!("legacy import: reminders: {e:#}");
             (vec![], current.reminders.len())
@@ -199,8 +213,8 @@ fn import(app: &AppHandle, dir: &Path, mode: ImportMode) -> R<ImportSummary> {
     if config_imported || cfg.reminders != current.reminders {
         let saved = {
             let _w = st.config_write.lock();
-            // the tray can have switched them meanwhile
-            cfg.live = shared.config.read().live.clone();
+            // the tray and the question about updates can have switched them meanwhile
+            cfg.keep_switches(&shared.config.read());
             cfg.save(&st.config_path).map(|()| shared.set_config(cfg.clone()))
         };
         match saved {
@@ -209,6 +223,9 @@ fn import(app: &AppHandle, dir: &Path, mode: ImportMode) -> R<ImportSummary> {
             Err(e) if merge => {
                 log::error!("legacy import: save config: {e:#}");
                 config_imported = false;
+                let mut kept = Config { reminders: cfg.reminders.clone(), ..current.clone() };
+                kept.keep_switches(&shared.config.read());
+                shared.set_config(kept);
             }
             Err(e) => {
                 log::error!("legacy import: save config: {e:#}");

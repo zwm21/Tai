@@ -14,6 +14,7 @@ use anyhow::Result;
 use rusqlite::{params, params_from_iter, Connection};
 use serde::Serialize;
 
+use crate::app_names::{find_app, Names};
 use crate::cat_add::{folders_of, Adder, NewCategory};
 use crate::ledger::{day_text, read_slots_as, slot_text, SlotItem, SlotKind, Slots, DAILY, SLOT_KINDS};
 use crate::rules::RuleKind;
@@ -37,6 +38,10 @@ pub struct MergeReport {
     pub seen_before: bool,
     /// Both have the same history up to this day (`yyyy-MM-dd`), or "all".
     pub same_until: Option<String>,
+    /// Apps that were joined with another one here: their names differ only by case, or one of the two databases has
+    /// merged them. Their ids are gone.
+    #[serde(skip)]
+    pub joined: i64,
     /// Rows without a readable date or an owner.
     #[serde(skip)]
     pub skipped_rows: i64,
@@ -108,10 +113,10 @@ struct Ids {
 
 impl Ids {
     fn match_up(tx: &Connection, src: &Connection, rep: &mut MergeReport) -> Result<Self> {
-        let (apps, new_apps) = match_items(tx, src, "AppModels", "Name", &["Alias", "Description", "File", "IconFile"])?;
+        let apps = match_apps(tx, src, rep)?;
         let (sites, new_sites) = match_items(tx, src, "WebSiteModels", "Domain", &["Title", "Alias", "IconFile"])?;
         let (urls, _) = match_items(tx, src, "WebUrlModels", "Url", &["Title", "IconFile"])?;
-        (rep.new_apps, rep.new_sites) = (new_apps, new_sites);
+        rep.new_sites = new_sites;
         let mut url_site: HashMap<i64, i64> = HashMap::new();
         let mut s = src.prepare("SELECT DISTINCT UrlId, SiteId FROM WebBrowseLogModels WHERE UrlId>0 AND SiteId>0")?;
         let mut rows = s.query([])?;
@@ -130,6 +135,101 @@ impl Ids {
             SlotItem::Url => self.urls.get(&id).copied().filter(|u| self.url_site.contains_key(u)),
         }
     }
+}
+
+/// Names that mean one app over two databases: they differ only by case, or one of the databases has merged one into the
+/// other. Every name leads to the one that stands for its group, in lower case.
+#[derive(Default)]
+struct SameApp(HashMap<String, String>);
+
+impl SameApp {
+    fn group(&self, name: &str) -> String {
+        let mut n = name.to_lowercase();
+        while let Some(up) = self.0.get(&n) {
+            n.clone_from(up);
+        }
+        n
+    }
+
+    fn join(&mut self, a: &str, b: &str) {
+        let (a, b) = (self.group(a), self.group(b));
+        if a != b {
+            self.0.insert(a, b);
+        }
+    }
+}
+
+/// [`match_items`] for apps. Rows here that are one app are joined first: the other database counts its time once, and
+/// so must this one, or the same file would add it again.
+fn match_apps(tx: &Connection, src: &Connection, rep: &mut MergeReport) -> Result<HashMap<i64, i64>> {
+    let (ours, theirs) = (Names::load(tx)?, Names::load(src)?);
+    let mut same = SameApp::default();
+    // Names that were merged away somewhere.
+    let mut old: HashSet<&str> = HashSet::new();
+    for names in [&ours, &theirs] {
+        for (name, id) in &names.aliases {
+            let Some(to) = names.of(*id) else { continue };
+            same.join(name, to);
+            if name != to {
+                old.insert(name);
+            }
+        }
+    }
+
+    let mut here: BTreeMap<String, Vec<(bool, i64)>> = BTreeMap::new();
+    for (id, name) in &ours.rows {
+        here.entry(same.group(name)).or_default().push((old.contains(name.as_str()), *id));
+    }
+    let mut app_of: HashMap<String, i64> = HashMap::new();
+    for (group, mut rows) in here {
+        // a name that is still in use, then the oldest row
+        rows.sort_unstable();
+        let keep = rows[0].1;
+        for (_, id) in &rows[1..] {
+            crate::app_merge::apply(tx, *id, keep)?;
+            rep.joined += 1;
+        }
+        app_of.insert(group, keep);
+    }
+
+    let texts = |c: &Connection, id: i64| {
+        c.prepare_cached("SELECT COALESCE(Alias,''), COALESCE(Description,''), COALESCE(File,''), COALESCE(IconFile,'') FROM AppModels WHERE ID=?1")?
+            .query_row([id], |r| Ok([r.get::<_, String>(0)?, r.get(1)?, r.get(2)?, r.get(3)?]))
+    };
+    let mut ids = HashMap::new();
+    // A new app gets the name that is still in use there.
+    for merged_away in [false, true] {
+        for (id, name) in theirs.rows.iter().filter(|r| old.contains(r.1.as_str()) == merged_away) {
+            let new = texts(src, *id)?;
+            let app = match app_of.get(&same.group(name)) {
+                Some(app) => {
+                    let had = texts(tx, *app)?;
+                    let v: [&String; 4] = std::array::from_fn(|i| if had[i].is_empty() { &new[i] } else { &had[i] });
+                    if (0..4).any(|i| *v[i] != had[i]) {
+                        tx.execute("UPDATE AppModels SET Alias=?2, Description=?3, File=?4, IconFile=?5 WHERE ID=?1", params![app, v[0], v[1], v[2], v[3]])?;
+                    }
+                    *app
+                }
+                None => {
+                    tx.execute("INSERT INTO AppModels (Name, Alias, Description, File, IconFile) VALUES (?1,?2,?3,?4,?5)", params![name, new[0], new[1], new[2], new[3]])?;
+                    rep.new_apps += 1;
+                    let app = tx.last_insert_rowid();
+                    app_of.insert(same.group(name), app);
+                    app
+                }
+            };
+            ids.insert(*id, app);
+        }
+    }
+    // What is recorded or imported later under a name that was merged away there goes to the same app.
+    for name in theirs.aliases.iter().map(|a| &a.0).chain(theirs.rows.iter().map(|r| &r.1)) {
+        if let Some(app) = app_of.get(&same.group(name)) {
+            if find_app(tx, name)?.is_none() {
+                tx.execute("INSERT INTO AppAliasModels (Name, AppID) VALUES (?1,?2)", params![name, app])?;
+            }
+        }
+    }
+    Ok(ids)
 }
 
 /// Find every named row of `table` here, or add it; of a row that is here only the empty `fill` columns are written.
@@ -269,7 +369,8 @@ impl Side {
                 let slot = (item, r.get(1)?);
                 let (seen, given): (i64, i64) = (r.get(3)?, r.get(4)?);
                 let e = out.books.entry(r.get(2)?).or_insert_with(|| vec![Book::new(); n])[k].entry(slot).or_default();
-                *e = (e.0 + seen, e.1 + given);
+                // two apps there can be one here
+                *e = ((e.0 + seen).min(kind.cap), (e.1 + given).min(kind.cap));
                 if given != 0 {
                     *out.given[k].entry(slot).or_default() += given;
                 }

@@ -191,6 +191,9 @@ export interface LegacyImportResult {
 
 /** What to clear: everything, or first to last day (yyyy-MM-dd). */
 export type ClearScope = { kind: "all" } | { kind: "range"; start: string; end: string };
+/** Merging an app into another one: seconds of both before and of the one that stays afterwards (less than the sum when
+ *  they overlap), window titles that move, and its category (0 = none) and icon afterwards. */
+export interface AppMerge { source: number; target: number; total: number; titles: number; categoryId: number; iconFile: string }
 export interface AppClear { seconds: number; linkSeconds: number; days: number }
 /** `siteIds`: the website, then its sub-domains; `subdomains`: how many of those have time. */
 export interface SiteClear { seconds: number; siteIds: number[]; subdomains: number }
@@ -201,7 +204,8 @@ export interface RulePreview { matched: number; hits: RuleHit[] }
 export interface SavedCategory { id: number; moved: number[] }
 
 /** A published version newer than the running one, and its download page (检查更新). */
-export interface Release { version: string; url: string }
+/** A newer version. `notes` = Markdown in both languages (lib/notes.ts); `told`: its dialog was open already. */
+export interface Update { version: string; url: string; notes: string; current: string; told: boolean; skipped: boolean }
 
 export interface Link { Name: string; ProcessList: string[] }
 /** App and site categories are separate tables: `category` = app category, `siteCategory` = site category. */
@@ -267,6 +271,10 @@ export interface Config {
     UiZoom: number;
     /** UI font: "" = built-in, "system-ui" = the font Windows uses, else a font family name (new in 2.0). */
     FontFamily: string;
+    /** Corner radius of a card in px, 0–16, default 8; everything else keeps its proportion to it (lib/corners). */
+    CornerSize: number;
+    /** Squircle corners instead of circular ones (default false). */
+    IsSquircle: boolean;
     /** Ask GitHub for the latest version after starting, at most once a day (new in 2.0, default false). */
     CheckUpdateOnStart: boolean;
     /** UI language: a code of `langs` (i18n), "" = the one Windows uses (new in 2.2). */
@@ -668,8 +676,8 @@ function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   return invoke<T>(cmd, args);
 }
 
-/** Bumped when records were deleted or apps / websites moved to another category: numbers of past days change then,
- *  which nothing else does. Part of the key of every cache of past days (overview/load.ts). */
+/** Bumped when records were deleted, apps merged or apps / websites moved to another category: numbers of past days
+ *  change then, which nothing else does. Part of the key of every cache of past days (overview/load.ts). */
 export const dataGen = ref(0);
 async function change<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   const r = await call<T>(cmd, args);
@@ -683,7 +691,7 @@ export const api = {
   setPaused: (paused: boolean) => call<Status>("set_paused", { paused }),
   config: () => call<Config>("get_config"),
   uiLanguage: () => call<UiLanguage>("ui_language"),
-  /** Everything but `Live`. */
+  /** Everything but `Live` and `General.CheckUpdateOnStart`. */
   saveConfig: (config: Config) => call<void>("save_config", { config }),
   setLive: (patch: Partial<Live>) => call<Live>("set_live", { patch }),
   reminderState: (rules: Reminder[]) => call<ReminderState>("reminder_state", { rules }),
@@ -709,6 +717,10 @@ export const api = {
   /** What clearApp would delete. */
   clearAppPreview: (appId: number, scope: ClearScope) => call<AppClear>("clear_app_preview", { appId, scope }),
   clearApp: (appId: number, scope: ClearScope) => change<AppClear>("clear_app", { appId, scope }),
+  /** What mergeApp would give. */
+  appMergePreview: (source: number, target: number) => call<AppMerge>("app_merge_preview", { source, target }),
+  /** `source` is gone afterwards. The page hears of it by `tai://changed` (store.ts). */
+  mergeApp: (source: number, target: number) => call<AppMerge>("merge_app", { source, target }),
   appIgnoreState: (process: string, exePath: string) => call<IgnoreState>("app_ignore_state", { process, exePath }),
   appsIgnored: (apps: [string, string][]) => call<boolean[]>("apps_ignored", { apps }),
   setListEntry: (list: ListName, value: string, on: boolean) => call<void>("set_list_entry", { list, value, on }),
@@ -849,9 +861,15 @@ export const api = {
   openUrl: (url: string) => call<void>("open_url", { url }),
   quit: () => call<void>("quit"),
   /** Ask GitHub now; null = up to date. */
-  checkUpdate: () => call<Release | null>("check_update"),
+  checkUpdate: () => call<Update | null>("check_update"),
   /** The newer version found by the last check after starting (no request); null while that check is off. */
-  knownUpdate: () => call<Release | null>("known_update"),
+  knownUpdate: () => call<Update | null>("known_update"),
+  updateTold: (version: string) => call<void>("update_told", { version }),
+  skipUpdate: (version: string) => call<void>("skip_update", { version }),
+  /** Whether to ask about 启动时检查更新 now; true only once. */
+  askUpdateCheck: () => call<boolean>("ask_update_check"),
+  /** 启动时检查更新; `saveConfig` does not change it. */
+  setUpdateCheck: (on: boolean) => call<void>("set_update_check", { on }),
   /** Write a frontend error / warning to the log file (the backend clips and rate-limits it). */
   logFrontend: (level: "error" | "warn" | "info", message: string) => call<void>("log_frontend", { level, message }),
   /** Version, system, switches (counts only) and the last 200 log lines, for 复制诊断信息. */

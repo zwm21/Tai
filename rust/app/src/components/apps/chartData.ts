@@ -4,7 +4,7 @@ import { onBeforeUnmount, ref, shallowRef, watch, type Ref } from "vue";
 import type { Router } from "vue-router";
 import { tn } from "../../i18n";
 import { dateText } from "../../i18n/fmt";
-import { api, type App, type CatalogKind, type WebSite } from "../../lib/api";
+import { api, dataGen, type App, type CatalogKind, type WebSite } from "../../lib/api";
 import { displayName, siteName } from "../../lib/actions";
 import { logError } from "../../lib/errlog";
 import { periodIn, periodName, periodRef } from "../../lib/period";
@@ -129,8 +129,8 @@ export const uid = (p = "tc") => `${p}${++uidN}`;
 
 // ------------------------------------------------------------------ loader
 
-/** Loads when `key()` changes and on the tracker tick while `live()` (once more after that has ended). Keeps the
- *  previous data while reloading. */
+/** Loads when `key()` changes, when records were deleted or merged, and on the tracker tick while `live()` (once more
+ *  after that has ended). Keeps the previous data while reloading. */
 export function useChartData<T>(key: () => string, load: () => Promise<T>, live: () => boolean) {
   const data = shallowRef<T | null>(null) as Ref<T | null>;
   const loading = ref(false);
@@ -166,6 +166,10 @@ export function useChartData<T>(key: () => string, load: () => Promise<T>, live:
       if (live() || loadedLive) void run();
     },
   );
+  watch(dataGen, () => {
+    const n = ticket;
+    setTimeout(() => n === ticket && !dead && void run(), 200);
+  });
   onBeforeUnmount(() => (dead = true));
   return { data, loading, failed, reload: run };
 }

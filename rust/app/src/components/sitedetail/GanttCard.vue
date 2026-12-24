@@ -8,6 +8,7 @@ import { t, th, tn } from "../../i18n";
 import { dateText } from "../../i18n/fmt";
 import type { DetailGantt, GanttRow } from "../../lib/api";
 import { hideTip, showTip, tip, tipRow, tipSub, tipTitle } from "../../lib/charts";
+import { corner } from "../../lib/corners";
 import { dur, hourWord, md, isPeriodWindow, periodWithin, rollingDays } from "../../lib/detail";
 import { state } from "../../lib/store";
 import { parseYmd, type Sel } from "../../lib/time";
@@ -220,7 +221,7 @@ function click(row: ReturnType<typeof geo>["rows"][number]) {
             <text v-if="G.M === 'month' && row.showLab" :class="['ax', { b: row.wkend }]" :x="G.LBL - 6" :y="row.yc + 3.5" text-anchor="end">{{ rowLabel(row.r) }}</text>
             <text v-else-if="G.M !== 'month'" :class="row.dim ? 'ph' : ['nm', { b: row.big }]" x="0" :y="row.yc + 4">{{ rowLabel(row.r) }}</text>
             <template v-for="s in row.segs" :key="s.x0">
-              <rect :x="s.x0" :y="row.yc - row.bh / 2" :width="s.x1 - s.x0" :height="row.bh" :rx="Math.min(row.bh / 2, 5)" :fill="s.fill" :opacity="row.op" />
+              <rect :x="s.x0" :y="row.yc - row.bh / 2" :width="s.x1 - s.x0" :height="row.bh" :rx="corner(Math.min(row.bh / 2, 5))" :fill="s.fill" :opacity="row.op" />
               <text v-if="s.txt" :class="['inl', { dk: s.dk }]" :x="(s.x0 + s.x1) / 2" :y="row.yc + 3.8" text-anchor="middle">{{ s.txt }}</text>
             </template>
             <circle v-for="dt in row.dots" :key="dt.cx" :cx="dt.cx" :cy="row.yc" :r="dt.r" :fill="mix(color, 60)" :opacity="row.op" />

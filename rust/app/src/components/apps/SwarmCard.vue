@@ -12,6 +12,7 @@ import { t as tx, tn } from "../../i18n";
 import { type CatalogKind } from "../../lib/api";
 import { chartWindow, durShort, LS_KEYS } from "../../lib/catalog";
 import { hideTip, showTip, textPx, tip, tipIconTitle, tipRow } from "../../lib/charts";
+import { corner } from "../../lib/corners";
 import { state } from "../../lib/store";
 import type { Sel } from "../../lib/time";
 import { openItem, periodFacts, usageOf, useChartData, windowIn, windowWord, type Item } from "./chartData";
@@ -208,7 +209,7 @@ const open = (it: Item) => openItem(router, it.kind, it.id, props.sel);
         <template v-for="L in [layout(w, h)]" :key="'l'">
           <svg class="sw" :width="w" :height="h">
             <template v-for="z in L.zs" :key="z.k">
-              <rect v-if="z.k === 0" :x="z.xa - 6" :y="TOPZ - 6" :width="z.xb - z.xa + 6" :height="L.base - TOPZ + 6" rx="5" class="zone" />
+              <rect v-if="z.k === 0" :x="z.xa - 6" :y="TOPZ - 6" :width="z.xb - z.xa + 6" :height="L.base - TOPZ + 6" :rx="corner(5)" class="zone" />
               <line v-else :x1="z.xa" :x2="z.xa" y1="0" :y2="L.base" class="zl" />
               <text class="rv" :x="z.xa + (z.k === 0 ? 0 : 6)" y="11">
                 <tspan class="m">{{ z.head.name }}</tspan>
