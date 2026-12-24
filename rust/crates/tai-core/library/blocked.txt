@@ -1,0 +1,64 @@
+# Domains that may not get into the library: torrent sites, shadow libraries, unlicensed comics, novels, films and music.
+# Only the start of the SHA-256 of each domain is kept, so this file is no list of such sites. The build compares every entry and
+# the domains above it. allowed.txt holds the exceptions. The first part is our own (tools/build.py --block), the second one is made
+# by tools/build.py --filter from github.com/v2fly/domain-list-community, which has this licence:
+# MIT License
+# Copyright (c) 2018-2019 V2Ray
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the "Software"), to deal
+# in the Software without restriction, including without limitation the rights
+# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+# copies of the Software, and to permit persons to whom the Software is
+# furnished to do so, subject to the following conditions:
+# The above copyright notice and this permission notice shall be included in all
+# copies or substantial portions of the Software.
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+# SOFTWARE.
+#
+00eace97b9 02c2d6a435 0384f3a8d5 05a02945d1 089d09fa85 09b063cbe2 0c10e87393 0dc372f4ab 0fe4c3ff46 11d57716b1 136ffa095a 13d2aba617 167f0322e7 19a72882da
+1a4697e0dd 1b157aca86 1c23782884 1fb992176c 24d5019b0b 292a9d19d9 2a4d4a60f0 2bc23724e7 2cbac56131 2dd07634bf 2f6e2e7768 3435b05d78 38f4ba33d6 397f3874d4
+39ed88c8e3 3a87a8797c 3aab75c2d4 442b963ab2 44f34002bd 4868b63f7d 48fa72bd64 4912f71664 4a0435870d 4cc0e73bbe 4fdbff9b38 53fd3ddb93 56da903636 588cc16bc0
+63e1359ee0 64e503b68c 6712f14842 6a4ff5ffce 6f8f7ee8f2 7153fd5a9b 7386aff2a5 7535cf4345 75c94cb854 75f6adad49 76cb560f9f 793d8aed3e 7ac25d1940 7b62766775
+8122782582 87256547ee 8790659dff 8924d6d830 8c42ca5473 8d9b620c2c 907a01f814 950a7329d2 95e6e53c95 9693158705 991590f923 9b08a2965a 9cccf5c06e 9d80cd010b
+a0c525bc7a a341da283e a585b0c0df a6e4f5247e a7755483ea a81bb2eef5 a90b91ed58 a97654585c ac12b8f5ae ae73b1b1e8 b27f644536 b349971101 b5698aa330 b9e20e1f07
+bac2fc50f5 bbd4cbb3d7 bded78f169 bf57d32131 c02694eff0 c05c57bd1e c11be420c0 c2ac7ed856 c4e62798ff c549707bbd c7579316d1 c82b2d5680 c8b61901f8 cb7818439f
+cba341f0f7 cd9c0283a4 cdfae442e6 cf523f8a3e cfdc0e5492 cfe0dc7ed1 d26fcab2cd d3e584dc50 d972b8b598 d9c24c66f6 db2e0259a3 db70706445 dd297db503 de68ba3224
+df112e7a3d df2514c0c5 e05d0b3ae8 e2e9bb2f87 e37c34e074 e467ab27f1 e4bd04e043 e507aff606 eab16f6532 eabd3342a9 eae84474d2 ee5ca6f394 f21c330463 f3ea3b4e27
+fb85b991a9 fb872e8468 fbfc03f9fb fcfae5d960 ff45c1b12b
+#
+0000e86fde 00030a3e85 006252359b 0076d853f5 00cc8ec0f7 00f65fb953 012d3ecb03 01671054e6 01d9d197e8 01dffdf4a8 021b56720a 023d73ceac 032d883742 032ef4abd8
+04036468bd 042fa4e9cc 05b66aba38 05bb692416 05c0c3861e 068476bcbd 07299c0c38 0793987e59 08525c8902 08f32b6e72 09b063cbe2 0a51038311 0c2d260ed1 0ccefe83bf
+0f6bebe2fb 0f6fadfc43 1103f19c94 11449246d3 114c029958 11af193698 12694395cc 1357ede65b 1568ca1b7b 159afc4853 1668739916 17c3792aeb 1897d450b0 19d132e6c6
+1a4697e0dd 1d641942cc 1dc8c2696a 1e2a2ddbb4 1e6bc882fa 1e8c46d6bb 1ebc2de598 1f3294b499 1f611bc661 1f61908388 1fc683ae12 1fe4f81ec4 1ff040b706 20564a16bb
+238ddbc324 23ffadc639 24d45fa019 24e70c30f2 25a5021984 2617aaff9d 263872cf4e 263d201b99 26efd41269 27076a2376 277a4e38a4 279cc1f5d8 27f0857667 2837921e45
+29cdf89ef1 2a4d4a60f0 2a4e5696c1 2ad16b44d3 2b8fe6d64b 2bfdd1e1e6 2c22c2268d 2ce0558b82 2d09cdfcc5 2d1111ebd0 2d638934b9 2dec4c4919 2e9c8a8c1b 2f2d238f9b
+3070158b9f 31480d9bcd 31599be5a5 315f690397 31cc51ee5f 32386670f1 32d85b22dc 331c1f63aa 333d72d5f1 35d062282f 35f3ab1ae0 37a8625a2e 37f6bba7a4 38975520dc
+39178062a0 397f3874d4 39ed88c8e3 3a1b529f3a 3a1f1170f2 3c6c99b60d 3e84ff18e7 3eacbbdd7d 3ed2e5f347 3f38d9f8a9 4011dce829 40501291fe 406648afe6 4184a2a02f
+4222227a92 4282d5de82 438d0fad40 443c85a81b 44f34002bd 456c10f801 45d46696ab 45e667bbaa 46850787c0 48495277fc 48c45472f3 4a9ddfcec6 4ae94c622b 4af29f27d4
+4b75412476 4c52b1bacf 4c6cd4ceaa 4c9d1f4166 4d3307578f 4d7458b3c7 4d7e8c8a19 4d84d4f208 4dca89da95 4f331321af 4f7c62de55 4f9c94df3f 4fdbff9b38 5022fa914f
+5115ae540e 5350e38ddc 53fd3ddb93 547c546639 54ba153063 569c9d446b 56a03cfcd1 570689fdb7 5712d593f1 572db9970d 5754246fd0 57dbeb4bd6 58f052ba35 591a42e4b0
+5959432392 5989b4c7e5 5b8b8bcef7 5c8c9816a6 5d81bfd46b 5db8aa10ef 5e7f52d1e8 5e926b46cd 5ecff9cfa7 5f3cf56260 604a418b6b 613aaa7774 619e51b143 621f1b21b2
+62decfb367 62ed6d9fc4 63c5489af8 640842002b 64b79cfd01 652266c564 660aa551d8 66533ddbb3 67cf05b796 68733bad21 694d15cca3 69edfa9862 6aa389332e 6aa5b158ac
+6ab5fb91d9 6b1390df2f 6c818e8867 6d5fa39aa6 6d75432797 6e33eec72e 6f42bdd09c 70a426e287 7138ac0dcc 716bb3d357 7386aff2a5 73ab57f9cc 73c4d1f472 741214d083
+741276f2df 7463b9db98 74d95545c2 754474b032 758f76be97 76cb560f9f 7878b05519 787d49f4cc 789a4c06b8 78a0dce68f 79cfe704ac 7a0cd689b6 7a2573e1ee 7a8bb89cc9
+7aa0435093 7aea567a06 7b483d4796 7be404e42f 7c94bc1643 7cfecca5ab 7d75a0c98d 7e18ebb19f 7e3e27330c 7f4bab8877 7f59777f35 8122782582 81a9948fce 82ff468e2d
+833b36052f 84170566e7 84fc9504a9 86ec10ebe5 87a5e513d5 87fe06c62b 885a7b8126 89d807a22d 8accffcd6f 8b45646736 8b9d0f90cd 8bc9286fc6 8df572aba9 8f1bf90952
+8f8d18f48d 8f92049720 8fb3010996 92cd991d1d 92ddba9313 946b27e598 94c485c6bb 950a279736 951692283a 95381e9e78 956e1fb907 958b3c8cab 96bb1dad0e 9747509e3f
+97f539f764 9888944537 989da8def2 99d9fbbc73 9b08a2965a 9c347930e6 9c828e3d70 9e128d3465 9e13e081ea 9fe9ae279d a0023f2c04 a2e0808e4d a33e441deb a341da283e
+a36b08ea58 a382a69df8 a39aa20485 a4124f6822 a450c580d6 a4709e0fc4 a5079f2121 a52e9e8ad3 a5921699dd a5d5b08674 a60615008d a692b78d8f a6d630b7f6 a6e4f5247e
+a6fbdd765f a789b52789 a78b539f8c a811aea508 a84916e74b ab3250dbf9 abe4b6e5e4 ac553259de acedd21f81 acf6f58bc3 ad9afd2b9c adbc1a4692 adebe33e45 ae4fef32e0
+af90d788e2 b07c0d5f08 b100ef4724 b13d85018c b1e682627e b312d76789 b4c46ce76a b505c03074 b5698aa330 b5ab83a7c3 b611d1f9ea b6af25c73e b73fbbfa09 b777f04c68
+b90527f33f b92f8fb257 b98d579a08 b99a7b7151 b99c355ef4 bac2fc50f5 bc8a16ba20 bcfa25ce4b bd372aee85 bd70bba0f1 bd73fd55aa bf1b0812a2 bf21f45090 bf57d32131
+c02c867d3e c08f33dbce c11be420c0 c14c77b337 c22939d31e c27f7516b6 c2f3229190 c3cd85a5db c549707bbd c55721ec73 c598a39470 c5aae6ad30 c606d9e712 c75e184cfa
+c7c07cb859 c890d1a609 c8b61901f8 c9c53817b7 ca5f53eefa caaead72c2 cbfdf73a76 cc38932288 cd9c0283a4 cdc390f892 cff4db4eb8 d0bfe6d4ea d1864bb715 d1ed0ec91b
+d4f482ea1f d4fa3eda8e d5a9593067 d886e7d0ea d8b6be8b11 d905ad1ea5 d90b196fbb d90c02fad4 d9286b997f d944d9d03b d970db3c62 d9776a220d d9b4b8c831 d9eb3b8b84
+dab942b925 dac5a81290 dae857da45 db5378fdcc db84f6a3d6 dbb806c952 dd2f6d0325 dd7d91c1ef de4639f5c7 df2514c0c5 dfda36127d e05d0b3ae8 e0f55b0960 e12fa4daf2
+e22f484bcc e2740aaca7 e2864758a6 e2a7dfddc8 e3457ffb47 e3a1da4126 e4198d4448 e4bd04e043 e514f97c3f e5e2d743d2 e8db241b88 e8e8f30116 e91442a446 e98023f264
+ea41b2b5af eaa90592a5 eae1a75664 eae571a374 eae5b5b442 eb78b11790 ebcf65b80f ec32a4ae70 ec5a76e6ff ed044931a6 ed47b8abf1 ee6f586d14 eebea7ccdf ef008cfa4c
+ef02f63b12 ef0b1bdcb6 ef84c976c6 efbd76c5eb efbf62e293 f01e35a707 f02324257a f1f6f26e44 f4906c1db7 f5e1947c17 f620064326 f6911a0ed7 f69fd98acf f90c5f42af
+f91c6dcdb6 f9e702c54d fa217bfb75 fb85b991a9 fbabffd51d fbdfb5b1ae fbfc03f9fb fcd4b93f19 fdaf5bb648 ff082fdab8 ffe8a43291 ffff49a7cd

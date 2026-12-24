@@ -98,7 +98,7 @@ async function load(silent = false) {
       autoAnchor = false;
       const last = r.facts.last ? r.facts.last.slice(0, 10) : "";
       const rg = rangeOf(sel.value.period, sel.value.anchor, sel.value.end);
-      if (last && parseYmd(last) < rg.start && r.period.total <= 0) {
+      if (last && parseYmd(last) < rg.start && r.period.total <= 0 && !r.backTime.period) {
         jumped.value = sel.value;
         jumping = true;
         anchor.value = parseYmd(last);
@@ -195,7 +195,7 @@ const idH = computed(() => {
   const FT = narrow.value ? 22 : 24;
   const PRH = narrow.value ? 24 : 26;
   const head = 176 - (narrow.value ? 14 : 0);
-  const nf = identityFacts(d.value.facts, false, d.value.linked?.total ?? 0).length;
+  const nf = identityFacts(d.value.facts, false, d.value.linked.total, d.value.backTime.total).length;
   let h1 = head + nf * ROWH + 6;
   h1 = Math.min(h1, H - 8 - (HD + FT + 8 + 3 * PRH));
   h1 = Math.max(h1, H - 8 - (HD + FT + 8 + Math.max(1, d.value.co.rows.length) * (PRH + 4)));
@@ -249,7 +249,7 @@ const jumpWord = computed(() => t(`period.back.${period.value === "custom" ? "ye
       <div ref="left" class="lc">
         <template v-if="d">
           <div class="idw" :style="{ height: idH ? idH + 'px' : undefined }">
-            <IdentityCard :app="d.app" :facts="d.facts" :linked="d.linked?.total ?? 0" :ig="ig" :sel="sel" :titled="titled" @changed="onChanged" @cleared="onCleared" />
+            <IdentityCard :app="d.app" :facts="d.facts" :linked="d.linked.total" :back="d.backTime.total" :ig="ig" :sel="sel" :titled="titled" @changed="onChanged" @cleared="onCleared" />
           </div>
           <div class="cow">
             <CoCard :sel="sel" :co="d.co" :apps="d.apps" :busy="busy" />
@@ -272,6 +272,7 @@ const jumpWord = computed(() => t(`period.back.${period.value === "custom" ? "ye
             :lane-kind="d.laneKind"
             :apps="d.apps"
             :sites="d.sites"
+            :back="d.backTime.period"
             :jump="jumpText"
             :jump-back="jumpWord"
             :busy="busy"

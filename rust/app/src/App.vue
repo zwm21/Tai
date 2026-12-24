@@ -1,22 +1,26 @@
 <script setup lang="ts">
 import TopBar from "./components/TopBar.vue";
-import SideNav from "./simple/SideNav.vue";
 import ModeDialog from "./components/ModeDialog.vue";
 import Overlay from "./components/Overlay.vue";
 import LegacyImport from "./components/LegacyImport.vue";
 import NewCategoryHost from "./components/NewCategoryHost.vue";
 import MergeDialog from "./components/MergeDialog.vue";
 import ReminderDialog from "./components/ReminderDialog.vue";
+import SortDialog from "./components/SortDialog.vue";
+import ResortDialog from "./components/ResortDialog.vue";
 import UpdateDialog from "./components/UpdateDialog.vue";
 import { isTauri } from "./lib/api";
 import { mergeReq } from "./lib/mergeApps";
 import { simple } from "./lib/mode";
 import { reminderReq } from "./lib/reminders";
+import { resortOpen, sortReq } from "./lib/sorting";
 import { watchTitleNotice } from "./lib/titles";
 import { updateReq, watchUpdates } from "./lib/update";
-import { computed, ref, watch } from "vue";
+import { computed, defineAsyncComponent, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
+// 极简 is a window of its own, with its own navigation, menus and messages.
+const Shell = defineAsyncComponent(() => import("./simple/Shell.vue"));
 // The page scroller is .content (not the window), so vue-router's scrollBehavior cannot reset it.
 // Reset it on a page change, before the new page mounts (Settings then jumps to its #section).
 const content = ref<HTMLElement | null>(null);
@@ -38,23 +42,28 @@ watch(
 
 <template>
   <div class="shell">
-    <TopBar />
-    <div class="body">
-      <SideNav v-if="simple" />
-      <main ref="content" class="content" :class="{ fit }">
-        <router-view v-slot="{ Component, route }">
-          <!-- keyed by path: query-only changes (?p=&d=, ?k=) update the page in place instead of remounting it.
-               No leave transition: it would leave the top bar without the page's title and period controls until it ends. -->
-          <component :is="Component" :key="route.path" class="page-in" />
-        </router-view>
-      </main>
-    </div>
-    <Overlay />
+    <Shell v-if="simple" />
+    <template v-else>
+      <TopBar />
+      <div class="body">
+        <main ref="content" class="content" :class="{ fit }">
+          <router-view v-slot="{ Component, route }">
+            <!-- keyed by path: query-only changes (?p=&d=, ?k=) update the page in place instead of remounting it.
+                 No leave transition: it would leave the top bar without the page's title and period controls until it ends.
+                 `one`: a page of 极简, on its way out after the mode was changed. -->
+            <component :is="Component" v-if="!route.meta.one" :key="route.path" class="page-in" />
+          </router-view>
+        </main>
+      </div>
+      <Overlay />
+    </template>
     <LegacyImport />
     <ModeDialog v-if="isTauri" />
     <NewCategoryHost />
     <ReminderDialog v-if="reminderReq" />
     <MergeDialog v-if="mergeReq" />
+    <SortDialog v-if="sortReq" />
+    <ResortDialog v-if="resortOpen" />
     <UpdateDialog v-if="updateReq" :key="updateReq.version" />
   </div>
 </template>

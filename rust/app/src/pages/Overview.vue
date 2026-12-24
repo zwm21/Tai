@@ -1,28 +1,31 @@
 <script setup lang="ts">
 // 概览 · design/13-header-insights.md §8 (chosen layout, authoritative) over 12-dense-varied.md / 11-shadcn-bento.md.
-// 8 cards, 8 questions; 12 columns × 3 equal rows, gap 8, padding 12, no header row (the period title goes to
-// #tb-title and PeriodNav to #tb-period in the top bar):
+// 8 cards, 8 questions; 12 columns × 3 equal rows and the timeline, gap 8, padding 12, no header row (the period title
+// goes to #tb-title and PeriodNav to #tb-period in the top bar):
 //
 //   base 1360–1599            narrow < 1360               wide ≥ 1600
 //   A A A A A I I I I B B B   A A A A A I I I I B B B     A A A A A I I I I B B B
 //   E E E E E F F F F D D D   E E E E E E F F F D D D     F F F F F E E E E D D D
-//   N N N N N M M M M D D D   N N N N N N M M M D D D     N N N N N M M M M D D D
+//   N N N N N F F F F D D D   N N N N N N F F F D D D     N N N N N N N N N D D D
+//   T T T T T T T T T T T T   T T T T T T T T T T T T     T T T T T T T T T T T T
 //
+// Without websites N takes the place under F in every size (`flat`).
 // A 屏幕时间 = bars stacked by category (#441; range 今天|7天|30天|90天), I 洞察 = ranked text lines (components/overview/insights.ts),
 // B 分类 = 今天/平时 100% strip + category rows (CategoryStrip, §9.4), E 时段热力 = square grid (cell size from the card, never stretched: "热力图太宽"), F 网站 = treemap,
-// D 应用排行 = meter list (a short list shrinks to its rows and 什么时候用的 = app lanes fills the column, §9.6), N 应用走势 · 近 8 周 = bump line, M 近 12 月 = bars.
+// D 应用排行 = meter list (a short list shrinks to its rows and 什么时候用的 = app lanes fills the column, §9.6), N 应用走势 · 近 8 周 = bump line, T 时间线 = one day from left to right (#243).
 // Item colours = icon colours (lib/iconColor), category colours only in A and B. No focus, rings, goals or productivity.
 // URL state: ?r=week, ?d=yyyy-MM-dd.
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { t as tx, tn } from "../i18n";
 import { cap } from "../i18n/core";
-import { clockWord, dateRange, dateText } from "../i18n/fmt";
+import { clockWord, dateRange, dateText, dayAxis } from "../i18n/fmt";
+import { usageNow } from "../lib/dayStart";
 import { api, dataGen, type App, type CategoryBucket, type WebSite } from "../lib/api";
 import { state, fail } from "../lib/store";
 import { appMenu, displayName, siteMenu } from "../lib/actions";
 import { parseYmd, rangeOf, selFromQuery, selToQuery, sameSelQuery, today, ymd, type Period } from "../lib/time";
-import { hourRange, tip, tipAppRow, tipTitle, type CalloutContent, type CalloutFn } from "../lib/charts";
+import { hourRange, tip, tipAppRow, tipTitle, type CalloutContent } from "../lib/charts";
 import { iconColor, itemColor } from "../lib/iconColor";
 import PeriodNav from "../components/PeriodNav.vue";
 import Icon from "../components/Icon.vue";
@@ -32,8 +35,8 @@ import { REST_ID } from "../components/charts/TreemapChart.vue";
 import HourPopover from "../components/overview/HourPopover.vue";
 import { catInfos } from "../lib/categories";
 import { daysBetween, rangeFor, sd, sum, type CRange, type Mode } from "../components/overview/data";
-import { dayId, dayTitle, deltaOf, durShort, md, pctOf, rangeTitle, signedDur, siteLabel, weekId, weekTitle, weekdayOf, wordsOf, MIN_HOUR_SEC } from "../components/overview/fmt";
-import { clearCaches, loadBento, loadInsightExtra, monthsBack, type BData, type InsightExtra } from "../components/overview/load";
+import { dayId, dayTitle, deltaOf, durShort, md, pctOf, rangeTitle, signedDur, siteLabel, weekId, weekTitle, weekdayOf, wordsOf } from "../components/overview/fmt";
+import { clearCaches, loadBento, loadInsightExtra, type BData, type InsightExtra } from "../components/overview/load";
 import { buildInsights, markShown, type Insight, type InsightResult } from "../components/overview/insights";
 import BCard from "../components/overview/BCard.vue";
 import { catBars, slotRows, slotTitle, unitFor, type CatUnit } from "../components/overview/catBars";
@@ -52,7 +55,7 @@ import CardRange from "../components/overview/CardRange.vue";
 import SiteHourPopover from "../components/web/HourPopover.vue";
 import InsightBlock from "../components/overview/InsightBlock.vue";
 import AppBump, { type BumpLane } from "../components/overview/AppBump.vue";
-import MonthBars, { type MonthBar } from "../components/overview/MonthBars.vue";
+import TimelineCard from "../components/overview/TimelineCard.vue";
 
 const route = useRoute();
 const router = useRouter();
@@ -110,30 +113,34 @@ const layout = computed(() => (vw.value >= 1600 ? "wide" : vw.value >= 1360 ? "b
  *  and what a bar stands for are only there */
 /** 时段热力 shows many rows (年 / long 自定义): the card reports the height its rows need (px, 0 = none) and the middle
  *  grid row gets it, as far as the top / bottom rows keep the height they need to read normally (owner: "年度时间就太小了，
- *  看看如何动态调解", §9.8.8): mid = clamp(even third, need, inner − 2 gaps − TOP_MIN − BOT_MIN) */
+ *  看看如何动态调解", §9.8.8): mid = clamp(even third, need, inner − 2 gaps − TOP_MIN − BOT_MIN), where `inner` has no timeline in it */
 const heatNeed = ref(0);
 const ovEl = ref<HTMLElement>();
 const { h: ovH } = useSize(ovEl);
 const ROW_GAP = 8;
+/** height of the timeline */
+const lineH = computed(() => (vh.value <= 800 ? 74 : 84));
 /** least height the top / bottom rows keep when the heat row grows. Short windows (≤ 800px tall, e.g. 1080×720 or
  *  1366×768) let them give more, since their cards already run compact there (no descriptions) and a 年 view of
  *  12 rows otherwise gets ~12px rows (audit: "年度时间就太小了" still at 1080) */
 const rowMins = computed(() => (vh.value <= 800 ? { top: 172, bot: 150 } : { top: 210, bot: 190 }));
 const rowsStyle = computed(() => {
-  const inner = ovH.value - 24; // .ov padding 12 + 12
+  const line = `${lineH.value}px`;
+  const thirds = { gridTemplateRows: `repeat(3, minmax(0, 1fr)) ${line}` };
+  const inner = ovH.value - 24 - ROW_GAP - lineH.value; // .ov padding 12 + 12
   const even = (inner - 2 * ROW_GAP) / 3;
-  if (!(heatNeed.value > even) || inner <= 0) return undefined;
+  if (!(heatNeed.value > even) || inner <= 0) return thirds;
   const TOP_MIN = rowMins.value.top;
   const BOT_MIN = rowMins.value.bot;
   const mid = Math.max(even, Math.min(heatNeed.value, inner - 2 * ROW_GAP - TOP_MIN - BOT_MIN));
-  if (mid <= even) return undefined;
+  if (mid <= even) return thirds;
   const rest = inner - 2 * ROW_GAP - mid;
   // what is left: top : bottom ≈ 1 : 0.88, never under their minimums (fr values keep the sum exact)
   const bot = Math.max(BOT_MIN, Math.round((rest * 0.88) / 1.88));
   const top = Math.max(TOP_MIN, rest - bot);
-  return { gridTemplateRows: `minmax(0, ${top}fr) minmax(0, ${mid}fr) minmax(0, ${rest - top}fr)` };
+  return { gridTemplateRows: `minmax(0, ${top}fr) minmax(0, ${mid}fr) minmax(0, ${rest - top}fr) ${line}` };
 });
-const compact = computed(() => vw.value < 1200 || (vh.value - 44 - 24 - 16) / 3 < 225);
+const compact = computed(() => vw.value < 1200 || (vh.value - 44 - 24 - 3 * ROW_GAP - lineH.value) / 3 < 225);
 
 // ------------------------------------------------------------------ data
 const r = ref(curRange());
@@ -178,7 +185,7 @@ async function load(silent = false) {
     loaded.value = true;
     resolveIcons(d);
     loadCatNorm(rr, d).then((n) => s === ticket && (catNorm.value = n), () => s === ticket && (catNorm.value = { cut: new Map(), full: new Map(), n: 0 }));
-    const x = await loadInsightExtra(rr, d, webEnabled.value, firstHourOf);
+    const x = await loadInsightExtra(rr, d, webEnabled.value);
     if (s === ticket) extra.value = x;
   } catch (e) {
     if (s === ticket) fail(e);
@@ -186,12 +193,6 @@ async function load(silent = false) {
     clearTimeout(t);
     if (s === ticket) dim.value = false;
   }
-}
-function firstHourOf(day: string, hours: Map<string, number[]>): number | null {
-  const h = hours.get(day);
-  if (!h) return null;
-  const i = h.findIndex((v, k) => k >= 5 && v >= MIN_HOUR_SEC);
-  return i < 0 ? null : i;
 }
 /** resolve icon colours of everything on screen, then re-colour once */
 function resolveIcons(d: BData) {
@@ -313,7 +314,7 @@ async function pickACustom(c: { s: string; e: string }) {
   }
 }
 const hourlyA = computed(() => !isWeek.value && aRange.value === "p");
-const nowHour = computed(() => (r.value.live && !isWeek.value ? new Date().getHours() : 23));
+const nowHour = computed(() => (r.value.live && !isWeek.value ? usageNow().getHours() : 23));
 const dayVal = (day: string): number | null => {
   if (day > r.value.today) return null;
   const v = d.value?.daily.get(day) ?? aExtra.value.get(day) ?? 0;
@@ -459,7 +460,7 @@ const insight = computed<InsightResult | null>(() => {
   const x = extra.value;
   const b = d.value;
   if (!x || !b || !insLimit.value) return null;
-  return buildInsights({ r: r.value, b, x, now: new Date(), webEnabled: webEnabled.value }, insLimit.value);
+  return buildInsights({ r: r.value, b, x, now: usageNow(), webEnabled: webEnabled.value }, insLimit.value);
 });
 watch(insight, (v) => v && r.value.live && markShown(v.groups.flatMap((g) => g.rows), r.value.today));
 function insFallback(l: Insight, i: number): string {
@@ -582,7 +583,7 @@ const laneAxis = computed(() => {
     };
   }
   return {
-    ticks: [0, 6, 12, 18, 24].map((h) => ({ at: h, t: h === 24 ? tx("clock.h", { h }) : String(h) })),
+    ticks: [0, 6, 12, 18, 24].map((h) => ({ at: h, t: dayAxis(h) })),
     names: Array.from({ length: 24 }, (_, h) => clockWord(h)),
     future: r.value.live ? nowHour.value + 1 : 24,
     full: 3600,
@@ -635,6 +636,8 @@ const siteItems = computed<TreemapItem[]>(() => {
     };
   });
 });
+/** F has something to show: it gets the room of two rows */
+const sitesTall = computed(() => webEnabled.value && (!d.value || siteItems.value.length > 0));
 const siteById = computed(() => new Map((web.value?.sites ?? []).map((s) => [s.site.id, s.site])));
 const siteFoot = computed(() => {
   const sites = web.value?.sites ?? [];
@@ -721,86 +724,6 @@ const bumpDesc = computed(() =>
   isRange.value ? tn("ov.trend.desc.range", rlen.value, { k: bump.value.windows.length }) : tx(isWeek.value ? "ov.trend.desc.week" : "ov.trend.desc.day"),
 );
 
-// ------------------------------------------------------------------ M · 近 12 月 (bars)
-const months = computed(() => {
-  const b = d.value;
-  const end = monthsBack(r.value.refDay, 0);
-  const list: (MonthBar & { total: number; days: number; ly: { total: number; days: number } })[] = [];
-  const stat = (ms: string) => {
-    const dt = parseYmd(ms);
-    const me = ymd(new Date(dt.getFullYear(), dt.getMonth() + 1, 0));
-    let total = 0;
-    let days = 0;
-    for (const day of daysBetween(ms, me < r.value.today ? me : r.value.today)) {
-      const v = b?.daily.get(day) ?? 0;
-      if (v > 0) {
-        total += v;
-        days++;
-      }
-    }
-    return { total, days };
-  };
-  for (let k = 11; k >= 0; k--) {
-    const ms = monthsBack(end, k);
-    const cur = stat(ms);
-    const ly = stat(monthsBack(ms, 12));
-    const dt = parseYmd(ms);
-    const monthEnd = ymd(new Date(dt.getFullYear(), dt.getMonth() + 1, 0));
-    list.push({
-      key: ms,
-      label: dateText("date.m", ms),
-      avg: cur.days ? cur.total / cur.days : null,
-      lastYear: ly.days ? ly.total / ly.days : null,
-      hi: ms === end,
-      partial: monthEnd >= r.value.today && ms <= r.value.today,
-      total: cur.total,
-      days: cur.days,
-      ly,
-    });
-  }
-  return list;
-});
-const hx = (s: number) => `${(s / 3600).toFixed(1)}h`;
-const monthHead = computed(() => {
-  const cur = months.value[11];
-  if (!cur?.avg) return null;
-  return {
-    text: tx(isWeek.value ? "ov.months.avg.that" : "ov.months.avg.this", { dur: hx(cur.avg) }),
-    delta: cur.lastYear ? deltaOf(cur.avg, cur.lastYear, tx("ov.months.lastYearDur", { dur: hx(cur.lastYear) }), 600) : null,
-  };
-});
-const monthFoot = computed(() => {
-  const v = months.value.filter((m) => m.avg != null);
-  if (v.length < 2) return "";
-  const hi = v.reduce((a, b) => (b.avg! > a.avg! ? b : a));
-  const lo = v.reduce((a, b) => (b.avg! < a.avg! ? b : a));
-  return tx("ov.months.foot", { a: hi.label, x: hx(hi.avg!), b: lo.label, y: hx(lo.avg!) });
-});
-const monthCallout = computed<CalloutFn>(() => {
-  const list = months.value;
-  return (i) => {
-    const m = list[i];
-    if (!m || m.avg == null) return null;
-    return {
-      value: durShort(m.avg),
-      label: tx("ov.months.tip", { month: dateText("date.ym", m.key) }),
-      color: m.hi ? "var(--chart-1)" : "var(--chart-2)",
-      rows: [
-        { color: "transparent", name: tx("common.total"), value: durShort(m.total) },
-        { color: "transparent", name: tx("ov.months.recorded"), value: tn("common.nDays", m.days) },
-        { color: "var(--chart-uncategorized)", name: tx("ov.months.lastYear"), value: m.lastYear != null ? durShort(m.lastYear) : tx("chart.noneDay") },
-      ],
-    };
-  };
-});
-function onMonthPick(i: number) {
-  const m = months.value[i];
-  if (!m || m.avg == null || m.hi) return;
-  const dt = parseYmd(m.key);
-  const last = ymd(new Date(dt.getFullYear(), dt.getMonth() + 1, 0));
-  pickDay(last < r.value.today ? last : r.value.today);
-}
-
 // ------------------------------------------------------------------ interactions
 const periodLink = computed(() =>
   period.value === "month" || period.value === "year"
@@ -838,7 +761,7 @@ function openHour(date: string, hour: number) {
       <PeriodNav v-model:period="period" v-model:anchor="anchor" v-model:end="endD" :periods="PERIODS" hotkeys size="sm" />
     </Teleport>
 
-    <div ref="ovEl" class="ov" :class="[layout, { dim, compact, noweb: !webEnabled }]" :style="rowsStyle">
+    <div ref="ovEl" class="ov" :class="[layout, { dim, compact, flat: !sitesTall }]" :style="rowsStyle">
       <!-- A · 屏幕时间 -->
       <BCard class="ca" :title="tx('ov.screen.title')" :description="loaded ? aDesc : ''">
         <template #meta>
@@ -946,17 +869,8 @@ function openHour(date: string, hour: number) {
         </Fill>
       </BCard>
 
-      <!-- M · 近 12 月 -->
-      <BCard class="cm" :title="tx('ov.months.title')" :description="tx('ov.months.desc')" :foot="monthFoot">
-        <template #meta>
-          <span v-if="monthHead" class="mh tnum">{{ monthHead.text }}</span>
-          <DeltaBadge v-if="monthHead?.delta" v-bind="monthHead.delta" />
-        </template>
-        <Skeleton v-if="!loaded" height="100%" :radius="6" />
-        <Fill v-else v-slot="{ h }">
-          <MonthBars :bars="months" :height="h" :callout="monthCallout" @pick="onMonthPick" />
-        </Fill>
-      </BCard>
+      <!-- T · 时间线 -->
+      <TimelineCard class="ct" :r="r" :color="colorOfApp" />
     </div>
 
     <HourPopover v-model:open="pop.open" :date="pop.date || r.anchor" :hour="pop.hour" :x="pop.x" :y="pop.y" @menu="onAppMenu" />
@@ -980,26 +894,43 @@ function openHour(date: string, hour: number) {
   display: grid;
   gap: 8px;
   grid-template-columns: repeat(12, minmax(0, 1fr));
-  grid-template-rows: repeat(3, minmax(0, 1fr));
+  /* the rows come from rowsStyle: the timeline has a fixed height, 时段热力 with many rows gets more */
   grid-template-areas:
     "a a a a a i i i i b b b"
     "e e e e e f f f f d d d"
-    "n n n n n m m m m d d d";
+    "n n n n n f f f f d d d"
+    "t t t t t t t t t t t t";
   transition: opacity 0.15s;
 }
 .ov.narrow {
   grid-template-areas:
     "a a a a a i i i i b b b"
     "e e e e e e f f f d d d"
-    "n n n n n n m m m d d d";
+    "n n n n n n f f f d d d"
+    "t t t t t t t t t t t t";
 }
+.ov.flat {
+  grid-template-areas:
+    "a a a a a i i i i b b b"
+    "e e e e e f f f f d d d"
+    "n n n n n n n n n d d d"
+    "t t t t t t t t t t t t";
+}
+.ov.flat.narrow {
+  grid-template-areas:
+    "a a a a a i i i i b b b"
+    "e e e e e e f f f d d d"
+    "n n n n n n n n n d d d"
+    "t t t t t t t t t t t t";
+}
+/* two rows of treemap are more than it needs here */
 .ov.wide {
   grid-template-areas:
     "a a a a a i i i i b b b"
     "f f f f f e e e e d d d"
-    "n n n n n m m m m d d d";
+    "n n n n n n n n n d d d"
+    "t t t t t t t t t t t t";
 }
-/* 时段热力 with many rows: grid-template-rows comes inline from rowsStyle (need-based) */
 .ov.dim {
   opacity: 0.55;
 }
@@ -1010,7 +941,7 @@ function openHour(date: string, hour: number) {
 .ce { grid-area: e; }
 .cf { grid-area: f; }
 .cn { grid-area: n; }
-.cm { grid-area: m; }
+.ct { grid-area: t; }
 .ov.compact > :not(.ca) :deep(.bc-h p) {
   display: none;
 }
@@ -1049,16 +980,10 @@ function openHour(date: string, hour: number) {
   letter-spacing: -0.02em;
   white-space: nowrap;
 }
-.avg,
-.mh {
+.avg {
   font-size: 11px;
   color: var(--muted-foreground);
   white-space: nowrap;
-}
-.mh {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--foreground);
 }
 .narrow .avg {
   display: none;

@@ -22,7 +22,7 @@
 // No plates, no thick left edges, no opacity-as-time (§9.3.1, §9.3.3).
 import { computed, onBeforeUnmount, ref, watch, watchEffect } from "vue";
 import { t as tx, tn } from "../../i18n";
-import { dateRange, dateText } from "../../i18n/fmt";
+import { dateRange, dateText, hourNum, hoursText, onDay } from "../../i18n/fmt";
 import { api, dataGen, type App, type HourTops, type HourTopsBucket, type TopCell, type WebSite } from "../../lib/api";
 import { displayName } from "../../lib/actions";
 import { state } from "../../lib/store";
@@ -478,7 +478,8 @@ watchEffect(() => {
   const cell = row.hours[h.h];
   const sum = row.hours.slice(a, b).reduce((s, c) => s + cellCap(c, row.days), 0);
   const n = b - a;
-  const head = tipTitle(`${rowTitle(row)} · ${tx("clock.hours", { a, b })}`);
+  const at = hoursText(a, b);
+  const head = tipTitle(`${rowTitle(row)} · ${isDayRows.value ? onDay(a, at) : at}`);
   const lead = run ? tipSub(tx("ov.heat.tip.top", { name: nameOfId(run.id) })) : "";
   const body = cell ? tipTop(cell, row.days) : tipSub(tx("chart.none"));
   const foot = sum > 0 ? tipSub([tn("ov.heat.tip.sum", n, { dur: durShort(sum) }), row.days > 1 && tx("ov.heat.tip.avg", { dur: durShort(sum / row.days) })].filter(Boolean).join(" · ")) : "";
@@ -554,7 +555,7 @@ const foot = computed(() => {
     const peak = byHour.reduce((b, v, h) => (v > byHour[b] ? h : b), 0);
     if (!(byHour[peak] > 0)) return { foot: "", sub: "" };
     const active = rs.reduce((s, x) => s + x.hours.filter((c) => cellCap(c, x.days) / x.days >= 120).length, 0);
-    return { foot: tx("ov.heat.peak", { a: peak, b: peak + 1 }), sub: tn(isDayRows.value ? "ov.heat.active.hour" : "ov.heat.active.slot", active) };
+    return { foot: tx("ov.heat.peak", { at: hoursText(peak, peak + 1) }), sub: tn(isDayRows.value ? "ov.heat.active.hour" : "ov.heat.active.slot", active) };
   }
   const m = model.value;
   const top = m.counts[0];
@@ -668,7 +669,7 @@ const markRow = computed(() => heat.value.mark);
             <span v-if="mk.total" class="tt tnum" :style="{ color: mk.totColor }">{{ mk.total }}</span>
           </span>
           <span class="ticks" :style="{ left: geo.gridX + 'px', top: geo.gridH + TICK_H - 11 + 'px', width: geo.gridW + 'px' }">
-            <span v-for="t in [0, 6, 12, 18, 24]" :key="t" :style="{ left: (t / 24) * 100 + '%' }">{{ t }}</span>
+            <span v-for="t in [0, 6, 12, 18, 24]" :key="t" :style="{ left: (t / 24) * 100 + '%' }">{{ hourNum(t) }}</span>
           </span>
           <div v-if="!dense" class="leg" :style="{ top: geo.gridH + TICK_H + 'px' }">
             <span v-for="it in legend" :key="it.id" class="li">

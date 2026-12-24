@@ -1,6 +1,7 @@
 // Copy + formatting helpers for the shadcn bento overview (design/11-shadcn-bento.md).
 import { t as tx, tn } from "../../i18n";
 import { dateRange, dateText, wd } from "../../i18n/fmt";
+import { dawn } from "../../lib/dayStart";
 import { dur, parseYmd, today, weekStart, ymd } from "../../lib/time";
 import { sd, type CRange } from "./data";
 
@@ -8,9 +9,9 @@ import { sd, type CRange } from "./data";
 export const durShort = (s: number) => dur(s, true);
 /** Signed "+1h 12m" / "−20m". */
 export const signedDur = (s: number) => (s >= 0 ? "+" : "−") + durShort(Math.abs(s));
-export const hh2 = (h: number) => `${String(h).padStart(2, "0")}:00`;
 export const pctOf = (part: number, total: number) => (total > 0 ? Math.round((part / total) * 100) : 0);
 
+/** By the clock, not by the day of the records. */
 export function greeting(h = new Date().getHours()): string {
   return tx(`ov.greet.${h < 6 ? "night" : h < 11 ? "morning" : h < 13 ? "noon" : h < 18 ? "afternoon" : "evening"}`);
 }
@@ -85,38 +86,21 @@ export function deltaOf(cur: number, base: number | null | undefined, title?: st
 
 /** Hours with less than this many seconds count as unused (window-switch noise). */
 export const MIN_HOUR_SEC = 120;
-/** "Days" for first → last run 05:00 → 05:00 so a late night belongs to the evening before. */
-export const DAY_START = 5;
+/** Hours of a day, 24 and more in the next one. */
 export interface Span { first: number; last: number }
 
-/** First / last active clock hour of a 05→05 day on a 5..29 scale (first = start of the first used hour, last = end
- *  of the last one). */
+/** First / last active hour of a day that runs from the end of one night to the end of the next, so that a late night
+ *  belongs to the evening before (first = start of the first used hour, last = end of the last one). */
 export function spanOf(day: number[] | undefined, next: number[] | undefined): Span | null {
-  const seq: number[] = [];
-  for (let h = DAY_START; h < 24; h++) seq.push(day?.[h] ?? 0);
-  for (let h = 0; h < DAY_START; h++) seq.push(next?.[h] ?? 0);
-  let fi = -1;
-  let li = -1;
-  seq.forEach((v, i) => {
-    if (v >= MIN_HOUR_SEC) {
-      if (fi < 0) fi = i;
-      li = i;
-    }
-  });
-  if (fi < 0) return null;
-  return { first: DAY_START + fi, last: DAY_START + li + 1 };
+  const from = dawn();
+  const used = Array.from({ length: 24 }, (_, i) => from + i).filter((h) => ((h < 24 ? day?.[h] : next?.[h - 24]) ?? 0) >= MIN_HOUR_SEC);
+  return used.length ? { first: used[0], last: used[used.length - 1] + 1 } : null;
 }
-/** 5..29 scale → clock hour: 26 → 2. */
-export const hourNum = (h: number) => {
-  const x = Math.round(h);
-  return x > 24 ? x - 24 : x;
-};
-/** "8–24 点" / "9–次日 2 点". */
-export function spanText(s: Span, approx = false): string {
-  const hours = tx(Math.round(s.last) > 24 ? "clock.hoursNext" : "clock.hours", { a: hourNum(s.first), b: hourNum(s.last) });
-  return approx ? tx("clock.about", { hours }) : hours;
+/** The first used hour of a day, once the night before is over. */
+export function firstHourOf(day: number[] | undefined): number | null {
+  const h = (day ?? []).findIndex((v, i) => i >= dawn() && v >= MIN_HOUR_SEC);
+  return h < 0 ? null : h;
 }
-export const spanHours = (s: Span) => Math.max(1, Math.round(s.last) - Math.round(s.first));
 
 /** Signed duration in words: "多 2h 31m" / "少 20m" / "差不多". */
 export function moreLess(cur: number, base: number, eps = 300): { dir: "up" | "down" | "flat"; text: string } {

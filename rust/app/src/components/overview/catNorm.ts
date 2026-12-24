@@ -6,6 +6,7 @@
 //   week       the 4 weeks before, each cut to the same weekday and hour (live) or whole (finished), ÷ weeks with data
 //   range      the 4 equal windows before (≤ 28 days) or the previous equal range, whole, ÷ windows with data
 import { api, type CategoryTotal } from "../../lib/api";
+import { usageNow } from "../../lib/dayStart";
 import { checkStatsKey, dayHours, registerCacheClear, type BData } from "./load";
 import { daysBetween, lenOf, sd, soFar, sum, windowStarts, type CRange } from "./data";
 
@@ -45,7 +46,7 @@ function addInto(acc: Map<number, number>, m: Map<number, number>, f = 1) {
 }
 const mean = (xs: number[]) => (xs.length ? sum(xs) / xs.length : 0);
 
-export async function loadCatNorm(r: CRange, b: BData, now = new Date()): Promise<CatNorm> {
+export async function loadCatNorm(r: CRange, b: BData, now = usageNow()): Promise<CatNorm> {
   if (r.mode === "day") {
     const bs = sd(r.start, -28);
     const be = sd(r.start, -1);

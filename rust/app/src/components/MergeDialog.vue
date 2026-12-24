@@ -8,6 +8,7 @@ import { displayName } from "../lib/actions";
 import { api, type App, type AppMerge } from "../lib/api";
 import { catalogRange, loadCatalog, normText, type CatalogItem } from "../lib/catalog";
 import { mergeReq, sameNamed } from "../lib/mergeApps";
+import { simple } from "../lib/mode";
 import { categoryOf, fail, toast } from "../lib/store";
 import { dur, parseYmd, rangeShort, today } from "../lib/time";
 import AppIcon from "./AppIcon.vue";
@@ -142,7 +143,7 @@ function onClosed() {
         <p v-if="preview && preview.titles > 0">{{ tn("merge.titles", preview.titles) }}</p>
         <p v-if="cut > 0">{{ tx("merge.cut", { dur: dur(cut) }) }}</p>
         <p>{{ tx("merge.note") }}</p>
-        <p>{{ tx("merge.back") }}</p>
+        <p>{{ tx("merge.back", { at: tx(simple ? "common.more" : "set.sec.data") }) }}</p>
       </div>
     </template>
     <template v-else>

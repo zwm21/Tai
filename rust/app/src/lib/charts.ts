@@ -11,7 +11,8 @@
 import { nextTick, ref, watch } from "vue";
 import type { EChartsCoreOption } from "echarts/core";
 import { lang, t as tx, tn } from "../i18n";
-import { dateText } from "../i18n/fmt";
+import { dateText, hourNum, hourRange } from "../i18n/fmt";
+import { usageNow } from "./dayStart";
 import { corner, cornerCss } from "./corners";
 import { state } from "./store";
 import { dur, parseYmd, today, weekdayName, ymd, ym, type Period } from "./time";
@@ -1175,7 +1176,7 @@ export function webCats(): CatMeta[] {
 // ------------------------------------------------------------------ formatters
 
 export const pad2 = (n: number) => String(n).padStart(2, "0");
-export const hourRange = (h: number, end = h + 1) => `${pad2(h)}:00–${pad2(end)}:00`;
+export { hourRange };
 /** Short duration for axes/chips: "2h 3m" / "10h" / "45m" / "8s". */
 export const durShort = (s: number) => dur(s, true);
 export const pct = (part: number, total: number) => (total > 0 ? Math.round((part / total) * 100) : 0);
@@ -1190,7 +1191,7 @@ export const hhmm = (h: number) => {
 
 /** "3月14日 周六" (adds "2025年" when not this year). */
 export function dateTitle(s: string): string {
-  return dateText(+s.slice(0, 4) === new Date().getFullYear() ? "date.mdw" : "date.ymdw", s);
+  return dateText(+s.slice(0, 4) === today().getFullYear() ? "date.mdw" : "date.ymdw", s);
 }
 
 /** Value-axis settings for a seconds axis. Data stays in SECONDS; labels pick s/m/h. */
@@ -1541,7 +1542,7 @@ export function bucketText(b: Pick<DurationBucket, "minSec" | "maxSec">): string
 // ------------------------------------------------------------------ bucket labels
 
 export function bucketLabel(time: string, kind: SeriesKind, period?: Period): string {
-  if (kind === "hour") return `${Number(time.slice(11, 13))}`;
+  if (kind === "hour") return `${hourNum(Number(time.slice(11, 13)))}`;
   if (kind === "month") return dateText("date.m", time);
   const d = parseYmd(time);
   return period === "week" ? weekdayName(d) : `${d.getDate()}`;
@@ -1556,7 +1557,7 @@ export function tooltipTitle(time: string, kind: SeriesKind): string {
 /** Index of the bucket containing "now" (-1 if none). */
 export function nowIndex(times: string[], kind: SeriesKind): number {
   void minuteTick.value;
-  const n = new Date();
+  const n = usageNow();
   const d = ymd(n);
   if (kind === "hour") return times.findIndex((t) => t.slice(0, 10) === d && Number(t.slice(11, 13)) === n.getHours());
   if (kind === "month") return times.findIndex((t) => t.slice(0, 7) === ym(n));
@@ -1564,7 +1565,7 @@ export function nowIndex(times: string[], kind: SeriesKind): number {
 }
 /** True when the bucket starts after now. */
 export function isFuture(time: string, kind: SeriesKind): boolean {
-  const n = new Date();
+  const n = usageNow();
   if (kind === "hour") {
     const d = time.slice(0, 10);
     const td = ymd(n);

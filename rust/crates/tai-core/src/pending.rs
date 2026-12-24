@@ -12,6 +12,7 @@ use anyhow::Result;
 use chrono::NaiveDateTime;
 use rusqlite::ErrorCode;
 
+use crate::background::Span;
 use crate::diag::{clip, scrub_urls, Throttle};
 use crate::session::{Segment, TitleSpan};
 use crate::tracker::Shared;
@@ -22,6 +23,7 @@ pub(crate) enum Write {
     App(Segment),
     /// Time of an app that is linked to the one in front.
     Link { process: String, start: NaiveDateTime, seconds: i64 },
+    Background(Span),
     /// After the time of their apps, which limits them.
     Titles(Vec<TitleSpan>),
     Page { url: String, title: String, start: NaiveDateTime, seconds: i64 },
@@ -33,7 +35,10 @@ enum Kind {
     Link,
     Titles,
     Page,
+    Background,
 }
+
+const KINDS: usize = Kind::Background as usize + 1;
 
 impl Write {
     fn kind(&self) -> Kind {
@@ -42,6 +47,7 @@ impl Write {
             Write::Link { .. } => Kind::Link,
             Write::Titles(_) => Kind::Titles,
             Write::Page { .. } => Kind::Page,
+            Write::Background(_) => Kind::Background,
         }
     }
 
@@ -50,6 +56,7 @@ impl Write {
         match self {
             Write::App(s) => s.process.clone(),
             Write::Link { process, .. } => format!("link {process}"),
+            Write::Background(s) => format!("background {}", s.app),
             Write::Titles(_) => "window titles".into(),
             Write::Page { url, .. } => format!("web {}", crate::url::domain(url)),
         }
@@ -59,6 +66,7 @@ impl Write {
     fn seconds(&self) -> i64 {
         match self {
             Write::App(s) => s.seconds,
+            Write::Background(s) => s.seconds,
             Write::Page { seconds, .. } => *seconds,
             Write::Link { .. } | Write::Titles(_) => 0,
         }
@@ -103,7 +111,7 @@ pub(crate) struct Pending {
     /// How many writes have changed the database.
     written: u64,
     /// By [`Kind`]: when one of them did last.
-    worked: [Option<Instant>; 4],
+    worked: [Option<Instant>; KINDS],
     trouble: Option<Trouble>,
     /// The log says since then that something waits.
     told: Option<Instant>,
@@ -119,7 +127,7 @@ impl Default for Pending {
             queue: VecDeque::new(),
             last_id: 0,
             written: 0,
-            worked: [None; 4],
+            worked: [None; KINDS],
             trouble: None,
             told: None,
             fresh: false,
@@ -379,12 +387,18 @@ impl Shared {
             Write::App(s) => {
                 // The app is not known when storing it failed as well.
                 if !db.record_app_duration(&s.process, s.seconds, s.start)? && !s.process.is_empty() && s.seconds > 0 {
-                    db.ensure_app(&s.process, "", &s.exe_path, "")?;
+                    let (app, is_new) = db.ensure_app_new(&s.process, "", &s.exe_path, "")?;
+                    if is_new {
+                        db.sort_new_app(app.id, "", "");
+                    }
                     db.record_app_duration(&s.process, s.seconds, s.start)?;
                 }
             }
             Write::Link { process, start, seconds } => {
                 db.record_link_duration(process, *seconds, *start)?;
+            }
+            Write::Background(s) => {
+                db.record_background_duration(&s.app, s.seconds, s.start)?;
             }
             Write::Titles(spans) => db.record_title_spans(spans)?,
             Write::Page { url, title, start, seconds } => db.record_web_duration(url, title, *seconds, *start)?,

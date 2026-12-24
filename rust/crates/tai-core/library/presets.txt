@@ -1,0 +1,31 @@
+# Which categories the user sees. The classes and the entries stay the same.
+#   set | id | zh | en                                    a set to choose from. Without "join" lines: the categories of taxonomy.txt.
+#   join | id | zh | en | colour | icon | categories      belongs to the set above: these categories are one
+#   single | id | zh | en | colour | icon | classes       "show as a category of its own": may be added to every set, several at once
+# The build checks that all colours and all icons that can be seen at the same time differ.
+set | general | 通用 | General
+set | simple | 简单 | Simple
+join | work | 工作 | Work | #5886f2 | 33 | dev office design ai
+join | talk | 沟通 | Chat | #37a643 | 7 | comm
+join | study | 学习 | Learning | #00a388 | 10 | learn
+join | leisure | 影音阅读 | Video, music & books | #e15955 | 28 | media adult
+join | play | 游戏 | Games | #d36d00 | 25 | game
+join | life | 生活资讯 | Life & news | #b08400 | 20 | social life finance
+join | tools | 系统与浏览 | System & browsing | #7d8590 | 8 | system web
+
+single | office.shop | 开店经营 | Running a shop | #fea669 | 32 | office.shop
+single | office.publish | 内容运营 | Running channels | #a71f43 | 40 | office.publish
+single | make.av | 视频音频制作 | Video & audio production | #f98ae0 | 27 | design.av design.live
+single | dev.docs | 开发资料 | Developer sites | #006495 | 29 | dev.docs
+single | dev.ops | 运维网络 | Servers & networks | #38d2f3 | 2 | dev.ops
+single | learn.paper | 论文科研 | Papers & research | #2b5a17 | 36 | learn.paper
+single | finance.market | 行情交易 | Markets & trading | #9bcf89 | 38 | finance.market
+single | learn.pro | 专业资料 | Law, medicine & business records | #00c899 | 19 | learn.pro
+single | design.image | 图像设计 | Images & interfaces | #64337f | 34 | design.image
+single | design.3d | 三维与动画 | 3D, animation & engines | #c9b3e2 | 24 | design.3d
+single | design.cad | 工程制图 | Engineering & CAD | #80521e | 9 | design.cad
+single | life.shop | 购物 | Shopping | #eed04c | 1 | life.shop
+single | life.travel | 出行地图 | Travel & maps | #1e4953 | 3 | life.travel
+single | life.health | 健康健身 | Health & fitness | #163990 | 41 | life.health
+single | media.music | 音乐电台 | Music & radio | #845a9d | 12 | media.music
+single | social.sport | 体育赛事 | Sport news & results | #4d7d3b | 23 | social.sport

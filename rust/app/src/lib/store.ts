@@ -3,10 +3,11 @@ import { reactive, ref, watch } from "vue";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { applyCorners } from "./corners";
-import { api, dataGen, isTauri, type BackupStatus, type Category, type Config, type Live, type Status, type TitleRule, type Update, type WebCategory } from "./api";
+import { api, dataGen, isTauri, sortedGen, type BackupStatus, type Category, type Config, type Live, type Status, type TitleRule, type Update, type UpdateJob, type WebCategory } from "./api";
 import { backupWarning } from "./backup";
 import { errText } from "./err";
 import { logError } from "./errlog";
+import { dayStart } from "./dayStart";
 import { refreshDay, today, ymd } from "./time";
 import { SKIN_VARIANTS, effectiveSkin } from "./skins";
 import { langs, setLang, t as tx } from "../i18n";
@@ -25,6 +26,7 @@ export const state = reactive({
   dark: false,
   /** A newer version of Tai (null = none known): its dialog and the dot on 设置 (lib/update.ts). */
   update: null as Update | null,
+  updateJob: null as UpdateJob | null,
   backup: null as BackupStatus | null,
 });
 
@@ -106,12 +108,15 @@ export async function saveConfig(c: Config) {
   const before = state.config;
   await api.saveConfig(c);
   const saved: Config = JSON.parse(JSON.stringify(c));
-  // `c` can be older than the notice about window titles; the shell keeps it as well.
+  // `c` can be older than the notice about what is recorded; the shell keeps it as well.
   if (before?.Behavior.IsTitleNoticeShown) saved.Behavior.IsTitleNoticeShown = true;
-  // the shell takes these from `setLive` and `setUpdateCheck` only
+  if (before?.Behavior.IsTimelineNoticeShown) saved.Behavior.IsTimelineNoticeShown = true;
+  // the shell takes these from `setLive`, `setSorting`, `setUpdateCheck` and `setDayStart` only
   if (state.config) {
     saved.Live = state.config.Live;
+    saved.Sorting = state.config.Sorting;
     saved.General.CheckUpdateOnStart = state.config.General.CheckUpdateOnStart;
+    saved.Behavior.DayStartHour = state.config.Behavior.DayStartHour;
   }
   state.config = saved;
   if (c.General.Language !== before?.General.Language) await loadLanguage();
@@ -122,6 +127,19 @@ export async function setLive(patch: Partial<Live>) {
   try {
     const live = await api.setLive(patch);
     if (state.config) state.config.Live = live;
+  } catch (e) {
+    fail(e);
+  }
+}
+
+/** 设置 › 行为 › 一天从几点开始. Every number of every page changes. */
+export async function setDayStart(hour: number) {
+  try {
+    dayStart.value = await api.setDayStart(hour);
+    if (state.config) state.config.Behavior.DayStartHour = hour;
+    refreshDay();
+    dataGen.value++;
+    state.tick++;
   } catch (e) {
     fail(e);
   }
@@ -269,16 +287,20 @@ export async function boot() {
   await loadLanguage();
   // Before anything is read. Sent after a merge of apps or an import, also when another page asked for it: this one may
   // have been loaded in the middle of it, and would save the old settings later.
-  await listen("tai://changed", async () => {
+  await listen<boolean | null>("tai://changed", async (e) => {
     try {
       state.config = await api.config();
       await loadCategories();
-    } catch (e) {
-      logError("changed", e);
+    } catch (err) {
+      logError("changed", err);
     }
+    if (e.payload) sortedGen.value++;
     dataGen.value++;
   });
   state.config = await api.config();
+  // before the first page: at 2 in the night it may still be yesterday
+  dayStart.value = await api.dayStart();
+  refreshDay();
   applyTheme();
   applyFont();
   applyCorners(state.config.General);
@@ -304,6 +326,8 @@ export async function boot() {
   // The check after starting comes ~30 s later; what an earlier one found is known at once.
   await listen<Update>("tai://update", (e) => (state.update = e.payload));
   state.update = await api.knownUpdate();
+  await listen<UpdateJob | null>("tai://update-job", (e) => (state.updateJob = e.payload));
+  state.updateJob = await api.updateJob();
   await listen<BackupStatus>("tai://backup", (e) => (state.backup = e.payload));
   state.backup = await api.backupStatus();
   setPolling(true);

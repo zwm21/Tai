@@ -15,6 +15,7 @@ fn with(apps: &[&str]) -> Db {
     for (i, a) in apps.iter().enumerate() {
         db.conn().execute("INSERT INTO AppModels (ID, Name) VALUES (?1, ?2)", params![i as i64 + 1, a]).unwrap();
     }
+    db.set_timeline(true);
     db
 }
 
@@ -80,14 +81,14 @@ fn merge(db: &Db, s: i64, t: i64) -> AppMerge {
         assert_eq!(q(db, &format!("SELECT COUNT(*) FROM {} WHERE {}={s}", k.table, k.item)), 0, "{}", k.table);
         assert_eq!(q(db, &format!("SELECT COUNT(*) FROM {} WHERE {}>{}", k.table, k.secs, k.cap)), 0, "{}", k.table);
     }
-    for t in ["WindowTitleModels", "TitleHourLogModels"] {
+    for t in ["WindowTitleModels", "TitleHourLogModels", "SessionLogModels"] {
         assert_eq!(q(db, &format!("SELECT COUNT(*) FROM {t} WHERE AppModelID={s}")), 0, "{t}");
     }
     assert_eq!(q(db, &format!("SELECT COUNT(*) FROM ImportSlotModels WHERE Kind<4 AND ItemID={s}")), 0);
     assert_eq!(q(db, &format!("SELECT TotalTime FROM AppModels WHERE ID={t}")), out.total);
     assert_eq!(q(db, &format!("SELECT SUM(Time) FROM DailyLogModels WHERE AppModelID={t} AND Date>'2'")), out.total);
     assert!(db.app_by_id(s).unwrap().is_none());
-    assert_eq!(db.repair_titles().unwrap(), 0);
+    assert_eq!(db.repair_details().unwrap(), (0, 0));
     out
 }
 
@@ -101,12 +102,13 @@ fn time_is_added_up_and_never_too_long() {
     rec(&db, "code", "05 10:00:00", 60);
     for app in ["tg", "Telegram"] {
         db.record_link_duration(app, 2000, at("05 10:00:00")).unwrap();
+        db.record_background_duration(app, 1500, at("05 10:00:00")).unwrap();
     }
     let m = merge(&db, 1, 2);
     assert_eq!((m.source, m.target, m.total, m.titles), (3500, 1900, 4800, 0));
     assert_eq!(hours(&db), ["05 10 2 3600", "05 10 3 60", "05 11 2 500", "06 09 2 700"]);
     assert_eq!(days(&db), ["05 2 4100", "05 3 60", "06 2 700"]);
-    assert_eq!(q(&db, "SELECT Time FROM LinkLogModels"), 3600);
+    assert_eq!((q(&db, "SELECT Time FROM LinkLogModels"), q(&db, "SELECT Time FROM BackgroundLogModels")), (3600, 3000));
     assert_eq!((names(&db), aliases(&db)), (vec!["Telegram".to_string(), "code".into()], vec!["tg 2".to_string()]));
 
     // what comes later goes there too, and the row keeps what it says about its own program
@@ -201,6 +203,31 @@ fn window_titles_move() {
     // recorded under the old name
     titled(&db, "tg", "b", "05 14:00:00", 5);
     assert_eq!(titles(&db).last().unwrap(), "514 2 b 5");
+}
+
+#[test]
+fn the_timeline_moves() {
+    let times = |db: &Db| list(db, "SELECT AppModelID||' '||strftime('%d %H:%M',Start,'unixepoch')||' '||Seconds||' '||Used FROM SessionLogModels ORDER BY Start, AppModelID");
+    let db = with(&["tg", "Telegram", "code"]);
+    rec(&db, "tg", "05 10:00:00", 600);
+    rec(&db, "code", "05 10:10:00", 60);
+    rec(&db, "Telegram", "05 10:11:00", 600);
+    rec(&db, "tg", "05 12:00:00", 60);
+    // both at once, from two computers: one is inside of the other, one goes on after it, two begin together
+    run(
+        &db,
+        "INSERT INTO HoursLogModels (DataTime, Time, AppModelID) VALUES ('2026-01-06 10:00:00',2400,1),('2026-01-06 10:00:00',2400,2);
+         INSERT INTO SessionLogModels (AppModelID, Start, Seconds, Used) SELECT a, strftime('%s','2026-01-06 10:00:00')+x, y-x, u FROM
+           (SELECT 1 a, 0 x, 600 y, 500 u UNION SELECT 2, 100, 200, 90 UNION SELECT 2, 700, 1000, 300 UNION SELECT 1, 900, 1300, 400 UNION SELECT 1, 2000, 2060, 60 UNION SELECT 2, 2000, 2100, 100)",
+    );
+    merge(&db, 1, 2);
+    assert_eq!(
+        times(&db),
+        ["2 05 10:00 600 600", "3 05 10:10 60 60", "2 05 10:11 600 600", "2 05 12:00 60 60", "2 06 10:00 600 590", "2 06 10:11 600 600", "2 06 10:33 100 100"]
+    );
+    // what comes later under the old name goes on in the same row
+    rec(&db, "tg", "05 12:01:00", 60);
+    assert_eq!(times(&db)[3], "2 05 12:00 120 120");
 }
 
 #[test]
@@ -307,6 +334,21 @@ fn settings_follow() {
     assert_eq!(c.links, [link("a", &["Telegram", "code"]), link("b", &["code", "telegram"]), link("c", &["Telegram", "telegram"])]);
     assert_eq!((c.behavior.ignore_process_list, c.behavior.process_white_list), (vec!["tg".to_string()], vec!["tg".to_string()]));
     assert_eq!(c.reminders.iter().map(|r| (r.id, r.target_id)).collect::<Vec<_>>(), [(1, 5), (2, 2), (3, 1)]);
+
+    // background time: the app keeps its own choice, else it takes over that of the other one
+    let back = |list: &[(&str, &str)]| -> Config {
+        let list = list.iter().map(|(p, w)| crate::config::BackgroundApp { process: p.to_string(), when: w.to_string() }).collect();
+        Config { behavior: crate::config::Behavior { background_apps: list, ..Default::default() }, ..Default::default() }
+    };
+    for (list, want) in [
+        (&[("code", "run"), ("TG", "sound")][..], &[("code", "run"), ("Telegram", "sound")][..]),
+        (&[("tg", "sound"), ("telegram", "run")], &[("telegram", "run")]),
+        (&[("code", "run")], &[("code", "run")]),
+    ] {
+        let mut c = back(list);
+        follow(&mut c, &m, 1, 2);
+        assert_eq!(c, back(want));
+    }
 }
 
 #[test]

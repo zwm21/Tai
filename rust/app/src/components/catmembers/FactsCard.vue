@@ -9,6 +9,7 @@ import { codeSite, codeTitle, nMembers, type AnyCategory, type CatInfo, type Cat
 import { categoryTarget, kindLabel, reminderItem } from "../../lib/reminders";
 import { openMenu } from "../../lib/ui";
 import CatIcon from "../categories/CatIcon.vue";
+import WorkHours from "../categories/WorkHours.vue";
 import Icon from "../Icon.vue";
 import { Button, IconButton } from "../ui";
 import { narrow } from "../appdetail/geo";
@@ -23,8 +24,10 @@ const props = defineProps<{
   words: CatWords;
   /** Seconds of every app / site in the period (the 占比 denominator). */
   allPeriod: number;
+  /** Only the working hours count. */
+  work: boolean;
 }>();
-const emit = defineEmits<{ edit: []; remove: []; create: [] }>();
+const emit = defineEmits<{ edit: []; remove: []; create: []; "update:work": [on: boolean] }>();
 
 const records = computed(() => props.rows.reduce((s, r) => s + r.ids.length, 0));
 /** Websites counted in this app category. */
@@ -39,7 +42,7 @@ const first = computed(() => props.rows.reduce((m, r) => (r.firstDay && (!m || r
 const top = computed(() => props.rows.find((r) => r.period > 0) ?? null);
 const dirMatch = computed(() => (props.kind === "app" && props.cat ? !!(props.cat as Category).isDirectoryMatch : false));
 
-interface Fact { k: string; v: string; b?: boolean; up?: string; m?: string }
+interface Fact { k: string; v: string; b?: boolean; up?: string; m?: string; hours?: boolean }
 const facts = computed<Fact[]>(() => {
   const w = props.words;
   const p = period.value;
@@ -52,7 +55,7 @@ const facts = computed<Fact[]>(() => {
         ? t("members.fact.countSites", { what: nMembers(props.kind, records.value - sites.value - windows.value, sites.value, windows.value), used: used.value, period: within })
         : t("members.fact.count", { n: records.value, used: used.value, period: within }),
     },
-    p > 0 ? { k: w.pw, v: durx(p), b: true } : { k: w.pw, v: "", m: t("members.fact.none") },
+    { k: w.pw, hours: true, ...(p > 0 ? { v: durx(p), b: true } : { v: "", m: t("members.fact.none") }) },
     q > 0
       ? { k: w.prev, v: durx(q), up: p >= 1.5 * q ? ` · ${t("members.fact.times", { n: (p / q).toFixed(1) })}` : undefined }
       : { k: w.prev, v: "", m: t("members.fact.none") },
@@ -97,7 +100,8 @@ function more(ev: MouseEvent) {
     </div>
     <div class="facts">
       <div v-for="f in facts" :key="f.k" class="fr">
-        <span class="k">{{ f.k }}</span>
+        <span v-if="f.hours" class="k now">{{ f.k }} · <WorkHours :model-value="work" @update:model-value="emit('update:work', $event)" /></span>
+        <span v-else class="k">{{ f.k }}</span>
         <span class="v" :title="f.v + (f.up ?? '') + (f.m ?? '')">
           <b v-if="f.b">{{ f.v }}</b><template v-else>{{ f.v }}</template><span v-if="f.up" class="up">{{ f.up }}</span><span v-if="f.m" class="m">{{ f.m }}</span>
         </span>
@@ -191,6 +195,11 @@ function more(ev: MouseEvent) {
 .fr .k {
   flex: none;
   color: var(--muted-foreground);
+}
+.fr .now {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
 }
 .fr .v {
   min-width: 0;

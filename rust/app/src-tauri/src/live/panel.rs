@@ -4,7 +4,7 @@ use tai_core::i18n::{tr, trf, trn};
 use tai_core::live_paint::Canvas;
 use tai_core::live_panel::{column, mark_color};
 use tai_core::live_place::px;
-use tai_core::timeutil::dur_text;
+use tai_core::timeutil::{day_start, dur_text};
 
 use super::draw::{Font, Gdi};
 use super::PanelLook;
@@ -66,7 +66,7 @@ pub fn draw(g: &mut Gdi, l: &PanelLook, face: &'static str) -> Canvas {
     }
     c.rect((p(PAD), p(BASE), p(310), thin), 0, grey, 102);
     for hour in [0, 6, 12, 18] {
-        g.text(&mut c, tiny, (p(PAD + 13 * hour), p(BASE + 1)), p(13), &hour.to_string(), grey);
+        g.text(&mut c, tiny, (p(PAD + 13 * hour), p(BASE + 1)), p(13), &((hour + day_start() as i32) % 24).to_string(), grey);
     }
 
     for (i, (part, color)) in d.legend.iter().zip(&colors).enumerate() {

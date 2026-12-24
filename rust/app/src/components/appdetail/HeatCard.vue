@@ -2,14 +2,15 @@
 // 热力图 card (owner 2026-12-19 "缺了热力图，需要补上"), two views behind a 日历 | 时段 switch (remembered):
 //   日历: ONE year (week columns × 周一–周日), year tabs to switch (newest 5 with data; follows the period's year);
 //         shade = the item's own quartiles over all history (lib/detail levels); the period is outlined.
-//   时段: weeks (columns, `heat`: 26 back from the period end, or the period's weeks) × hour of day (rows, 6 → 次日 5);
+//   时段: weeks (columns, `heat`: 26 back from the period end, or the period's weeks) × hour of day (rows, 6 → 次日 5, or from the start of the
+//         day on);
 //         equal shades next to each other in a row merge into ONE block (rounded outer corners only).
 import { computed, ref, watch } from "vue";
 import { t, tn } from "../../i18n";
-import { dateRange, dateText, weekdays } from "../../i18n/fmt";
+import { dateRange, dateText, hourRange, hoursText, hourText, nightAxis, weekdays } from "../../i18n/fmt";
 import type { DetailFacts, HeatWeek } from "../../lib/api";
 import { showTip, tip, tipRow, tipSub, tipTitle } from "../../lib/charts";
-import { dur, levels, md, weekday, ymdShort } from "../../lib/detail";
+import { axisFirst, dur, levels, md, weekday, ymdShort } from "../../lib/detail";
 import { parseYmd, rangeOf, today, ymd, type Sel } from "../../lib/time";
 import Segmented from "../ui/Segmented.vue";
 import DCard from "./DCard.vue";
@@ -156,10 +157,11 @@ function hourLayout(w: number, h: number): HourL {
   const pad = rh >= 8 ? 1 : 0.6;
   S.push({ t: "r", x: GL, y: top, w: n * cw, h: 24 * rh, rx: 3, cls: "cell0" });
   const grid: number[][] = [];
+  const first = axisFirst();
   for (let r = 0; r < 24; r++) {
-    const hh = (r + 6) % 24;
+    const hh = (r + first) % 24;
     const y = top + r * rh;
-    if (hh % 6 === 0) S.push({ t: "x", x: GL - 5, y: y + rh / 2 + 3.5, s: hh === 0 ? t("detail.axis.next") : t("clock.h", { h: hh }), a: "end", cls: "ax" });
+    if (r % 6 === 0) S.push({ t: "x", x: GL - 5, y: y + rh / 2 + 3.5, s: nightAxis(first + r, true), a: "end", cls: "ax" });
     grid.push(W.map((x) => lv(x.hours[hh])));
   }
   // equal shades touching left/right AND up/down form one block (one fill, square inner corners, round outer ones);
@@ -223,8 +225,8 @@ const hourFoot = computed<FootPart[]>(() => {
   let bi = 0;
   W.forEach((x, i) => x.hours.forEach((v, j) => v > W[bw].hours[bi] && ((bw = i), (bi = j))));
   const used = W.filter((x) => x.hours.some((v) => v > 0)).length;
-  const out = say(tn("detail.hour.foot.app", W.length, { m: used, a: bh, b: (bh + 3) % 24 || 24, p: Math.round((100 * w3(bh)) / tot) }));
-  if (!narrow.value) out.push(` · ${t("detail.hour.most", { date: md(W[bw].start), h: bi, dur: dur(W[bw].hours[bi]) })}`);
+  const out = say(tn("detail.hour.foot.app", W.length, { m: used, at: hoursText(bh, bh + 3), p: Math.round((100 * w3(bh)) / tot) }));
+  if (!narrow.value) out.push(` · ${t("detail.hour.most", { date: md(W[bw].start), at: hourText(bi), dur: dur(W[bw].hours[bi]) })}`);
   return out;
 });
 const desc = computed(() => {
@@ -253,7 +255,7 @@ function hourAt(L: HourL, x: number, y: number) {
   const i = Math.floor((x - L.GL) / L.cw);
   const r = Math.floor((y - L.top) / L.rh);
   if (i < 0 || i >= props.heat.length || r < 0 || r >= 24) return null;
-  return { wk: props.heat[i], hh: (r + 6) % 24 };
+  return { wk: props.heat[i], hh: (r + axisFirst()) % 24 };
 }
 function onHourMove(L: HourL, x: number, y: number, ev: MouseEvent) {
   const c = hourAt(L, x, y);
@@ -262,7 +264,7 @@ function onHourMove(L: HourL, x: number, y: number, ev: MouseEvent) {
   showTip(
     ev,
     tip(
-      tipTitle(`${t("period.weekRange", { range: dateRange(c.wk.start, plusDays(c.wk.start, 6), "days") })} · ${c.hh}:00–${c.hh + 1}:00`),
+      tipTitle(`${t("period.weekRange", { range: dateRange(c.wk.start, plusDays(c.wk.start, 6), "days") })} · ${hourRange(c.hh)}`),
       tipRow(v ? props.color : null, t("detail.hour.tip.cell"), v ? dur(v) : t("detail.notUsed.app"), { strong: true }),
       v > 0 && tipRow(null, t("apps.ridge.tip.day"), dur(v / 7), { muted: true }),
       tipRow(null, t("detail.hour.tip.week"), dur(c.wk.hours.reduce((a, b) => a + b, 0)), { muted: true }),

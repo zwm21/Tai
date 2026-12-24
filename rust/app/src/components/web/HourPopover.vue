@@ -4,12 +4,13 @@
 import { computed, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { t, tn } from "../../i18n";
+import { hourSpan } from "../../i18n/fmt";
 import { api, type SiteUsage } from "../../lib/api";
 import { fail } from "../../lib/store";
 import { dur } from "../../lib/time";
 import { siteMenu } from "../../lib/actions";
 import { Avatar, Meter, Popover, Skeleton } from "../ui";
-import { avatarName, hourSpan, siteLabel } from "./webUtil";
+import { avatarName, siteLabel } from "./webUtil";
 import { useItemColors } from "./itemColors";
 import CatLabel from "../CatLabel.vue";
 import { useWindowWidth } from "../apps/useWindowWidth";

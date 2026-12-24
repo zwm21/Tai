@@ -1,7 +1,7 @@
 // 全部记录 rows of the site identity card (mock vA ident(), site branch). Values are small HTML strings
 // (<b> = strong, <span class="m"> = muted); every name that comes from data is escaped.
 import { t, th, tn } from "../../i18n";
-import { dateRange, num } from "../../i18n/fmt";
+import { dateHour, dateRange, hoursText, hourWord, num } from "../../i18n/fmt";
 import type { SiteDetail } from "../../lib/api";
 import { displayName } from "../../lib/actions";
 import { esc } from "../../lib/charts";
@@ -30,13 +30,13 @@ export function siteFactRows(d: SiteDetail, short = false): FactRow[] {
     return rows;
   }
   const first = splitHour(f.first);
-  add(t("detail.fact.first.site"), th("detail.fact.dateHour", { date: ymdShort(first.day), h: first.hour }));
+  add(t("detail.fact.first.site"), th("detail.fact.dateHour", { date: ymdShort(first.day), at: hourWord(first.hour) }));
   const last = splitHour(f.last);
   const webEnd = d.dataEnd ? d.dataEnd.slice(0, 10) : "";
   if (webEnd && webEnd < ymd(today())) {
-    const at = { date: md(last.day), h: last.hour };
-    if (short) add(t("detail.fact.last.site"), esc(t("clock.dateHour", at)), t("detail.webEnd", { date: md(webEnd) }));
-    else add(t("detail.fact.last.site"), th("detail.fact.lastEnd", { ...at, end: md(webEnd) }));
+    const at = dateHour(md(last.day), last.hour);
+    if (short) add(t("detail.fact.last.site"), esc(at), t("detail.webEnd", { date: md(webEnd) }));
+    else add(t("detail.fact.last.site"), th("detail.fact.lastEnd", { at, end: md(webEnd) }));
   } else add(t("detail.fact.last.site"), esc(relHour(f.last)));
   add(t("apps.col.ever"), `<b>${esc(dur(f.total))}</b>`);
   add(t("detail.fact.days.site"), th("detail.fact.daysOf.site", { n: f.days, m: f.span }));
@@ -44,7 +44,7 @@ export function siteFactRows(d: SiteDetail, short = false): FactRow[] {
   const pages = t("detail.count", { n: num(d.urlCountAll) });
   add(t("detail.fact.pages"), subs > 0 ? withNote(pages, tn("detail.fact.subdomains", subs)) : esc(pages));
   add(t("detail.fact.avg.site"), esc(dur(f.avg)));
-  if (f.peakShare > 0) add(t("detail.fact.usual"), th("detail.fact.usualAt", { a: f.peakHour, b: (f.peakHour + 3) % 24 || 24, p: Math.round(f.peakShare * 100) }));
+  if (f.peakShare > 0) add(t("detail.fact.usual"), th("detail.fact.usualAt", { at: hoursText(f.peakHour, f.peakHour + 3), p: Math.round(f.peakShare * 100) }));
   if (f.bestDay) add(t("detail.fact.best"), esc(ymdShort(f.bestDay)) + muted(" · ") + esc(dur(f.bestSecs)));
   const lr = f.longestRun;
   add(t("detail.fact.longest.site"), lr && lr.days > 1 ? withNote(tn("common.nDays", lr.days), dateRange(lr.from, lr.to, "days")) : esc(t("detail.fact.noStreak")));

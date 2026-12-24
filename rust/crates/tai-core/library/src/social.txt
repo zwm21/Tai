@@ -1,0 +1,226 @@
+# 社区资讯 / Social & news. How a line is read: README.md in the folder above.
+
+[social.feed apps]
+# Social networks
+xiaohongshu; coolapk; CoolapkUWP; Twitter; Facebook; Instagram; LinkedIn; Whalebird; TweetDeck; Snapchat; VKontakte; Misskey
+| 微博; 小红书; 百度贴吧; 酷安UWP
+weibo; tieba; Reddit; Tumblr | zhihu
+X; Threads; Bluesky; BeReal; VK; Ferry; Hoo | 知乎; 豆瓣; 贴吧; 即刻; 酷安 | need 微博/weibo/sina/小红书/知乎/豆瓣/贴吧/baidu/即刻/酷安/cool/x corp/twitter/facebook/meta/instagram/threads/reddit/tumblr/linkedin/mastodon/bluesky/whale/snap/vk/misskey/discourse/x corp./threads, inc
+# Longer names that several products share
+Mastodon; Discourse | | need social/fediverse/civilized discourse/forum
+fluxdo; zhihu-hyperion; zhihu++; coolapk-desktop; moderndeck
+| 微博轻享版; nga玩家社区; vk messenger; FluxDO; Zhihu++; Zhihu Hyperion; ModernDeck; 新浪微博
+
+[social.feed sites]
+weibo.com weibo.cn m.weibo.cn s.weibo.com xiaohongshu.com xhslink.com zhihu.com zhuanlan.zhihu.com? tieba.baidu.com douban.com okjike.com
+web.okjike.com coolapk.com hupu.com bbs.hupu.com tianya.cn bbs.tianya.cn mop.com kdslife.com 19lou.com 55bbs.com newsmth.net bbs.newsmth.net
+bbs.byr.cn maimai.cn lofter.com meipian.cn jianshu.com qzone.qq.com user.qzone.qq.com qzone.com 52pojie.cn chiphell.com nodeloc.com saraba1st.com
+bbs.saraba1st.com stage1st.com s1.sb tgfcer.com nmbxd1.com nmbxd.com adnmb3.com zhibo.renren.com renren.com kaixin001.com lkong.cn lkong.com
+hi-pda.com 4d4y.com mobile01.com ptt.cc dcard.tw lihkg.com discuss.com.hk babykingdom.com ck101.com plurk.com zsxq.com wx.zsxq.com twitter.com x.com
+facebook.com fb.com instagram.com threads.net threads.com reddit.com old.reddit.com linkedin.com cn.linkedin.com tumblr.com quora.com snapchat.com
+bsky.app mastodon.social mstdn.jp pawoo.net misskey.io vk.com ok.ru dzen.ru pikabu.ru clubhouse.com nextdoor.com meetup.com peatix.com ask.fm 9gag.com
+imgur.com boards.4chan.org 4chan.org 4channel.org 5ch.net 2ch.sc ameblo.jp ameba.jp note.com hatenablog.com hatena.ne.jp livejournal.com blogger.com
+blogspot.com lemmy.world lemmy.ml kbin.social mixi.jp blog.naver.com cafe.naver.com dcinside.com fmkorea.com theqoo.net clien.net ruliweb.com band.us
+everytime.kr patreon.com afdian.com afdian.net ko-fi.com buymeacoffee.com tinder.com okcupid.com bumble.com badoo.com baihe.com jiayuan.com zhenai.com
+tuchong.com 500px.com.cn 500px.com flickr.com poco.cn cnu.cc fengniao.com xitek.com forum.xitek.com nphoto.net dpreview.com fotomen.cn vsco.co 1x.com
+viewbug.com photo.net lomography.com gurushots.com glass.photo deviantart.com banciyuan.com bcy.net furaffinity.net weasyl.com bakusai.com fc2.com
+blog.fc2.com arca.live dogdrip.net humoruniv.com ppomppu.co.kr m.ppomppu.co.kr instiz.net pann.nate.com todayhumor.co.kr mlbpark.donga.com slrclub.com
+etoland.co.kr 82cook.com forocoches.com mediavida.com burbuja.info hardware.fr forum.hardware.fr gutefrage.net wykop.pl kwejk.pl demotywatory.pl
+jbzd.com.pl joemonster.org flashback.org familjeliv.se vauva.fi suomi24.fi ylilauta.org kaskus.co.id voz.vn webtretho.com pantip.com forum.lowyat.net
+lowyat.net hardwarezone.com.sg nairaland.com whirlpool.net.au digitalspy.com thestudentroom.co.uk eksisozluk.com uludagsozluk.com technopat.net
+r10.net memurlar.net taringa.net 5ch.io itest.5ch.net 2chan.net open2ch.net girlschannel.net chiebukuro.yahoo.co.jp detail.chiebukuro.yahoo.co.jp
+komachi.yomiuri.co.jp oshiete.goo.ne.jp okwave.jp mixi.social fanbox.cc fantia.jp skeb.jp privatter.net poipiku.com marshmallow-qa.com lit.link
+note.mu weheartit.com mewe.com gab.com truthsocial.com parler.com gettr.com minds.com cohost.org pillowfort.social dreamwidth.org neocities.org
+spacehey.com vero.co bereal.com lemon8-app.com mastodon.online mas.to fosstodon.org hachyderm.io bsky.social joinmastodon.org pixelfed.social t.co!
+lnkd.in! fb.watch redd.it vk.ru match.com pof.com hinge.co zoosk.com eharmony.com jdate.com christianmingle.com feeld.co coffeemeetsbagel.com
+happn.com boo.world lovoo.com parship.de elitepartner.de meetic.fr meetic.it meetic.es meetic.com adopteunmec.com tantanapp.com mamba.ru loveplanet.ru
+tabor.ru omegle.com ome.tv chatroulette.com emeraldchat.com interpals.net grindr.com web.grindr.com hornet.com scruff.com shaadi.com
+bharatmatrimony.com jeevansathi.com muslima.com muzz.com pairs.lv tapple.me with.is omiai-jp.com 1point3acres.com newmitbbs.com mitbbs.com huaren.us
+yamibo.com bbs.yamibo.com jandan.net right.com.cn znds.com smartshanghai.com westca.com vansky.com yeeyi.com chineseinla.com uscardforum.com
+moonbbs.com pttweb.cc disp.cc forum.hkgolden.com hkgolden.com baby-kingdom.com backpackers.com.tw eyny.com m.hupu.com mala.cn xmfish.com
+hualongxiang.com bbs.tiexue.net tiexue.net passport.weibo.com passport.weibo.cn d.weibo.com huati.weibo.com photo.weibo.com daily.zhihu.com boosty.to
+subscribestar.com liberapay.com tipeee.com opencollective.com knowyourmeme.com ifunny.co memedroid.com cheezburger.com me.me quickmeme.com imgflip.com
+tenor.com giphy.com imgchest.com imgbox.com postimages.org ibb.co imgbb.com message.bilibili.com ilbe.com ygosu.com funnyjunk.com ngl.link link.me
+toyhou.se myspace.com mamastar.jp official.ameba.jp blog.livedoor.jp ifdian.net rednote.com sotwe.com twstalker.com pictbland.net umingle.com
+jappy.com beboo.ru romeo.com fdating.com sinodefenceforum.com echinacities.com guozaoke.com yaplakal.com pokec.azet.sk ninisite.com vikacg.com
+animanch.com bbs.animanch.com uquiz.com cc98.org otvet.mail.ru search.douban.com sec.douban.com accountscenter.instagram.com mikuclub.win
+tweetdeck.com imginn.com picuki.com
+
+[social.news apps]
+# News and feeds
+Toutiao; mininews; Inoreader; Fluent Reader; QuiteRSS; RSSGuard; NetNewsWire; Readwise; Instapaper; Flipboard; Newsify; RSSOwlnix
+Raven Reader; ZenReader; SmartNews; Newsboat
+| 今日头条; 腾讯新闻; 网易新闻; 搜狐新闻; 凤凰新闻; 澎湃新闻; 一点资讯; 迷你资讯; 新闻弹窗; Microsoft News; fluent-reader; RSS Guard; FeedDemon; Readwise Reader; raven-reader; Google News
+| Nextgen Reader; 即时热榜; 摸鱼神器; ReadMe News
+QQNews; ZAKER; News; Feedly; Folo; Follow; Reeder; Pocket; RSSOwl; MoFish; Thief | 摸鱼 | need 头条/toutiao/bytedance/新闻/news/资讯/zaker/feed/reader/rss/folo/follow/reeder/readwise/pocket/instapaper/flip/omnivore/热榜/摸鱼/fish/thief
+# Longer names that several products share
+Newsflash; Omnivore | | need feed/rss/read
+akregator; lettura; mrrss; papr-desktop; yarr
+| feedflow; 新华社; 人民日报; 央视新闻; 参考消息; 趣头条; 今日热榜; 观察者网; 环球时报; Papr; MrRSS
+
+[social.news sites]
+qstheory.cn theorychina.cn dangjian.com 71.cn wenming.cn legaldaily.com.cn legalweekly.cn farmer.com.cn workercn.cn mzyfz.com stdaily.com kepu.net.cn
+cnii.com.cn cpnn.com.cn chinanews.net studytimes.cn qizhiwang.org.cn rmlt.com.cn banyuetan.org jfdaily.com shobserver.com thecover.cn hubpd.com
+ycwb.com southcn.com nfnews.com xhby.net zjol.com.cn dzwww.com iqilu.com voc.com.cn rednet.cn scol.com.cn jxnews.com.cn hebnews.cn hinews.cn
+gxnews.com.cn cqnews.net sznews.com dahe.cn hnr.cn 81.cn producthunt.com betalist.com indiehackers.com crunchbase.com betakit.com sifted.eu itjuzi.com
+pedaily.cn cyzone.cn iyiou.com lieyunwang.com jingdaily.com woshipm.com pmcaff.com chanpin100.com qdaily.com jiemodui.com duozhi.com vcbeat.top
+199it.com mp.weixin.qq.com toutiao.com news.qq.com new.qq.com view.inews.qq.com news.163.com! 163.com! sina.com.cn! news.sina.com.cn sohu.com!
+news.sohu.com ifeng.com news.ifeng.com thepaper.cn huanqiu.com people.com.cn people.cn xinhuanet.com news.cn chinanews.com.cn chinanews.com cnr.cn
+cri.cn china.com.cn china.com youth.cn gmw.cn ce.cn cyol.com zqb.cyol.com bjnews.com.cn infzm.com caixin.com yicai.com jiemian.com 21jingji.com
+nbd.com.cn eeo.com.cn cankaoxiaoxi.com guancha.cn takungpao.com wenweipo.com hket.com scmp.com zaobao.com zaobao.com.sg dw.com rfi.fr voachinese.com
+rfa.org ntdtv.com epochtimes.com bbc.com bbc.co.uk cnn.com nytimes.com cn.nytimes.com washingtonpost.com wsj.com cn.wsj.com theguardian.com
+reuters.com cn.reuters.com apnews.com afp.com npr.org usatoday.com foxnews.com nbcnews.com abcnews.go.com cbsnews.com msnbc.com politico.com axios.com
+thehill.com time.com newsweek.com theatlantic.com newyorker.com vox.com economist.com ft.com ftchinese.com bloomberg.com cnbc.com forbes.com
+fortune.com businessinsider.com hbr.org hbrchina.org huffpost.com independent.co.uk telegraph.co.uk dailymail.co.uk thetimes.co.uk thetimes.com
+thesun.co.uk mirror.co.uk metro.co.uk news.google.com news.yahoo.com msn.com msn.cn news.yahoo.co.jp nhk.or.jp asahi.com mainichi.jp yomiuri.co.jp
+nikkei.com cn.nikkei.com sankei.com jiji.com kyodonews.net japantimes.co.jp koreaherald.com chosun.com joongang.co.kr donga.com hani.co.kr
+news.naver.com news.daum.net aljazeera.com rt.com sputniknews.com tass.com lenta.ru ria.ru lemonde.fr lefigaro.fr spiegel.de faz.net zeit.de bild.de
+elpais.com repubblica.it corriere.it straitstimes.com channelnewsasia.com ltn.com.tw udn.com chinatimes.com cna.com.tw ettoday.net setn.com storm.mg
+twreporter.org mingpao.com hk01.com rthk.hk stheadline.com theinitium.com 36kr.com huxiu.com tmtpost.com geekpark.net ifanr.com sspai.com ithome.com
+cnbeta.com.tw cnbeta.com mydrivers.com news.mydrivers.com expreview.com pconline.com.cn zol.com.cn yesky.com pcpop.com it168.com ccidnet.com
+donews.com leiphone.com pingwest.com qbitai.com jiqizhixin.com synced.com ithome.com.tw techweb.com.cn techorange.com inside.com.tw landiannews.com
+appinn.com iplaysoft.com playpcesor.com dgtle.com guokr.com kepuchina.cn baijiahao.baidu.com mbd.baidu.com theverge.com techcrunch.com wired.com
+arstechnica.com engadget.com gizmodo.com cnet.com zdnet.com tomshardware.com tomsguide.com anandtech.com techradar.com pcmag.com pcworld.com
+windowscentral.com neowin.net xda-developers.com androidauthority.com androidpolice.com 9to5mac.com 9to5google.com macrumors.com appleinsider.com
+digitaltrends.com howtogeek.com makeuseof.com lifehacker.com mashable.com venturebeat.com theinformation.com restofworld.org thenextweb.com
+technologyreview.com mittrchina.com newscientist.com scientificamerican.com livescience.com space.com phys.org sciencedaily.com quantamagazine.org
+nationalgeographic.com medium.com substack.com theconversation.com getpocket.com instapaper.com raindrop.io feedly.com inoreader.com theoldreader.com
+newsblur.com flipboard.com folo.is app.folo.is readwise.io matter.co readhub.cn tophub.today rebang.today momoyu.cc hot.imsyy.top anyknew.com
+allsides.com ground.news ent.sina.com.cn ent.qq.com ent.163.com yule.sohu.com eonline.com tmz.com people.com variety.com hollywoodreporter.com
+deadline.com billboard.com rollingstone.com pitchfork.com popsugar.com vogue.com vogue.com.cn elle.com ellechina.com gq.com gq.com.cn cosmopolitan.com
+esquire.com esquire.com.cn bazaar.com harpersbazaar.com trends.com.cn hypebeast.com kknews.cc business.sohu.com 360doc.com? finance.caixin.com
+elmundo.es abc.es lavanguardia.com elconfidencial.com 20minutos.es eldiario.es elespanol.com okdiario.com publico.es huffingtonpost.es larazon.es
+elperiodico.com lavozdegalicia.es rtve.es antena3.com telecinco.es lasexta.com cope.es clarin.com lanacion.com.ar infobae.com pagina12.com.ar
+ambito.com perfil.com tn.com.ar cronista.com eltiempo.com semana.com elespectador.com emol.com latercera.com biobiochile.cl elcomercio.pe
+larepublica.pe rpp.pe eluniversal.com.mx milenio.com excelsior.com.mx reforma.com jornada.com.mx proceso.com.mx eluniverso.com elnacional.com
+elobservador.com.uy elpais.com.uy telemundo.com univision.com globo.com! g1.globo.com oglobo.globo.com extra.globo.com folha.uol.com.br
+noticias.uol.com.br estadao.com.br cnnbrasil.com.br metropoles.com r7.com abril.com.br poder360.com.br gazetadopovo.com.br jovempan.com.br
+20minutes.fr bfmtv.com ouest-france.fr leparisien.fr liberation.fr sudouest.fr francetvinfo.fr franceinfo.fr france24.com lexpress.fr lepoint.fr
+nouvelobs.com mediapart.fr actu.fr ladepeche.fr lavoixdunord.fr huffingtonpost.fr lesechos.fr tf1info.fr cnews.fr europe1.fr rtl.fr 01net.com
+numerama.com frandroid.com lesnumeriques.com clubic.com journaldugeek.com focus.de welt.de n-tv.de tagesschau.de sueddeutsche.de stern.de merkur.de
+fr.de rnd.de zdfheute.de tagesspiegel.de taz.de handelsblatt.com wiwo.de manager-magazin.de heise.de golem.de computerbase.de chip.de computerbild.de
+netzwelt.de winfuture.de giga.de derstandard.at krone.at orf.at kurier.at diepresse.com oe24.at 20min.ch blick.ch srf.ch nzz.ch tagesanzeiger.ch
+watson.ch ilfattoquotidiano.it ilmessaggero.it lastampa.it ansa.it ilsole24ore.com ilgiornale.it liberoquotidiano.it fanpage.it tgcom24.mediaset.it
+tg24.sky.it rainews.it open.online today.it leggo.it quotidiano.net ilpost.it hdblog.it ad.nl nu.nl telegraaf.nl nos.nl volkskrant.nl nrc.nl rtl.nl
+parool.nl trouw.nl tweakers.net hln.be nieuwsblad.be standaard.be demorgen.be vrt.be rtbf.be lesoir.be dhnet.be sudinfo.be lalibre.be aftonbladet.se
+expressen.se dn.se svt.se svd.se sverigesradio.se omni.se vg.no dagbladet.no nrk.no aftenposten.no tv2.no e24.no ekstrabladet.dk bt.dk dr.dk tv2.dk
+politiken.dk jp.dk berlingske.dk iltalehti.fi is.fi hs.fi yle.fi mtvuutiset.fi ruv.is mbl.is visir.is wyborcza.pl tvn24.pl rmf24.pl fakt.pl se.pl
+pudelek.pl polsatnews.pl natemat.pl spidersweb.pl benchmark.pl novinky.cz idnes.cz seznamzpravy.cz irozhlas.cz denik.cz blesk.cz aktualne.cz
+lidovky.cz sme.sk dennikn.sk aktuality.sk pravda.sk cas.sk topky.sk index.hu telex.hu 24.hu hvg.hu origo.hu 444.hu portfolio.hu blikk.hu digi24.ro
+hotnews.ro adevarul.ro libertatea.ro stirileprotv.ro g4media.ro mediafax.ro protothema.gr in.gr newsit.gr iefimerida.gr kathimerini.gr news247.gr
+skai.gr ertnews.gr lifo.gr dir.bg vesti.bg 24sata.hr index.hr jutarnji.hr vecernji.hr dnevnik.hr net.hr tportal.hr 24ur.com rtvslo.si siol.net blic.rs
+kurir.rs b92.net n1info.rs informer.rs telegraf.rs delfi.lt delfi.lv delfi.ee 15min.lt lrytas.lt lrt.lt postimees.ee err.ee tvnet.lv lsm.lv publico.pt
+cmjornal.pt jn.pt observador.pt dn.pt expresso.pt noticiasaominuto.com sicnoticias.pt haberler.com hurriyet.com.tr sozcu.com.tr milliyet.com.tr
+sabah.com.tr ntv.com.tr cnnturk.com haberturk.com cumhuriyet.com.tr yenisafak.com ensonhaber.com t24.com.tr aa.com.tr trthaber.com onedio.com
+webtekno.com donanimhaber.com shiftdelete.net timesofindia.indiatimes.com economictimes.indiatimes.com navbharattimes.indiatimes.com ndtv.com
+hindustantimes.com indianexpress.com thehindu.com news18.com hindi.news18.com aajtak.in indiatoday.in jagran.com amarujala.com bhaskar.com
+livehindustan.com abplive.com zeenews.india.com india.com firstpost.com theprint.in thewire.in scroll.in livemint.com business-standard.com
+dnaindia.com telegraphindia.com deccanherald.com manoramaonline.com mathrubhumi.com eenadu.net sakshi.com dinamalar.com vikatan.com lokmat.com
+loksatta.com divyabhaskar.co.in anandabazar.com oneindia.com gadgets360.com 91mobiles.com gsmarena.com prothomalo.com bdnews24.com thedailystar.net
+jugantor.com kalerkantho.com dawn.com geo.tv arynews.tv tribune.com.pk express.pk jang.com.pk urdupoint.com onlinekhabar.com ekantipur.com
+setopati.com ratopati.com vnexpress.net tuoitre.vn thanhnien.vn dantri.com.vn vietnamnet.vn kenh14.vn znews.vn 24h.com.vn cafef.vn cafebiz.vn soha.vn
+vtv.vn vov.vn laodong.vn nld.com.vn genk.vn detik.com kompas.com tribunnews.com liputan6.com cnnindonesia.com cnbcindonesia.com tempo.co merdeka.com
+kumparan.com suara.com okezone.com sindonews.com republika.co.id jawapos.com viva.co.id idntimes.com antaranews.com pikiran-rakyat.com thairath.co.th
+khaosod.co.th matichon.co.th dailynews.co.th bangkokpost.com nationthailand.com thaipbs.or.th mgronline.com inquirer.net rappler.com philstar.com
+abs-cbn.com gmanetwork.com mb.com.ph thestar.com.my malaysiakini.com malaymail.com astroawani.com hmetro.com.my bharian.com.my sinchew.com.my
+chinapress.com.my orientaldaily.com.my mothership.sg asiaone.com dailymail.com express.co.uk standard.co.uk inews.co.uk gbnews.com ladbible.com
+dailystar.co.uk dailyrecord.co.uk walesonline.co.uk manchestereveningnews.co.uk liverpoolecho.co.uk birminghammail.co.uk belfasttelegraph.co.uk
+irishtimes.com independent.ie rte.ie irishexaminer.com thejournal.ie breakingnews.ie theregister.com spectator.co.uk newstatesman.com news.sky.com
+nypost.com latimes.com abcnews.com nydailynews.com chicagotribune.com sfgate.com sfchronicle.com bostonglobe.com boston.com seattletimes.com
+denverpost.com dallasnews.com houstonchronicle.com chron.com miamiherald.com mercurynews.com azcentral.com cleveland.com nj.com oregonlive.com
+mlive.com al.com pennlive.com startribune.com inquirer.com ajc.com freep.com detroitnews.com kansascity.com star-telegram.com sacbee.com
+charlotteobserver.com newsobserver.com syracuse.com masslive.com silive.com usnews.com pbs.org newsmax.com breitbart.com dailywire.com dailycaller.com
+theblaze.com townhall.com nationalreview.com reason.com washingtontimes.com washingtonexaminer.com thedailybeast.com slate.com salon.com
+motherjones.com thenation.com propublica.org theintercept.com jacobin.com rawstory.com alternet.org mediaite.com semafor.com puck.news thefp.com
+newsnationnow.com ktla.com abc7.com abc7ny.com nbclosangeles.com nbcnewyork.com nbcchicago.com patch.com drudgereport.com realclearpolitics.com
+infowars.com thegatewaypundit.com edition.cnn.com us.cnn.com cbc.ca ctvnews.ca globalnews.ca nationalpost.com thestar.com theglobeandmail.com
+torontosun.com ici.radio-canada.ca lapresse.ca journaldemontreal.com tvanouvelles.ca abc.net.au news.com.au smh.com.au theage.com.au 9news.com.au
+7news.com.au theaustralian.com.au heraldsun.com.au dailytelegraph.com.au nzherald.co.nz stuff.co.nz rnz.co.nz 1news.co.nz news24.com iol.co.za
+timeslive.co.za dailymaverick.co.za sabcnews.com punchng.com vanguardngr.com premiumtimesng.com channelstv.com dailypost.ng legit.ng tuko.co.ke
+nation.africa the-star.co.ke standardmedia.co.ke myjoyonline.com ghanaweb.com jeuneafrique.com seneweb.com koaci.com hespress.com le360.ma
+mosaiquefm.net youm7.com masrawy.com elwatannews.com almasryalyoum.com shorouknews.com cairo24.com gate.ahram.org.eg alarabiya.net skynewsarabia.com
+alhurra.com aawsat.com okaz.com.sa sabq.org alriyadh.com aljazeera.net gulfnews.com khaleejtimes.com thenationalnews.com arabnews.com
+timesofisrael.com haaretz.com haaretz.co.il ynet.co.il mako.co.il jpost.com israelhayom.co.il kan.org.il iranintl.com isna.ir tasnimnews.com
+mehrnews.com farsnews.ir khabaronline.ir tabnak.ir yjc.ir rbc.ua pravda.com.ua tsn.ua unian.ua unian.net obozrevatel.com korrespondent.net censor.net
+gordonua.com nv.ua hromadske.ua suspilne.media liga.net epravda.com.ua 24tv.ua focus.ua strana.today vedomosti.ru gazeta.ru news.ru kp.ru rbc.ru
+kommersant.ru iz.ru mk.ru rg.ru aif.ru interfax.ru fontanka.ru life.ru meduza.io novayagazeta.ru novayagazeta.eu svoboda.org currenttime.tv 1tv.ru
+vesti.ru ren.tv regnum.ru habr.com 3dnews.ru ixbt.com overclockers.ru vc.ru cnews.ru belta.by tengrinews.kz zakon.kz nur.kz kun.uz gazeta.uz daryo.uz
+kaktus.media yna.co.kr hankyung.com mk.co.kr sedaily.com mt.co.kr edaily.co.kr newsis.com news1.kr khan.co.kr hankookilbo.com munhwa.com segye.com
+kmib.co.kr nocutnews.co.kr ohmynews.com news.sbs.co.kr imnews.imbc.com news.kbs.co.kr news.jtbc.co.kr ytn.co.kr biz.chosun.com zdnet.co.kr etnews.com
+insight.co.kr wikitree.co.kr dispatch.co.kr news.nate.com oricon.co.jp gendai.media bunshun.jp dailyshincho.jp president.jp toyokeizai.net diamond.jp
+itmedia.co.jp impress.co.jp pc.watch.impress.co.jp internet.watch.impress.co.jp k-tai.watch.impress.co.jp gigazine.net gizmodo.jp news.livedoor.com
+newsdig.tbs.co.jp news.ntv.co.jp fnn.jp news.tv-asahi.co.jp tokyo-np.co.jp chunichi.co.jp hokkaido-np.co.jp kyoto-np.co.jp kobe-np.co.jp
+nishinippon.co.jp news.mynavi.jp jp.reuters.com newsweekjapan.jp businessinsider.jp cnn.co.jp smartnews.com gunosy.com togetter.com natalie.mu mdpr.jp
+friday.kodansha.co.jp smart-flash.jp nikkan-gendai.com j-cast.com creaders.net wenxuecity.com backchina.com aboluowang.com secretchina.com boxun.com
+6park.com sinovision.net worldjournal.com on.cc orientaldaily.on.cc hkej.com am730.com.hk bastillepost.com dotdotnews.com inmediahk.net hongkongfp.com
+ctee.com.tw nownews.com tvbs.com.tw news.tvbs.com.tw ebc.net.tw ftvnews.com.tw news.cts.com.tw newtalk.tw mirrormedia.mg upmedia.mg thenewslens.com
+cw.com.tw bnext.com.tw businesstoday.com.tw businessweekly.com.tw gvm.com.tw wealth.com.tw technews.tw cool3c.com mashdigi.com sogi.com.tw
+eprice.com.tw ctwant.com rti.org.tw tw.news.yahoo.com hk.news.yahoo.com sputniknews.cn kcna.kp chinadaily.com.cn cgtn.com globaltimes.cn china.org.cn
+ecns.cn sixthtone.com news.cctv.com news.cyol.com news.youth.cn finance.people.com.cn world.people.com.cn world.huanqiu.com news.southcn.com
+news.dahe.cn sdnews.com.cn anhuinews.com fjsen.com gansudaily.com.cn cnhubei.com cjn.cn hangzhou.com.cn cnnb.com.cn dayoo.com ynet.com bjd.com.cn
+qianlong.com eastday.com online.sh.cn xinmin.cn whb.cn jschina.com.cn yangtse.com longhoo.net tibet.cn ts.cn dbw.cn hlj.net china.cnr.cn
+military.china.com k.sina.com.cn tech.sina.com.cn news.sina.cn finance.sina.cn tech.163.com tech.qq.com tech.ifeng.com tech.sohu.com m.thepaper.cn
+buzzfeed.com buzzfeednews.com boredpanda.com distractify.com ranker.com cracked.com upworthy.com screenrant.com cbr.com collider.com movieweb.com
+slashfilm.com indiewire.com vulture.com ew.com usmagazine.com pagesix.com justjared.com perezhilton.com hellomagazine.com okmagazine.com
+radaronline.com thewrap.com avclub.com jezebel.com theroot.com consequence.net nme.com stereogum.com hiphopdx.com complex.com highsnobiety.com gala.fr
+voici.fr purepeople.com closermag.fr gala.de bunte.de promiflash.de hola.com lecturas.com vanitatis.elconfidencial.com soompi.com allkpop.com
+koreaboo.com pinkvilla.com bollywoodhungama.com filmibeat.com digg.com fark.com techmeme.com alltop.com bgr.com slashgear.com phonearena.com
+sammobile.com notebookcheck.com extremetech.com computerworld.com infoworld.com networkworld.com cio.com informationweek.com itpro.com
+computerweekly.com siliconangle.com 404media.co platformer.news stratechery.com daringfireball.net igeeksblog.com cultofmac.com idownloadblog.com
+windowslatest.com ghacks.net betanews.com liliputing.com cnx-software.com hothardware.com videocardz.com wccftech.com tweaktown.com servethehome.com
+phoronix.com omgubuntu.co.uk itsfoss.com lwn.net 9to5linux.com hackernoon.com popularmechanics.com popsci.com discovermagazine.com smithsonianmag.com
+iflscience.com sciencealert.com futurism.com bigthink.com aeon.co nautil.us psychologytoday.com history.com atlasobscura.com mentalfloss.com
+vanityfair.com glamour.com allure.com marieclaire.com refinery29.com byrdie.com instyle.com whowhatwear.com thecut.com townandcountrymag.com
+goodhousekeeping.com womansday.com realsimple.com countryliving.com bhg.com southernliving.com rd.com wiadomosci.onet.pl wiadomosci.wp.pl
+wydarzenia.interia.pl kobieta.wp.pl tech.wp.pl economia.uol.com.br noticiasdatv.uol.com.br f5.folha.uol.com.br www1.folha.uol.com.br gshow.globo.com
+revistaquem.globo.com bengali.abplive.com marathi.abplive.com news.detik.com news.mail.ru cnnespanol.cnn.com africa.businessinsider.com
+paper.people.com.cn news.creaders.net n.news.naver.com m.entertain.naver.com news.infoseek.co.jp news.sanook.com nyheder.tv2.dk
+france3-regions.franceinfo.fr baomoi.com asianetnews.com kannada.asianetnews.com telugu.asianetnews.com indiatv.in etvbharat.com tv9telugu.com
+vijaykarnataka.com hindutamil.in navbharatlive.com prabhatkhabar.com jansatta.com madhyamam.com newindianexpress.com andhrajyothy.com ndtv.in
+elcorreo.com eldebate.com europapress.es vozpopuli.com libertaddigital.com heraldo.es diariovasco.com lasprovincias.es eldestapeweb.com
+losandes.com.ar diariouno.com.ar correio24horas.com.br ndmais.com.br nsctotal.com.br itatiaia.com.br oantagonista.com.br metroopinion.com
+ledauphine.com leprogres.fr letelegramme.fr lindependant.fr midilibre.fr nicematin.com lanouvellerepublique.fr ici.fr parismatch.com
+journaldesfemmes.fr futura-sciences.com science-et-vie.com visualcapitalist.com ilgazzettino.it ilmattino.it ilrestodelcarlino.it dagospia.com
+destentor.nl gelderlander.nl heute.at meinbezirk.at tag24.de schwaebische.de nordkurier.de berliner-zeitung.de ndr.de wdr.de swr.de mdr.de br.de
+dziennik.pl gazetaprawna.pl dorzeczy.pl pomorska.pl wprost.pl businessinsider.com.pl super.cz nettavisen.no danas.rs slobodnadalmacija.hr klix.ba
+ziare.com zougla.gr newsbeast.gr antena3.ro ura.news haber7.com sondakika.com odatv.com irna.ir entekhab.ir tasnimnews.ir donya-e-eqtesad.com
+zoomit.ir iranjib.ir prtimes.jp walkerplus.com grapee.jp vaticannews.va xataka.com vanityfair.it sorrisi.com mixnews.lv
+
+
+[social.sport sites]
+sports.qq.com sports.sina.com.cn sports.sohu.com sports.163.com dongqiudi.com nba.com china.nba.cn nba.cn espn.com skysports.com bleacherreport.com
+goal.com fifa.com uefa.com premierleague.com sofascore.com flashscore.com livescore.com transfermarkt.com formula1.com olympics.com the-athletic.com
+theathletic.com cbssports.com sports.yahoo.com marca.com as.com lequipe.fr titan007.com 7m.com.cn cricbuzz.com cricinfo.com espncricinfo.com
+cricket.com.au crex.com livescore.in livescore.cz livescore.mobi flashscore.in flashscore.co.uk flashscore.com.au flashscore.com.br flashscore.com.ng
+flashscore.com.tr flashscore.com.ua flashscore.fr flashscore.de flashscore.es flashscore.pl flashscore.ro flashscore.pt flashscore.dk flashscore.nl
+flashscore.se flashscore.bg flashscore.gr flashscore.co.ke flashscore.co.id flashscore.vn flashscore.mobi flashscore.ca flashscoreusa.com diretta.it
+eredmenyek.com soccer24.com kicker.de sport1.de sportschau.de spox.com transfermarkt.de transfermarkt.co.uk transfermarkt.es transfermarkt.it
+transfermarkt.fr transfermarkt.com.br transfermarkt.com.tr sport.de laola1.at gazzetta.it corrieredellosport.it tuttosport.com tuttomercatoweb.com
+calciomercato.com sport.sky.it sportmediaset.mediaset.it mundodeportivo.com sport.es relevo.com superdeporte.es estadiodeportivo.com ole.com.ar
+promiedos.com.ar tycsports.com espn.com.br espn.com.ar espn.com.mx espn.com.co espn.in espn.co.uk ge.globo.com lance.com.br mediotiempo.com
+record.com.mx futbolred.com winsports.co depor.com libero.pe nfl.com mlb.com nhl.com ncaa.com mlssoccer.com wnba.com wwe.com ufc.com nascar.com
+pgatour.com masters.com usga.org lpga.com atptour.com wtatennis.com itftennis.com tennis.com ausopen.com wimbledon.com rolandgarros.com usopen.org
+motogp.com worldsbk.com indycar.com motorsport.com motorsport-total.com autosport.com the-race.com racer.com planetf1.com crash.net boxingscene.com
+sherdog.com mmafighting.com mmajunkie.usatoday.com tapology.com worldathletics.org fis-ski.com biathlonworld.com fiba.basketball
+euroleaguebasketball.net rugbypass.com world.rugby icc-cricket.com bcci.tv iplt20.com pga.com golfdigest.com golf.com golfwrx.com letour.fr
+procyclingstats.com cyclingnews.com bikeradar.com runnersworld.com letsrun.com milesplit.com athletic.net swimswam.com 247sports.com on3.com
+rivals.com si.com sportingnews.com foxsports.com nbcsports.com tsn.ca sportsnet.ca yardbarker.com sbnation.com fansided.com theringer.com
+barstoolsports.com talksport.com givemesport.com 90min.com teamtalk.com football365.com whoscored.com fbref.com understat.com footystats.org
+soccerstats.com basketball-reference.com baseball-reference.com pro-football-reference.com sports-reference.com hockey-reference.com stathead.com
+fangraphs.com baseballsavant.mlb.com fantasypros.com rotowire.com sleeper.com sleeper.app fantasy.premierleague.com fantasy.espn.com arsenal.com
+liverpoolfc.com manutd.com mancity.com chelseafc.com tottenhamhotspur.com realmadrid.com fcbarcelona.com fcbayern.com juventus.com acmilan.com
+inter.it psg.fr laliga.com bundesliga.com legaseriea.it ligue1.com sports.ru championat.com sport-express.ru sovsport.ru matchtv.ru sportbox.ru
+bombardir.ru soccer.ru liveresult.ru football.ua sport.ua isport.ua sport.cz sport.pl przegladsportowy.onet.pl meczyki.pl weszlo.com
+sportowefakty.wp.pl nemzetisport.hu m4sport.hu gsp.ro prosport.ro digisport.ro sport24.gr gazzetta.gr sport-fm.gr sdna.gr contra.gr fanatik.com.tr
+ajansspor.com mackolik.com sporx.com fotomac.com.tr aspor.com.tr kooora.com yallakora.com filgoal.com btolat.com 365scores.com fotmob.com
+footmercato.net rmcsport.bfmtv.com eurosport.com eurosport.fr eurosport.de eurosport.it eurosport.es maxifoot.fr foot01.com soccerway.com
+int.soccerway.com besoccer.com resultados-futbol.com aiscore.com varzesh3.com sport5.co.il one.co.il bola.net bola.com bolasport.com bongda.com.vn
+bongda24h.vn bongdaplus.vn thethao247.vn siamsport.co.th sportskeeda.com sportstar.thehindu.com nikkansports.com sponichi.co.jp sanspo.com hochi.news
+daily.co.jp sports.yahoo.co.jp npb.jp baseball.yahoo.co.jp full-count.jp soccer-king.jp gekisaka.jp jleague.jp jfa.jp number.bunshun.jp sumo.or.jp
+sports.naver.com m.sports.naver.com osen.co.kr sports.chosun.com koreabaseball.com sports.khan.co.kr nowscore.com leisu.com live.leisu.com
+qiumibao.com nba.hupu.com soccer.hupu.com thecfa.cn cba.net.cn sports.cctv.com sports.ifeng.com 88kanqiu.one ittf.com bwfbadminton.com
+worldtabletennis.com playsport.cc sports.ltn.com.tw cpbl.com.tw fussball.de futbol24.com futbolfantasy.com fantacalcio.it zerozero.pt abola.pt
+record.pt sporza.be soccervital.com soccer365.ru sports.kz livesport.cz rezultati.com flashscore.co flashscore.co.za flashscore.pe flashscore.sk
+flashscore.ua flashscore.com.ve tff.org footballi.net football360.ir maxpreps.com rugbyrama.fr agones.gr sport.ro espndeportes.espn.com espn.ph
+espn.com.ve tuttocampo.it news.zhibo8.com sport.interia.pl sport.tv2.dk news.sportbox.ru sports.iqiyi.com bbs.badmintoncn.com badmintoncn.com
+placar.uol.com.br lpga.or.jp

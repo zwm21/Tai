@@ -63,17 +63,21 @@ const paths = computed(() =>
     return d;
   }),
 );
-/** right-end labels: at the last rank, nudged apart so they never overlap */
+/** right-end labels: at the last rank, nudged apart so they never overlap; in a low card they are closer and smaller and
+ *  may go down to the line of the ticks */
+const gapOf = (n: number) => Math.min(16, Math.max(rowH.value, Math.min(13, (H.value - 12) / Math.max(1, n - 1))));
+const small = computed(() => gapOf(ends.value.length) < 13);
 const ends = computed(() => {
   const last = n.value - 1;
   const items = props.lanes
     .map((l, k) => ({ k, l, y: l.ranks[last] != null ? yOf(l.ranks[last]!) : null }))
     .filter((e): e is { k: number; l: BumpLane; y: number } => e.y != null)
     .sort((a, b) => a.y - b.y);
-  const minGap = Math.min(16, rowH.value);
+  const minGap = gapOf(items.length);
   for (let i = 1; i < items.length; i++) if (items[i].y - items[i - 1].y < minGap) items[i].y = items[i - 1].y + minGap;
-  const over = items.length ? items[items.length - 1].y - (H.value - BOTTOM - 6) : 0;
-  if (over > 0) for (const it of items) it.y -= over;
+  // too far down: back up, but only the ones that are in the way
+  const low = (items.length - 1) * minGap > H.value - BOTTOM - 12 ? H.value - 6 : H.value - BOTTOM - 6;
+  for (let i = items.length - 1, y = low; i >= 0 && items[i].y > y; i--, y -= minGap) items[i].y = y;
   return items;
 });
 /** lanes that left the chart before the last window: a 12px icon just after their last drawn point (no colour-only lane) */
@@ -116,7 +120,7 @@ function leave() {
       <rect :x="LEFT" :y="TOP + 6 * rowH" :width="W - LEFT - RIGHT" :height="rowH" :rx="corner(3)" class="floor" />
       <text v-for="r in 6" :key="r" :x="LEFT - 6" :y="yOf(r) + 3.5" class="rk" text-anchor="end">{{ r }}</text>
       <text :x="LEFT - 4" :y="yOf(7) + 3.5" class="rk" text-anchor="end">6+</text>
-      <text v-for="(t, i) in ticks" :key="'t' + i" :x="x(i)" :y="H - 3" class="tk" text-anchor="middle">{{ t }}</text>
+      <text v-for="(t, i) in ticks" :key="'t' + i" :x="x(i) + (small && i === ticks.length - 1 ? 4 : 0)" :y="H - 3" class="tk" :text-anchor="small && i === ticks.length - 1 ? 'end' : 'middle'">{{ t }}</text>
       <g v-for="(l, k) in lanes" :key="l.id" :style="{ opacity: opacity(k), color: l.color }" class="lane" @mouseenter="hov = k" @click="emit('select', l.id)">
         <path :d="paths[k]" class="ln" />
         <path :d="paths[k]" class="hit" />
@@ -143,8 +147,8 @@ function leave() {
     >
       <AppIcon :file="t.l.icon || undefined" :name="t.l.name" :size="12" :radius="3" />
     </span>
-    <div v-for="e in ends" :key="e.l.id" class="end" :style="{ top: e.y - 8 + 'px', left: W - RIGHT + 6 + 'px', width: RIGHT - 6 + 'px', opacity: opacity(e.k) }" @mouseenter="hov = e.k" @click="emit('select', e.l.id)">
-      <AppIcon :file="e.l.icon || undefined" :name="e.l.name" :size="13" :radius="3" />
+    <div v-for="e in ends" :key="e.l.id" class="end" :class="{ small }" :style="{ top: e.y - 8 + 'px', left: W - RIGHT + 6 + 'px', width: RIGHT - 6 + 'px', opacity: opacity(e.k) }" @mouseenter="hov = e.k" @click="emit('select', e.l.id)">
+      <AppIcon :file="e.l.icon || undefined" :name="e.l.name" :size="small ? 11 : 13" :radius="3" />
       <span class="en">{{ e.l.name }}</span>
       <span class="ev tnum">{{ durShort(e.l.secs[n - 1] ?? 0) }}</span>
     </div>
@@ -210,6 +214,9 @@ function leave() {
   cursor: pointer;
   transition: opacity 150ms;
   white-space: nowrap;
+}
+.end.small {
+  font-size: 10px;
 }
 .tail {
   position: absolute;

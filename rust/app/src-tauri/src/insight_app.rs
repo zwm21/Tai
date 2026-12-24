@@ -93,7 +93,7 @@ pub fn insight_hour_tops(st: State<AppState>, kind: String, start: String, end: 
 // ------------------------------------------------------------------ Apps page (design 14)
 // Contract: `app/src/lib/catalog.ts`. `kind` = "app" | "site".
 
-use tai_core::catalog::{AppHourCell, CatalogRow, CoUse, HourProfiles, Kind, Lifelines, SiteCatalogRow, Spark};
+use tai_core::catalog::{AppHourCell, CatalogRow, CoUse, HourProfiles, HourWindow, Kind, Lifelines, SiteCatalogRow, Spark};
 use tai_core::filter::Filter;
 use tai_core::site_share::{ShareArgs, SharedCatalog, SiteAppUsage};
 
@@ -135,6 +135,7 @@ pub fn site_app_usage(st: State<AppState>, start: String, end: String) -> R<Site
 }
 
 #[tauri::command(async)]
+#[allow(clippy::too_many_arguments)]
 pub fn site_catalog(
     st: State<AppState>,
     start: String,
@@ -142,9 +143,11 @@ pub fn site_catalog(
     prev_start: String,
     prev_end: String,
     prev_cut_hour: Option<u32>,
+    hours: Option<HourWindow>,
 ) -> R<Vec<SiteCatalogRow>> {
     let f = ignore_filter(&st);
-    st.shared.db.site_catalog(d(&start)?, d(&end)?, d(&prev_start)?, d(&prev_end)?, prev_cut_hour, Some(&f)).map_err(e("site_catalog"))
+    let (now, before) = ((d(&start)?, d(&end)?), (d(&prev_start)?, d(&prev_end)?));
+    st.shared.db.site_catalog_in(now, before, prev_cut_hour, hours, Some(&f)).map_err(e("site_catalog"))
 }
 
 #[tauri::command(async)]
@@ -191,6 +194,20 @@ pub fn insight_stopped(st: State<AppState>, kind: String, end: String, min_total
 #[tauri::command(async)]
 pub fn app_hour_cells(st: State<AppState>, start: String, end: String) -> R<Vec<AppHourCell>> {
     st.shared.db.app_hour_cells(d(&start)?, d(&end)?).map_err(e("app_hour_cells"))
+}
+
+/// 概览 › 时间线: from when to when the apps were used on a day. Contract: `AppTime` in `app/src/lib/api.ts`.
+#[tauri::command(async)]
+pub fn app_times(st: State<AppState>, day: String) -> R<Vec<tai_core::timeline::Stretch>> {
+    st.shared.db.app_times(d(&day)?).map_err(e("app_times"))
+}
+
+/// 明细 feed: background time per app and day. Contract: `BackDays` in `app/src/lib/api.ts`.
+#[tauri::command(async)]
+pub fn background_days(st: State<AppState>, start: String, end: String) -> R<tai_core::background::BackDays> {
+    // Its own copy: the shared one must not be locked while this waits for the database.
+    let rule = tai_core::filter::Filter::new(&st.shared.config.read().behavior);
+    st.shared.db.background_days(d(&start)?, d(&end)?, &rule).map_err(e("background_days"))
 }
 
 // ------------------------------------------------------------------ Categories page (design 16 §10)

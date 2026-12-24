@@ -205,6 +205,8 @@ Numbers rechecked on a copy of the real DB:
 
 ### 8.2 Grid
 
+> Changed 2026-12-24 (issue 243, owner: "将时间线放到概览里面，替换现在的近12月这个图表 … 放在最下面横着"): M is gone, T 时间线 is a fourth row over all 12 columns, 84px high (74px in windows up to 800px). F takes the place of M under it, so it is two rows high. From 1600px on, and when there are no websites to show, N takes it instead. The drawings below are the old grid; the present one is in `pages/Overview.vue`.
+
 Shared values for every size:
 - page padding 12px; gap 8px; 12 columns × 3 equal rows
 - content height = viewport − 44 (top bar) − 24 (padding) − 16 (gaps)
@@ -272,7 +274,7 @@ Shared rules:
 | F | 网站 (sites) | treemap | which sites |
 | D | 应用排行 (app ranking) | meter list | which apps, this period |
 | N | 应用走势 · 近 8 周 (app trend, 8 weeks) | line (bump) | is my main app mix shifting |
-| M | 近 12 月 (last 12 months) | bar (the page's only bar) | is this month high or low against the year |
+| T | 时间线 (timeline; replaced M 近 12 月 on 2026-12-24) | one line, left to right | which app was in front when |
 
 **A · 屏幕时间 (area)** — replaced 2026-12-24 by bars stacked by category (issue 441): the owner picked bars; see `ScreenChart.vue`.
 
@@ -378,7 +380,14 @@ Footer, one line:
 - Real story: T3 Code 20 → 17 → 4 → 1; ChatGPT, #1 in October, falls to 5.
 - Needs per-app totals per window. Add a Rust query only if the existing API cannot give them cheaply.
 
-**M · 近 12 月 (bar)**
+**T · 时间线 (line, 2026-12-24)**
+- One day from its first to its last used hour, at least 6 hours. Every piece has the colour of its app, and the icon where there is room. Uses too thin to be seen are put together, grey when no app has most of it (`lib/timeline.ts`).
+- Header: the apps, most time first, as many as fit. Pointing at one fades the others; a click opens the app, on the line too.
+- Tooltip: app, from when to when, time used.
+- Week and longer ranges show their last day; ‹ › in the header go through the others.
+- Days without exact times say so.
+
+**M · 近 12 月 (bar)** — removed 2026-12-24, see T
 - 12 vertical bars: the daily average per recorded day for each month.
 - Past months are `--chart-2` (navy, lifted in dark mode). The month of the selected period is `--chart-1` (orange). The current month, if partial, gets a muted dashed outline on top.
 - Secondary: a short muted tick on each bar for the same month last year.

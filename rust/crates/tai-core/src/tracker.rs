@@ -16,6 +16,7 @@ use chrono::{Local, NaiveDateTime};
 use parking_lot::{Mutex, RwLock};
 
 use crate::app_names::{same_name, Names, Who};
+use crate::background::{app_name, Active, Clock, Front, Run, Span, Watch};
 use crate::config::{Config, Link};
 use crate::db::Db;
 use crate::filter::Filter;
@@ -33,6 +34,14 @@ use crate::session::{PadWatch, SAMPLE_FROM_MS};
 pub struct Status {
     pub state: State,
     pub process: Option<String>,
+    /// An app has background time now.
+    pub background: bool,
+}
+
+impl Status {
+    pub fn new(state: State, process: Option<String>) -> Self {
+        Self { state, process, background: false }
+    }
 }
 
 /// Status-change callback, see [`Shared::on_status`].
@@ -83,12 +92,18 @@ impl Shared {
     pub fn new(db: Arc<Db>, data_dir: PathBuf, config: Config) -> Arc<Self> {
         let filter = Filter::new(&config.behavior);
         db.set_stats_filter(config.stats_filter());
+        db.set_timeline(config.behavior.records_timeline());
+        if let Err(e) = db.set_day_start(config.behavior.day_start()) {
+            // The setting stays: the next start tries again. The pages ask for the hour in force.
+            log::warn!("the day starts at {}: {e:#}", crate::timeutil::day_start());
+        }
+        db.set_sorter(config.sorting.for_new());
         Arc::new(Self {
             db,
             data_dir,
             config: RwLock::new(config),
             filter: RwLock::new(filter),
-            status: Mutex::new(Status { state: State::Idle, process: None }),
+            status: Mutex::new(Status::new(State::Idle, None)),
             paused: AtomicBool::new(false),
             paused_at: Mutex::new(None),
             on_update: Mutex::new(None),
@@ -150,19 +165,24 @@ impl Shared {
     /// state the dead thread published.
     pub fn mark_tracker_dead(&self) {
         *self.live.lock() = LiveNow { state: State::Error, tick: now(), run: None };
-        self.publish_status(Status { state: State::Error, process: None });
+        self.publish_status(Status::new(State::Error, None));
     }
 
     /// Replace the config and rebuild the filter (and the statistics rule when it changed).
     pub fn set_config(&self, c: Config) {
-        let stats_changed = {
+        let (stats_changed, sorting_changed) = {
             let old = self.config.read();
-            old.general.hide_ignored_in_stats != c.general.hide_ignored_in_stats
-                || old.behavior.ignore_process_list != c.behavior.ignore_process_list
+            let stats = old.general.hide_ignored_in_stats != c.general.hide_ignored_in_stats
+                || old.behavior.ignore_process_list != c.behavior.ignore_process_list;
+            (stats, old.sorting != c.sorting)
         };
+        if sorting_changed {
+            self.db.set_sorter(c.sorting.for_new());
+        }
         if stats_changed {
             self.db.set_stats_filter(c.stats_filter());
         }
+        self.db.set_timeline(c.behavior.records_timeline());
         *self.filter.write() = Filter::new(&c.behavior);
         *self.config.write() = c;
     }
@@ -374,13 +394,22 @@ fn run(shared: Arc<Shared>, stop: Arc<AtomicBool>) {
     #[cfg(windows)]
     crate::win::com_init();
     log::info!("tracker started");
-    match shared.db.repair_titles() {
-        Ok(0) => {}
-        Ok(n) => log::info!("{n} window title row(s) without app time removed"),
-        Err(e) => log::error!("repair window titles: {e:#}"),
+    let t0 = std::time::Instant::now();
+    match shared.db.repair_details() {
+        Ok((0, 0)) => {}
+        Ok((titles, times)) => log::info!("without app time, removed: {titles} window title row(s), {times} timeline row(s)"),
+        Err(e) => log::error!("repair window titles and timeline: {e:#}"),
     }
+    log::debug!("window titles and timeline checked in {} ms", t0.elapsed().as_millis());
     let mut probe = OsProbe::new();
-    run_loop(&shared, &stop, Duration::from_secs(1), |sh, t, paused, sleep_watch| probe.observe(sh, t, paused, sleep_watch));
+    let mut watch = Watch::default();
+    run_loop(
+        &shared,
+        &stop,
+        Duration::from_secs(1),
+        |sh, t, paused, sleep_watch| probe.observe(sh, t, paused, sleep_watch),
+        |sh, stopped| watch.runs(sh, stopped),
+    );
     log::info!("tracker stopped");
 }
 
@@ -397,13 +426,17 @@ fn held_up(gap_secs: i64, work: Duration) -> bool {
 /// `catch_unwind`, so a panic (a weird window, a bad row, a bug) costs that tick instead of silently ending all
 /// recording (L2). After [`FAILS_BEFORE_ERROR`] failures in a row the status becomes [`State::Error`] and the engine
 /// starts over; the next good tick publishes the normal status again.
+///
+/// `look`: [`Watch::runs`].
 fn run_loop(
     shared: &Shared,
     stop: &AtomicBool,
     every: Duration,
     mut observe: impl FnMut(&Shared, NaiveDateTime, bool, bool) -> Observation,
+    mut look: impl FnMut(&Shared, bool) -> Vec<(String, Run)>,
 ) {
     let mut engine = Engine::new();
+    let mut clock = Clock::default();
     let mut runs = RunTracker::default();
     // Apps whose metadata/icon was refreshed today (C# refreshed once per day too).
     let mut refreshed: HashSet<String> = HashSet::new();
@@ -440,32 +473,46 @@ fn run_loop(
             if let Some(f) = &obs.foreground {
                 shared.saw_in_front(t, &f.process);
             }
-            if let Some(f) = obs.foreground.as_ref().filter(|f| f.trackable) {
-                if !refreshed.contains(&f.process) && retry_app.is_none_or(|at| t >= at) {
+            let runs_behind = look(shared, paused || engine.state() == State::Locked);
+            let front = obs.foreground.as_ref().filter(|f| f.trackable).map(|f| (&f.process, &f.exe_path));
+            for (process, exe_path) in front.into_iter().chain(runs_behind.iter().map(|(_, r)| (&r.process, &r.exe_path))) {
+                if !refreshed.contains(process) && retry_app.is_none_or(|at| t >= at) {
                     // Marked first: if this panics, the next tick goes on without it.
-                    refreshed.insert(f.process.clone());
+                    refreshed.insert(process.clone());
                     retry_app = None;
-                    if !ensure_app(shared, &f.process, &f.exe_path) {
-                        refreshed.remove(&f.process);
+                    if !ensure_app(shared, process, exe_path) {
+                        refreshed.remove(process);
                         retry_app = Some(t + chrono::Duration::seconds(30));
                     }
                 }
             }
 
+            // Before the tick: afterwards nobody knows it any more.
+            let names = shared.db.names();
+            let was = engine.open_from().map(|(p, from)| (app_name(&names, p), from));
             let segs = engine.tick(&obs);
+            let front = Front {
+                state: engine.state(),
+                app: engine.current_process().map(|p| app_name(&names, p)),
+                was,
+                asleep: engine.asleep_since(),
+                gap: engine.last_gap().is_some(),
+            };
+            let active: Vec<Active> = runs_behind.into_iter().map(|(app, r)| Active { app, since: r.since, until: r.until }).collect();
+            let back = clock.tick(obs.now, &front, &active, !segs.is_empty());
             if let Some((from, to)) = engine.last_gap() {
                 log::info!("suspend gap: {from} -> {to} ({} min)", (to - from).num_minutes());
             }
             // Before the write, which can take a while.
             shared.update_web_gate(t, engine.asleep_since(), engine.last_gap());
-            commit(shared, &mut runs, t, Ticked::of(&mut engine, segs));
+            commit(shared, &mut runs, t, Ticked { back, ..Ticked::of(&mut engine, segs) });
             // Now, not `t`: records came in while the write took its time.
             shared.write_settled_pages(now(), engine.settled());
             // Not while paused: the page resumes only from the paused state.
             shared.publish_status(if !paused && shared.writes_failing() {
-                Status { state: State::Error, process: None }
+                Status::new(State::Error, None)
             } else {
-                Status { state: engine.state(), process: engine.current_process().map(str::to_owned) }
+                Status { state: engine.state(), process: engine.current_process().map(str::to_owned), background: clock.counts() }
             });
         }));
         work = started.elapsed();
@@ -484,12 +531,12 @@ fn run_loop(
                 }
                 if fails == FAILS_BEFORE_ERROR {
                     // Save what the old engine holds, then start over.
-                    let last = Ticked { state: State::Error, ..finish(&mut engine) };
+                    let last = Ticked { state: State::Error, back: clock.finish(now()), ..finish(&mut engine) };
                     let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| commit(shared, &mut runs, now(), last)));
                     engine = Engine::new();
                     engine.set_away_ms(shared.config.read().behavior.away_ms());
                     refreshed.clear();
-                    shared.publish_status(Status { state: State::Error, process: None });
+                    shared.publish_status(Status::new(State::Error, None));
                     log::error!("tracker keeps failing: status set to error, session restarted");
                 }
             }
@@ -507,7 +554,7 @@ fn run_loop(
             slept += slice;
         }
     }
-    let last = finish(&mut engine);
+    let last = Ticked { back: clock.finish(now()), ..finish(&mut engine) };
     if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| commit(shared, &mut runs, now(), last))).is_err() {
         log::error!("tracker: final write failed");
     }
@@ -519,7 +566,7 @@ fn run_loop(
 fn finish(engine: &mut Engine) -> Ticked<'static> {
     let (segs, titles) =
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| (engine.finish(now()), engine.take_titles()))).unwrap_or_default();
-    Ticked { segs, titles, open: None, state: State::Idle, gap: false }
+    Ticked { segs, titles, back: Vec::new(), open: None, state: State::Idle, gap: false }
 }
 
 /// Create or refresh the app row (description, path, icon). False when the database could not be read or written.
@@ -529,9 +576,9 @@ fn ensure_app(shared: &Shared, process: &str, exe: &str) -> bool {
         return true;
     }
     #[cfg(windows)]
-    let description = crate::win::file_description(exe);
+    let crate::win::FileAbout { description, product, company } = crate::win::file_about(exe);
     #[cfg(not(windows))]
-    let description = String::new();
+    let (description, product, company) = (String::new(), String::new(), String::new());
 
     let icon_name = icon_file_name(process, &description);
     let rel = format!("AppIcons\\{icon_name}");
@@ -554,17 +601,19 @@ fn ensure_app(shared: &Shared, process: &str, exe: &str) -> bool {
 
     let db = &shared.db;
     let result = (|| -> anyhow::Result<()> {
-        let known = db.app_by_name(process)?.is_some();
-        let app = db.ensure_app(process, &description, exe, &icon)?;
-        if !known {
+        let (app, is_new) = db.ensure_app_new(process, &description, exe, &icon)?;
+        if is_new {
             log::info!("new app: {process} ({exe})");
         }
         // An unreadable path (#99) never wipes a path recorded before.
         let differs = |new: &str, old: &str| !new.is_empty() && new != old;
-        // Merged into another app a moment ago, or that could not be read above: that one stays as it is.
+        // Merged into another app a moment ago: that one stays as it is.
         let own = same_name(&app.name, process);
         if own && (differs(&description, &app.description) || differs(exe, &app.file) || differs(&icon, &app.icon_file)) {
             db.set_app_meta(app.id, &description, exe, &icon)?;
+        }
+        if is_new {
+            db.sort_new_app(app.id, &product, &company);
         }
         Ok(())
     })();
@@ -585,6 +634,7 @@ pub fn icon_file_name(process: &str, description: &str) -> String {
 pub(crate) struct Ticked<'a> {
     segs: Vec<Segment>,
     titles: Vec<TitleSpan>,
+    back: Vec<Span>,
     /// See [`Engine::open_from`].
     open: Option<(&'a str, NaiveDateTime)>,
     state: State,
@@ -595,7 +645,7 @@ pub(crate) struct Ticked<'a> {
 impl<'a> Ticked<'a> {
     pub(crate) fn of(engine: &'a mut Engine, segs: Vec<Segment>) -> Self {
         let titles = engine.take_titles();
-        Self { segs, titles, open: engine.open_from(), state: engine.state(), gap: engine.last_gap().is_some() }
+        Self { segs, titles, back: Vec::new(), open: engine.open_from(), state: engine.state(), gap: engine.last_gap().is_some() }
     }
 }
 
@@ -627,10 +677,10 @@ pub(crate) fn commit(shared: &Shared, runs: &mut RunTracker, t: NaiveDateTime, t
     // before the write, so the current use stays right when that fails
     let run = runs.feed(t, &tick.segs, tick.open, tick.state, tick.gap, &shared.db.names());
     let waiting = shared.has_pending();
-    let some = !tick.segs.is_empty() || !tick.titles.is_empty();
+    let some = !tick.segs.is_empty() || !tick.titles.is_empty() || !tick.back.is_empty();
     let written = {
         let mut guard = LiveGuard::new(shared);
-        let written = (some || waiting) && record(shared, tick.segs, tick.titles);
+        let written = (some || waiting) && record(shared, tick.segs, tick.titles, tick.back);
         *shared.live.lock() = LiveNow { state: tick.state, tick: t, run };
         guard.done = true;
         written
@@ -691,7 +741,7 @@ fn running_processes() -> HashSet<String> {
 }
 
 /// See [`Shared::write_time`] for what it returns.
-fn record(shared: &Shared, segs: Vec<Segment>, titles: Vec<TitleSpan>) -> bool {
+fn record(shared: &Shared, segs: Vec<Segment>, titles: Vec<TitleSpan>, back: Vec<Span>) -> bool {
     let mut links = shared.config.read().links.clone();
     links.retain(|l| l.process_list.len() >= 2);
     let names = if links.is_empty() || segs.is_empty() { Default::default() } else { shared.db.names() };
@@ -712,12 +762,21 @@ fn record(shared: &Shared, segs: Vec<Segment>, titles: Vec<TitleSpan>) -> bool {
     if !titles.is_empty() {
         writes.push(Write::Titles(titles));
     }
+    writes.extend(back.into_iter().map(|s| {
+        log::debug!("background: {} {} +{}s", s.app, s.start, s.seconds);
+        Write::Background(s)
+    }));
     shared.write_time(writes)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Without apps to time in the background.
+    fn run_loop(shared: &Shared, stop: &AtomicBool, every: Duration, observe: impl FnMut(&Shared, NaiveDateTime, bool, bool) -> Observation) {
+        super::run_loop(shared, stop, every, observe, |_, _| vec![]);
+    }
 
     #[test]
     fn pause_flag_and_status_events() {
@@ -730,10 +789,10 @@ mod tests {
         assert!(shared.set_paused(true));
         assert!(!shared.set_paused(true));
         assert!(shared.is_paused());
-        shared.publish_status(Status { state: State::Paused, process: None });
-        shared.publish_status(Status { state: State::Paused, process: None });
+        shared.publish_status(Status::new(State::Paused, None));
+        shared.publish_status(Status::new(State::Paused, None));
         assert!(shared.set_paused(false));
-        shared.publish_status(Status { state: State::Tracking, process: Some("a".into()) });
+        shared.publish_status(Status::new(State::Tracking, Some("a".into())));
         assert_eq!(*seen.lock(), vec![State::Paused, State::Tracking]);
         assert_eq!(shared.status().process.as_deref(), Some("a"));
     }
@@ -796,9 +855,9 @@ mod tests {
     #[test]
     fn dead_tracker_shows_error() {
         let shared = shared_mem();
-        shared.publish_status(Status { state: State::Tracking, process: Some("a".into()) });
+        shared.publish_status(Status::new(State::Tracking, Some("a".into())));
         shared.mark_tracker_dead();
-        assert_eq!(shared.status(), Status { state: State::Error, process: None });
+        assert_eq!(shared.status(), Status::new(State::Error, None));
     }
 
     fn ndt(s: &str) -> NaiveDateTime {
@@ -830,7 +889,7 @@ mod tests {
         }));
         let start = now().date().and_hms_opt(0, 0, 0).unwrap();
         let seg = |min: i64| Segment { process: "code".into(), exe_path: String::new(), start: start + chrono::Duration::minutes(min), seconds: 60 };
-        let ticked = |segs: Vec<Segment>| Ticked { segs, titles: vec![], open: None, state: State::Tracking, gap: false };
+        let ticked = |segs: Vec<Segment>| Ticked { segs, titles: vec![], back: vec![], open: None, state: State::Tracking, gap: false };
         let mut runs = RunTracker::default();
 
         let other = rusqlite::Connection::open(&path).unwrap();
@@ -895,6 +954,70 @@ mod tests {
         assert_eq!(shared.db.link_hours(2, d, d).unwrap(), vec![(start, 3600)]);
     }
 
+    /// Background time has a table of its own and is part of no total either.
+    #[test]
+    fn background_time_is_not_counted_in_totals() {
+        let shared = shared_mem();
+        shared.db.ensure_app("game", "", "", "").unwrap();
+        let (start, day) = (ndt("23:30:00"), ndt("10:00:00").date());
+        assert!(shared.db.record_background_duration("GAME", 9000, start).unwrap());
+        assert!(!shared.db.record_background_duration("unknown", 60, start).unwrap() && !shared.db.record_background_duration("game", 0, start).unwrap());
+        assert_eq!(shared.db.total_seconds(day, day.succ_opt().unwrap()).unwrap(), 0);
+        assert!(shared.db.app_usage(day, day, None, 0).unwrap().is_empty() && shared.db.app_hour_cells(day, day).unwrap().is_empty());
+        assert_eq!(shared.db.app_by_id(1).unwrap().unwrap().total_time, 0);
+        let hours = |db: &Db| -> Vec<(String, i64)> {
+            let c = db.conn();
+            let mut s = c.prepare("SELECT substr(DataTime,9,5), Time FROM BackgroundLogModels ORDER BY DataTime").unwrap();
+            s.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).unwrap().map(Result::unwrap).collect()
+        };
+        assert_eq!(hours(&shared.db), [("05 23".to_string(), 1800), ("06 00".into(), 3600), ("06 01".into(), 3600)]);
+        shared.db.record_background_duration("game", 60, start).unwrap();
+        assert_eq!(hours(&shared.db)[0].1, 1860);
+        shared.db.record_background_duration("game", 1800, start - chrono::Duration::minutes(29)).unwrap();
+        assert_eq!(hours(&shared.db)[0].1, 3600, "an hour has no more");
+    }
+
+    /// The loop with a program behind the window in front: its row is made, its time goes to its own table, and the page
+    /// is told.
+    #[test]
+    fn the_loop_times_what_runs_behind() {
+        let shared = shared_mem();
+        let updates = Arc::new(AtomicU64::new(0));
+        let u = updates.clone();
+        *shared.on_update.lock() = Some(Box::new(move || {
+            u.fetch_add(1, Ordering::SeqCst);
+        }));
+        let counted = Arc::new(Mutex::new(Vec::new()));
+        let c = counted.clone();
+        *shared.on_status.lock() = Some(Box::new(move |s| c.lock().push(s.background)));
+        let stop = AtomicBool::new(false);
+        // the loop ends at the real time
+        let (mut n, t0) = (0, now() - chrono::Duration::seconds(100));
+        super::run_loop(
+            &shared,
+            &stop,
+            Duration::from_millis(1),
+            |_, _, paused, sleep_watch| {
+                n += 1;
+                stop.store(n == 100, Ordering::SeqCst);
+                let fg = Observed { process: "work".into(), exe_path: r"C:\nowhere\work.exe".into(), trackable: true, title: None };
+                Observation { now: t0 + chrono::Duration::seconds(n), foreground: Some(fg), idle_ms: 0, locked: false, audio_playing: false, sleep_watch, paused, fullscreen: false }
+            },
+            |_, stopped| {
+                assert!(!stopped);
+                let run = Run { process: "music".into(), exe_path: r"C:\nowhere\music.exe".into(), since: t0, until: t0 + chrono::Duration::hours(1) };
+                vec![("music".into(), run)]
+            },
+        );
+        let music = shared.db.app_by_name("music").unwrap().expect("known from the first look");
+        assert_eq!((music.file.as_str(), music.total_time), (r"C:\nowhere\music.exe", 0));
+        let back: i64 = shared.db.conn().query_row("SELECT SUM(Time) FROM BackgroundLogModels WHERE AppModelID=?1", [music.id], |r| r.get(0)).unwrap();
+        let front = shared.db.app_by_name("work").unwrap().unwrap().total_time;
+        assert!((95..=130).contains(&front) && (95..=100).contains(&back), "{front} {back}");
+        assert!(updates.load(Ordering::SeqCst) > 0);
+        assert!(counted.lock().contains(&true));
+    }
+
     /// A link group is a list of apps: whatever name one is written with, it counts once.
     #[test]
     fn link_groups_know_merged_apps() {
@@ -931,10 +1054,32 @@ mod tests {
         assert_eq!((apps.len(), apps[0].name.as_str(), apps[0].file.as_str(), apps[0].description.as_str()), (1, "Telegram", r"C:\new\Telegram.exe", "New"));
         let seg = |process: &str| Segment { process: process.into(), exe_path: format!(r"C:\old\{process}.exe"), start: ndt("10:00:00"), seconds: 60 };
         let title = TitleSpan { process: "tg".into(), start: ndt("10:00:00"), seconds: 60, title: Some("a".into()) };
-        record(&shared, vec![seg("tg")], vec![title]);
+        record(&shared, vec![seg("tg")], vec![title], vec![]);
         let day = ndt("10:00:00").date();
         assert_eq!((shared.db.all_apps().unwrap().len(), shared.db.app_day_seconds(2, day).unwrap()), (1, 60));
         assert_eq!(shared.db.app_windows(2, day, day).unwrap().named_secs, 60);
+    }
+
+    /// Only a program that was not there, and only while the switch is on.
+    #[test]
+    fn new_programs_are_sorted_with_the_switch() {
+        let shared = shared_mem();
+        let category = |name: &str| shared.db.app_by_name(name).unwrap().unwrap().category_id;
+        assert!(ensure_app(&shared, "steam", ""));
+        let on = Config { sorting: crate::config::Sorting { is_enabled: true, ..Default::default() }, ..Config::default() };
+        shared.set_config(on.clone());
+        assert!(ensure_app(&shared, "steam", r"C:\steam.exe") && ensure_app(&shared, "WINWORD", r"C:\WINWORD.EXE"));
+        assert!(category("steam") == 0 && category("WINWORD") > 0 && shared.db.take_sorted());
+        // Stored while the database was busy at first.
+        record(&shared, vec![Segment { process: "Code".into(), exe_path: r"C:\Code.exe".into(), start: ndt("10:00:00"), seconds: 60 }], vec![], vec![]);
+        assert!(category("Code") > 0);
+        shared.set_config(Config::default());
+        assert!(ensure_app(&shared, "cs2", ""));
+        assert_eq!(category("cs2"), 0);
+        // On from the start.
+        let shared = Shared::new(Arc::new(Db::open_in_memory().unwrap()), std::env::temp_dir(), on);
+        assert!(ensure_app(&shared, "steam", ""));
+        assert!(shared.db.take_sorted());
     }
 
     /// Merged between the two questions to the database, or the first one could not be answered.
@@ -993,10 +1138,10 @@ mod tests {
     fn state_changes_are_logged_at_the_right_level() {
         let shared = shared_mem();
         let logs = crate::diag::testlog::capture(|| {
-            shared.publish_status(Status { state: State::Tracking, process: Some("code".into()) });
-            shared.publish_status(Status { state: State::Tracking, process: Some("term".into()) });
-            shared.publish_status(Status { state: State::Away, process: None });
-            shared.publish_status(Status { state: State::Idle, process: None });
+            shared.publish_status(Status::new(State::Tracking, Some("code".into())));
+            shared.publish_status(Status::new(State::Tracking, Some("term".into())));
+            shared.publish_status(Status::new(State::Away, None));
+            shared.publish_status(Status::new(State::Idle, None));
         });
         assert_eq!(
             logs,

@@ -2,7 +2,6 @@ import { createApp } from "vue";
 import { createRouter, createWebHashHistory } from "vue-router";
 import "./style.css";
 import "./skins.css";
-import "./simple/simple.css";
 import App from "./App.vue";
 import { boot, state } from "./lib/store";
 import { initPalette } from "./lib/palette";
@@ -38,7 +37,6 @@ const router = createRouter({
     // meta.fit: one-screen pages (no page scroll by design) — the shell does not reserve a scrollbar gutter for them
     // 明细 (design 14 §13): the old 网站 page is the list's 网站 tab now; the period query (p, d, s, e) is kept
     { path: "/web", redirect: (to) => ({ path: "/apps", query: { ...to.query, tab: "sites" } }) },
-    { path: "/settings", component: () => import("./pages/Settings.vue") },
     // chart gallery: not in the nav; registered in every build (lazy chunk) so QA can capture it from debug builds too
     { path: "/_gallery", component: () => import("./components/charts/Gallery.vue") },
     { path: "/:pathMatch(.*)*", redirect: "/" },

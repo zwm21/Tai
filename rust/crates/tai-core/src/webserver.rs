@@ -387,6 +387,44 @@ fn favicon_candidates(icon_url: &str, page_url: &str) -> Vec<String> {
     out
 }
 
+/// The bare host name of a site that others can know. Not of an address, this PC or a local network: nobody else has
+/// their icons, and their names are nobody's business. By the name alone, see also [`is_inside`].
+fn public_host(page_url: &str) -> Option<String> {
+    const LOCAL: [&str; 14] = [
+        "arpa", "corp", "example", "home", "internal", "intra", "intranet", "invalid", "lan", "local", "localdomain", "onion", "private", "test",
+    ];
+    let host = origin_of(page_url)?.parse::<ureq::http::Uri>().ok()?.host()?.trim_end_matches('.').to_ascii_lowercase();
+    let (_, end) = host.rsplit_once('.')?;
+    let router = host == "fritz.box" || host.ends_with(".fritz.box");
+    (!crate::url::is_address_host(&host) && !LOCAL.contains(&end) && !router).then_some(host)
+}
+
+/// Whether a public looking name leads into the local network, or Windows has it as an exception from the proxy. One that
+/// is not found counts as outside: behind a proxy that is normal.
+fn is_inside(host: &str, ways: &[Option<ureq::Proxy>]) -> bool {
+    use std::net::ToSocketAddrs;
+    let uri = format!("https://{host}/").parse::<ureq::http::Uri>();
+    if uri.is_ok_and(|uri| ways.iter().flatten().any(|p| p.is_no_proxy(&uri))) {
+        return true;
+    }
+    (host, 443).to_socket_addrs().is_ok_and(|a| is_local(&a.map(|a| a.ip()).collect::<Vec<_>>()))
+}
+
+/// The addresses of one name. IPv6 counts only without IPv4: proxy programs answer with made-up addresses for every name,
+/// 198.18.x.x (not local here) and also `fc00::`.
+fn is_local(ips: &[std::net::IpAddr]) -> bool {
+    use std::net::IpAddr::{V4, V6};
+    let v4 = |ip: &std::net::IpAddr| match ip {
+        V4(a) => Some(*a),
+        V6(a) => a.to_ipv4_mapped(),
+    };
+    if ips.iter().any(|ip| v4(ip).is_some()) {
+        let shared = |a: std::net::Ipv4Addr| a.octets()[0] == 100 && a.octets()[1] & 0xc0 == 64;
+        return ips.iter().filter_map(v4).any(|a| a.is_private() || a.is_loopback() || a.is_link_local() || a.is_unspecified() || shared(a));
+    }
+    ips.iter().any(|ip| matches!(ip, V6(a) if a.is_loopback() || a.is_unspecified() || a.segments()[0] & 0xfe00 == 0xfc00 || a.segments()[0] & 0xffc0 == 0xfe80))
+}
+
 /// `https://example.com/a/b` -> `https://example.com`; None for non-http(s).
 fn origin_of(url: &str) -> Option<String> {
     let (scheme, rest) = url.split_once("://")?;
@@ -438,30 +476,93 @@ fn download_favicon(icon_url: &str, page_url: &str, dir: &std::path::Path) -> Re
         }
     }
     std::fs::create_dir_all(dir).map_err(|e| format!("create folder: {e}"))?;
+    let ways = crate::proxy::ways();
+    let bytes = fetch_icon(&favicon_candidates(icon_url, page_url), &ways).or_else(|site| match public_host(page_url) {
+        Some(host) if !is_inside(&host, &ways) => from_duckduckgo(DUCKDUCKGO, &host, dir, &ways),
+        _ => Err(site.why),
+    })?;
+    std::fs::write(&file, bytes).map_err(|e| format!("write: {e}"))?;
+    Ok(rel)
+}
+
+const DUCKDUCKGO: &str = "https://icons.duckduckgo.com/ip3";
+
+/// The icon of a site that does not give one itself, from DuckDuckGo's collection. It gets the name of the site only, and
+/// is not asked again in the same month when it has none: `<host>.none` holds that month.
+fn from_duckduckgo(at: &str, host: &str, dir: &std::path::Path, ways: &[Option<ureq::Proxy>]) -> Result<Vec<u8>, String> {
+    let (none, month) = (dir.join(format!("{host}.none")), Local::now().format("%Y%m").to_string());
+    if std::fs::read_to_string(&none).is_ok_and(|m| m == month) {
+        return Err("no icon anywhere, asked this month".into());
+    }
+    fetch_icon(&[format!("{at}/{host}.ico")], ways).map_err(|e| {
+        if e.has_none {
+            let _ = std::fs::write(&none, month);
+        }
+        format!("duckduckgo: {}", e.why)
+    })
+}
+
+/// Why there is no picture. `has_none`: the address asked last has said so itself.
+#[derive(Debug, PartialEq)]
+struct NoIcon {
+    why: String,
+    has_none: bool,
+}
+
+/// The first of `urls` that is a picture. A site that does not answer one of the `ways` is asked the next way: behind a
+/// proxy many cannot be reached without it (#446), and a proxy may be switched on in Windows but not run. One that
+/// answers none of them is not waited for again.
+fn fetch_icon(urls: &[String], ways: &[Option<ureq::Proxy>]) -> Result<Vec<u8>, NoIcon> {
     // Some CDNs answer a bare HTTP-client user agent with 403; ask like a browser.
-    let agent = ureq::Agent::new_with_config(
-        ureq::Agent::config_builder()
+    let agent = |proxy| {
+        let b = ureq::Agent::config_builder()
             .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36 Edg/126.0")
             .timeout_global(Some(Duration::from_secs(20)))
-            .build(),
-    );
-    // ureq errors carry no URL (status code, io, timeout, host not found ...); scrub anyway.
-    let why = |e: ureq::Error| crate::diag::scrub_urls(&e.to_string());
-    let mut last = "no candidate icon URL".to_string();
-    for url in favicon_candidates(icon_url, page_url) {
-        let bytes = agent
-            .get(&url)
-            .header("Accept", "image/png,image/x-icon,image/*;q=0.8,*/*;q=0.5")
-            .call()
-            .map_err(why)
-            .and_then(|resp| resp.into_body().with_config().limit(1024 * 1024).read_to_vec().map_err(why));
-        match bytes {
-            Ok(bytes) if is_supported_image(&bytes) => {
-                std::fs::write(&file, bytes).map_err(|e| format!("write: {e}"))?;
-                return Ok(rel);
+            .proxy(proxy);
+        ureq::Agent::new_with_config(b.build())
+    };
+    let ways: Vec<_> = ways.iter().map(|p| (agent(p.clone()), p)).collect();
+    // `moved`: the site has sent us on, so it is there even if the other place is not.
+    let ask = |agent: &ureq::Agent, url: &str, moved: &mut bool| {
+        let get = || agent.get(url).header("Accept", "image/png,image/x-icon,image/*;q=0.8,*/*;q=0.5");
+        let mut resp = get().config().max_redirects(0).build().call()?;
+        if resp.status().is_redirection() {
+            *moved = true;
+            resp = get().call()?;
+        }
+        resp.into_body().with_config().limit(1024 * 1024).read_to_vec()
+    };
+    use ureq::Error::{ConnectProxyFailed, ConnectionFailed, HostNotFound, Io, Rustls, Timeout, Tls};
+    let mut last = NoIcon { why: "no candidate icon URL".into(), has_none: false };
+    let mut silent = Vec::new();
+    for url in urls {
+        let site = origin_of(url);
+        if silent.contains(&site) {
+            continue;
+        }
+        let (mut answered, mut moved) = (false, false);
+        for (i, (agent, proxy)) in ways.iter().enumerate() {
+            // The last way is for every address.
+            if i + 1 < ways.len() && !proxy.as_ref().is_some_and(|p| crate::proxy::is_for(p, url)) {
+                continue;
             }
-            Ok(_) => last = "response was not a supported image".into(),
-            Err(e) => last = e,
+            match ask(agent, url, &mut moved) {
+                Ok(bytes) if is_supported_image(&bytes) => return Ok(bytes),
+                Ok(_) => (answered, last) = (true, NoIcon { why: "response was not a supported image".into(), has_none: true }),
+                // ureq errors carry no URL (status code, io, timeout, host not found ...); scrub anyway.
+                Err(e) => {
+                    last = NoIcon { why: crate::diag::scrub_urls(&e.to_string()), has_none: matches!(e, ureq::Error::StatusCode(404 | 410)) };
+                    let no_line = matches!(e, HostNotFound | ConnectionFailed | ConnectProxyFailed(_) | Tls(_) | Rustls(_));
+                    answered = !no_line && !matches!(e, Io(_) | Timeout(_));
+                }
+            }
+            // The same would come the other way.
+            if answered {
+                break;
+            }
+        }
+        if !answered && !moved {
+            silent.push(site);
         }
     }
     Err(last)
@@ -472,6 +573,117 @@ mod tests {
     use super::*;
     use crate::config::Config;
     use crate::db::Db;
+
+    /// Answers every connection with `reply`, after a `CONNECT` too; gives its port and the first lines it got.
+    fn answers(reply: &'static [u8]) -> (u16, Arc<Mutex<Vec<String>>>) {
+        use std::io::{Read, Write};
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let (port, asked) = (l.local_addr().unwrap().port(), Arc::new(Mutex::new(Vec::new())));
+        let seen = asked.clone();
+        std::thread::spawn(move || {
+            for mut c in l.incoming().flatten() {
+                let mut head = || {
+                    let (mut b, mut one) = (Vec::new(), [0]);
+                    while !b.ends_with(b"\r\n\r\n") && c.read(&mut one).is_ok_and(|n| n == 1) {
+                        b.push(one[0]);
+                    }
+                    let line = String::from_utf8_lossy(&b).lines().next().unwrap_or_default().to_string();
+                    seen.lock().push(line.clone());
+                    line
+                };
+                if head().starts_with("CONNECT") {
+                    c.write_all(b"HTTP/1.1 200 OK\r\n\r\n").unwrap();
+                    let mut b = [0; 4096];
+                    let _ = c.read(&mut b);
+                }
+                let _ = c.write_all(reply);
+            }
+        });
+        (port, asked)
+    }
+
+    /// #446: icons of sites that only a proxy reaches.
+    #[test]
+    fn icons_come_through_the_proxy_or_without_it() {
+        const ICON: &[u8] = b"HTTP/1.1 200 OK\r\nContent-Length: 8\r\nConnection: close\r\n\r\n\x89PNG\r\n\x1a\n";
+        const NONE: &[u8] = b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+        let proxy = |port: u16| ureq::Proxy::new(&format!("127.0.0.1:{port}")).ok();
+        let png = Ok(b"\x89PNG\r\n\x1a\n".to_vec());
+
+        // a name that does not exist here: the proxy finds it
+        let (through, asked) = answers(ICON);
+        let far = ["http://site.invalid/favicon.ico".to_string()];
+        assert_eq!(fetch_icon(&far, &[proxy(through), None]), png);
+        assert_eq!(asked.lock()[0], "CONNECT site.invalid:80 HTTP/1.1");
+        assert!(!fetch_icon(&far, &[None]).unwrap_err().has_none);
+
+        // switched on but not running
+        let dead = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let (site, asked) = answers(ICON);
+        let near = [format!("http://127.0.0.1:{site}/favicon.ico")];
+        assert_eq!(fetch_icon(&near, &[proxy(dead), None]), png);
+        assert_eq!(*asked.lock(), ["GET /favicon.ico HTTP/1.1"]);
+
+        // an exception does not reach the proxy
+        let (through, asked) = answers(NONE);
+        let except = ureq::Proxy::builder(ureq::ProxyProtocol::Http).host("127.0.0.1").port(through).no_proxy("127.*").build().ok();
+        assert_eq!(fetch_icon(&near, &[except, None]), png);
+        assert!(asked.lock().is_empty());
+
+        // what the site has answered through the proxy stands
+        let (site, direct) = answers(ICON);
+        let gone = [format!("http://127.0.0.1:{site}/favicon.ico")];
+        assert!(fetch_icon(&gone, &[proxy(through), None]).unwrap_err().has_none);
+        assert_eq!((asked.lock().len(), direct.lock().len()), (1, 0));
+
+        // a site that says nothing is asked once, then the next one
+        let (mute, asked) = answers(b"");
+        let mute = |f: &str| format!("http://127.0.0.1:{mute}/{f}");
+        assert_eq!(fetch_icon(&[mute("a.ico"), mute("b.ico"), near[0].clone()], &[None]), png);
+        assert_eq!(*asked.lock(), ["GET /a.ico HTTP/1.1"]);
+
+        // one that sends us to a place that is not there may still have another icon itself
+        let (moved, asked) = answers(b"HTTP/1.1 302 Found\r\nLocation: http://cdn.invalid/i.png\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+        let moved = |f: &str| format!("http://127.0.0.1:{moved}/{f}");
+        assert!(!fetch_icon(&[moved("a.ico"), moved("b.ico")], &[None]).unwrap_err().has_none);
+        assert!(asked.lock().contains(&"GET /b.ico HTTP/1.1".to_string()));
+    }
+
+    #[test]
+    fn duckduckgo_is_asked_once_a_month_for_what_it_does_not_have() {
+        const NONE: &[u8] = b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+        const BUSY: &[u8] = b"HTTP/1.1 429 Too Many Requests\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+        let dir = tempfile::tempdir().unwrap();
+        let (port, asked) = answers(NONE);
+        let ask = |port: u16, host: &str| from_duckduckgo(&format!("http://127.0.0.1:{port}/ip3"), host, dir.path(), &[None]);
+        assert!(ask(port, "a.com").is_err() && ask(port, "a.com").is_err());
+        assert_eq!(*asked.lock(), ["GET /ip3/a.com.ico HTTP/1.1"]);
+        assert!(ask(port, "b.com").is_err());
+        assert_eq!(asked.lock().len(), 2);
+        // last month's answer does not count
+        std::fs::write(dir.path().join("a.com.none"), "200001").unwrap();
+        assert!(ask(port, "a.com").is_err());
+        assert_eq!(asked.lock().len(), 3);
+        // no answer about the icon
+        let (port, asked) = answers(BUSY);
+        assert!(ask(port, "c.com").is_err() && ask(port, "c.com").is_err());
+        assert_eq!(asked.lock().len(), 2);
+    }
+
+    #[test]
+    fn names_of_the_local_network_stay_here() {
+        let local = |ips: &[&str]| is_local(&ips.iter().map(|ip| ip.parse().unwrap()).collect::<Vec<_>>());
+        for ips in [&["10.1.2.3"][..], &["172.16.0.1"], &["192.168.1.1", "fd00::1"], &["127.0.0.1"], &["0.0.0.0"], &["169.254.1.1"], &["100.100.1.1"], &["::1"], &["fd12::1"], &["fe80::1"], &["::ffff:10.0.0.1"]] {
+            assert!(local(ips), "{ips:?}");
+        }
+        for ips in [&["20.205.243.166"][..], &["198.18.0.7"], &["198.18.0.7", "fc00::7"], &["2606:4700::1111"], &["100.128.0.1"], &["172.32.0.1"], &[]] {
+            assert!(!local(ips), "{ips:?}");
+        }
+        assert!(is_inside("localhost", &[None]));
+        assert!(!is_inside("site.invalid", &[None]));
+        let except = ureq::Proxy::builder(ureq::ProxyProtocol::Http).host("127.0.0.1").port(1).no_proxy("*.mycompany.com").build().ok();
+        assert!(is_inside("git.mycompany.com", &[except, None]));
+    }
 
     #[test]
     fn parses_extension_message_and_records() {
@@ -616,6 +828,44 @@ mod tests {
         let c = favicon_candidates("https://example.com/favicon.ico", "https://example.com/");
         assert_eq!(c[0], "https://example.com/favicon.ico");
         assert_eq!(c.len(), 3);
+    }
+
+    /// Only the name of the site goes to DuckDuckGo, and no name of a local network.
+    #[test]
+    fn duckduckgo_gets_the_bare_name_of_public_sites() {
+        for (page, host) in [
+            ("https://www.example.com/a/b?q=secret#x", Some("www.example.com")),
+            ("https://Example.com:8443/", Some("example.com")),
+            ("https://example.com./inbox", Some("example.com")),
+            ("https://me.too:secret@example.com/inbox", Some("example.com")),
+            ("https://example.com?q=secret", Some("example.com")),
+            ("http://xn--fsqu00a.xn--0zwm56d/", Some("xn--fsqu00a.xn--0zwm56d")),
+            ("http://127.0.0.1:8908/x", None),
+            ("http://[2001:db8::1]:80/x", None),
+            ("http://localhost:3000/x", None),
+            ("http://app.localhost/x", None),
+            ("http://wiki/x", None),
+            ("https://git.CORP/x", None),
+            ("http://nas.local/x", None),
+            ("http://router.home.arpa/x", None),
+            ("http://myproject.test/x", None),
+            ("http://fritz.box/", None),
+            ("http://nas.fritz.box/", None),
+            ("chrome://settings", None),
+        ] {
+            assert_eq!(public_host(page).as_deref(), host, "{page}");
+        }
+    }
+
+    #[test]
+    #[ignore = "needs the network"]
+    fn duckduckgo_has_icons() {
+        let dir = tempfile::tempdir().unwrap();
+        let ask = |host: &str| from_duckduckgo(DUCKDUCKGO, host, dir.path(), &[None]);
+        assert!(ask("github.com").is_ok());
+        assert!(ask("no-such-site.example").unwrap_err().contains("404"));
+        assert!(dir.path().join("no-such-site.example.none").exists());
+        assert!(!is_inside("github.com", &[None]));
     }
 
     #[test]

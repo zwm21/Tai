@@ -1,13 +1,13 @@
 <script setup lang="ts">
 // 少用应用 c card 每一次是什么时候用的 (vA charts_a.py dots_all): every used hour since the first day as a dot (x = the
-// day, y = the hour on a 6 → 6 axis, size = how long); the period's dots full colour on a shaded band; long stops as a
+// day, y = the hour on a 6 → 6 axis or from the start of the day on, size = how long); the period's dots full colour on a shaded band; long stops as a
 // dashed box "停了 88 天，到现在"; a margin histogram counts uses per clock hour.
 import { computed } from "vue";
 import { t, tn } from "../../i18n";
-import { dateText } from "../../i18n/fmt";
+import { dateHour, dateText, hourText, nightAxis, timeWord } from "../../i18n/fmt";
 import type { DetailStop, HourCell } from "../../lib/api";
 import { showTip, tip, tipRow, tipSub, tipTitle } from "../../lib/charts";
-import { dur, periodShort, weekday, ymdShort } from "../../lib/detail";
+import { axisFirst, dur, periodShort, weekday, ymdShort } from "../../lib/detail";
 import { parseYmd, rangeOf, today, ymd, type Sel } from "../../lib/time";
 import DCard from "./DCard.vue";
 import Plot from "./Plot.vue";
@@ -42,16 +42,12 @@ function layout(w: number, h: number): L {
   const top = 6;
   const bot = h - AXH;
   const xd = (d: Date, hh = 12) => GL + (plotW * ((d.getTime() - t0.getTime()) / DAY + hh / 24)) / span;
-  const yh = (hh: number) => top + ((bot - top) * (((hh - 6 + 24) % 24) + 0.5)) / 24;
-  for (const [hh, lb] of [
-    [6, t("clock.h", { h: 6 })],
-    [12, t("clock.h", { h: 12 })],
-    [18, t("clock.h", { h: 18 })],
-    [0, t("detail.axis.next")],
-  ] as [number, string][]) {
-    const y = top + ((bot - top) * ((hh - 6 + 24) % 24)) / 24;
+  const first = axisFirst();
+  const yh = (hh: number) => top + ((bot - top) * (((hh - first + 24) % 24) + 0.5)) / 24;
+  for (const i of [0, 6, 12, 18]) {
+    const y = top + ((bot - top) * i) / 24;
     S.push({ t: "l", x1: GL, x2: GL + plotW, y1: y, y2: y, cls: "hgrid" });
-    S.push({ t: "x", x: GL - 5, y: y + 3.5, s: lb, a: "end", cls: "ax" });
+    S.push({ t: "x", x: GL - 5, y: y + 3.5, s: nightAxis(first + i, true), a: "end", cls: "ax" });
   }
   const pa = per.value.s < t0 ? t0 : per.value.s;
   const pb = per.value.e > t1 ? t1 : per.value.e;
@@ -102,7 +98,7 @@ const foot = computed<FootPart[]>(() => {
   if (!hs.length) return [t("detail.never.app")];
   const big = hs.reduce((a, b) => (b.secs > a.secs ? b : a));
   const nper = hs.filter((c) => c.day >= per.value.a && c.day <= per.value.b).length;
-  return [tn("detail.dots.foot.app", hs.length, { period: psp(props.sel), m: nper, date: ymdShort(big.day), h: big.hour, dur: dur(big.secs), pk: pk.value })];
+  return [tn("detail.dots.foot.app", hs.length, { period: psp(props.sel), m: nper, at: dateHour(ymdShort(big.day), big.hour), dur: dur(big.secs), peak: hourText(pk.value) })];
 });
 
 function near(L: L, x: number, y: number) {
@@ -120,7 +116,7 @@ function near(L: L, x: number, y: number) {
 function onMove(L: L, x: number, y: number, ev: MouseEvent) {
   const p = near(L, x, y);
   if (!p) return;
-  showTip(ev, tip(tipTitle(t("detail.tip.hour", { date: ymdShort(p.c.day), wd: weekday(p.c.day), h: p.c.hour })), tipRow(props.color, t("detail.used.app"), dur(p.c.secs), { strong: true }), tipSub(t("detail.click.day"))));
+  showTip(ev, tip(tipTitle(t("detail.tip.hour", { date: ymdShort(p.c.day), wd: weekday(p.c.day), at: timeWord(p.c.hour) })), tipRow(props.color, t("detail.used.app"), dur(p.c.secs), { strong: true }), tipSub(t("detail.click.day"))));
 }
 function onTap(L: L, x: number, y: number) {
   const p = near(L, x, y);

@@ -1,0 +1,49 @@
+# 浏览搜索 / Browsing & search. How a line is read: README.md in the folder above.
+
+[web.browser apps]
+msedge; MicrosoftEdgeCP; msedge_beta; msedge_dev; msedge_canary; msedgewebview2 | MicrosoftEdge
+chrome; chrome_proxy | Google Chrome; chromium; ungoogled-chromium
+# Firefox family
+firefox; waterfox; seamonkey; mullvadbrowser; firefox-portable; FirefoxPortable; Betterfox
+| firefox developer edition; librewolf; palemoon; k-meleon; Mullvad Browser; tor browser
+floorp; icecat
+basilisk; zen; mercury; Midori | | need firefox/mozilla/floorp/waterfox/librewolf/pale/basilisk/sea/zen/mercury/ice/meleon/mullvad/tor/browser/midori/zen browser/zen team/mercury team/basilisk team/moonchild
+# Other browsers
+opera_autoupdate; vivaldi; iexplore; Wavebox; SigmaOS; qutebrowser; Slimjet; Maxthon; AvastBrowser; AVGBrowser; CCleanerBrowser; Lunascape
+Orbitum; Ladybird
+| opera_gx; YandexBrowser; duckduckgo; ChatGPT Atlas_b; Cromite; supermium; CentBrowser; SRWare Iron; Avast Secure Browser; UR Browser; Naver Whale
+| Samsung Internet
+Falkon; Citrio; CocCoc | Coc Coc
+opera; brave; Arc; whale; yandex; browser; thorium; Sidekick; Shift; Min; Epic; Dia; Mx3; Torch; Puffin; Orion | Comet; Helium | need opera/brave/vivaldi/browser company/arc/internet explorer/microsoft/whale/naver/yandex/thorium/duckduckgo/sidekick/wavebox/shift/sigma/min/falkon/qute/epic/comet/perplexity/dia/helium/cromite/supermium/cent/iridium/iron/slim/maxthon/avast/avg/ccleaner/ur/luna/sleipnir/orbitum/citrio/coc/torch/puffin/samsung/ladybird/orion/browser/opera software/opera norway/brave software/yandex llc/the browser company/arc browser/thorium browser/naver corp/min browser/epic privacy/kagi
+# Chinese browsers
+360se; 360se6; 360chrome; 360chromex; 360browser; 360EntBrowser; QQBrowser; SogouExplorer; 2345Explorer; 2345Chrome; liebao; UCBrowser; Quark
+SLBrowser; twinkstar; Redcore; qaxbrowser; qaxbrowser-safe; baidubrowser; 115browser; HTBrowser; Catsxp
+| 360极速浏览器; 360安全浏览器; 360极速浏览器X; QQ浏览器; 搜狗高速浏览器; 搜狗浏览器; 2345加速浏览器; 猎豹安全浏览器; 猎豹浏览器; 傲游; 傲游浏览器; UC浏览器; 夸克; 夸克浏览器; 联想浏览器; 小智双核浏览器; 星愿浏览器; 华为浏览器
+| HuaweiBrowser; 小米浏览器; 红芯; 红莲花; 奇安信可信浏览器; 奇安信浏览器; 双核浏览器; theworld; 世界之窗; 世界之窗浏览器; 枫树; ChromePlus; 百度浏览器; 淘宝浏览器; 115浏览器_b; 蚂蚁浏览器; 绿色浏览器; 火狐; 谷歌浏览器
+| 豆包浏览器; 小白浏览器; 金山浏览器; 海泰方圆; 赢达信; 遨游; 政务浏览器; 猫眼浏览器; 百分浏览器; 小号浏览器; 飞牛浏览器; 糖果浏览器; X浏览器; 网易浏览器; 飞跃浏览器
+# Longer names that several products share
+Iridium; Sleipnir | | need browser/fenrir/chromium
+
+
+[web.browser sites]
+mozilla.org firefox.com firefox.com.cn support.mozilla.org brave.com opera.com vivaldi.com vivaldi.net browser.yandex.ru browser.yandex.com
+browser.360.cn se.360.cn browser.qq.com librewolf.net waterfox.net waterfox.com floorp.app zen-browser.app arc.net thebrowser.company diabrowser.com
+maxthon.com maxthon.cn chromium.org seamonkey-project.org palemoon.org
+
+[web.search sites]
+baidu.com! m.baidu.com image.baidu.com google.com! google.com.hk! google.cn! google.co.jp! google.co.uk! google.com.tw! google.de! google.fr!
+google.ca! google.co.in! google.com.sg! google.com.au! google.co.kr! google.com.br! images.google.com lens.google.com lens.google bing.com!
+cn.bing.com global.bing.com www2.bing.com sogou.com! weixin.sogou.com pic.sogou.com so.com image.so.com haosou.com sm.cn m.sm.cn quark.cn! chinaso.com
+yandex.com! yandex.ru! ya.ru yandex.com.tr! duckduckgo.com search.brave.com startpage.com ecosia.org qwant.com search.yahoo.com search.yahoo.co.jp
+yahoo.com! yahoo.co.jp! naver.com! search.naver.com daum.net! search.daum.net kagi.com swisscows.com mojeek.com searx.be searx.space searxng.org
+dogedoge.com magi.com so.toutiao.com tineye.com saucenao.com iqdb.org ascii2d.net trace.moe qq.com! sina.cn! hao123.com hao.360.com hao.360.cn
+hao.qq.com 2345.com! duba.com hao.uc.cn 123.sogou.com daohang.qq.com ntp.msn.com ntp.msn.cn infinitynewtab.com inftab.com wetab.link go.itab.link
+itab.link start.me toby.app limestart.cn jike.info haoge500.com ddtj.cc xnnav.com hifast.cn lackar.com uol.com.br! terra.com.br! ig.com.br! onet.pl!
+wp.pl! interia.pl! gazeta.pl! mynet.com! sanook.com! kapook.com! rambler.ru! ukr.net! aol.com! nate.com! zum.com! goo.ne.jp! excite.co.jp!
+biglobe.ne.jp! nifty.com! infoseek.co.jp! seznam.cz! centrum.cz! azet.sk! sapo.pt! virgilio.it! libero.it! orange.fr! laposte.net! free.fr!
+freenet.de! walla.co.il! indiatimes.com! yandex.kz! yandex.by! yandex.uz! google.es! google.it! google.nl! google.pl! google.se! google.ch! google.at!
+google.be! google.pt! google.ro! google.hu! google.cz! google.gr! google.dk! google.no! google.fi! google.ie! google.ru! google.com.ua! google.com.tr!
+google.com.mx! google.com.ar! google.com.co! google.com.pe! google.cl! google.co.id! google.co.th! google.com.vn! google.com.my! google.com.ph!
+google.co.nz! google.co.za! google.co.il! google.com.sa! google.ae! google.com.eg! google.com.pk! google.com.bd! google.com.ng! google.co.ke!
+google.kz! search.seznam.cz ask.com search.goo.ne.jp presearch.com metager.org gibiru.com dogpile.com search.aol.com yep.com yippy.com startsiden.no
+pchome.com.tw! coccoc.com search.marginalia.nu rediff.com! tw.yahoo.com hk.yahoo.com images.google.com.hk

@@ -1,0 +1,23 @@
+# Domains below which every sub-domain does the same: rooms of customers of one product, languages, offices of a state. Their class
+# also holds for sub-domains without an entry. Below every other domain only www, m, a language and the sign-in page take over the
+# class (README.md). Domains of companies do not belong here, because staff and partners have pages below them too: list what people
+# visit in src/.
+# work spaces, schools and support desks that every customer gets as a sub-domain
+feishu.cn larksuite.com larkoffice.com dingtalk.com slack.com zendesk.com freshdesk.com sobot.com udesk.cn atlassian.net bitrix24.com bitrix24.cn yonyoucloud.com seeyon.com eteams.cn jiandaoyun.com
+instructure.com schoology.com blackboard.com moodlecloud.com chaoxing.com yuketang.cn zhihuishu.com icourse163.org xuetangx.com ouchn.cn enaea.edu.cn neea.edu.cn chsi.com.cn smartedu.cn
+zhiye.com hotjob.cn mokahr.com greenhouse.io lever.co myworkdayjobs.com smartrecruiters.com zhaopin.com 51job.com liepin.com indeed.com
+webex.com zoom.us zoom.com.cn
+# encyclopedias, dictionaries and wikis with one sub-domain per language or topic
+wikipedia.org wiktionary.org wikimedia.org wikisource.org wikibooks.org wikiquote.org wikivoyage.org wiki.gg fextralife.com
+# journals, publishers and their submission systems
+cnki.net wanfangdata.com.cn cqvip.com nature.com springernature.com springer.com sciencedirect.com elsevier.com wiley.com tandfonline.com mdpi.com frontiersin.org ncbi.nlm.nih.gov nih.gov editorialmanager.com manuscriptcentral.com acs.org aps.org rsc.org ieee.org
+# public bodies; tax offices have entries of their own
+gov.cn gov.uk gov.tw gov.hk gov.sg go.jp gov.in gov.br gob.mx gob.pe gob.ar gov.co gob.cl gob.ec gouv.fr gob.es gov.it gov.pt gov.pl gov.tr gov.ua gov.il gov.gr gov.hu gov.cz gov.ie gov.ro gov.au govt.nz go.kr gov.kr gov.my gov.vn go.id go.th gov.ph gov.pk gov.bd gov.sa gov.ae gov.eg gov.za gov.ng go.ke gov.kz gov.ru gov.mo gc.ca chinatax.gov.cn cnipa.gov.cn court.gov.cn gosuslugi.ru
+# one service with a page per region, author, room or server
+battle.net nexusmods.com
+pixiv.net qidian.com jjwxc.net fanfiction.net archiveofourown.org sfacg.com
+lanzou.com lanzoui.com lanzoux.com lanzouw.com lanzout.com lanzouo.com lanzoup.com lanzouq.com softonic.com uptodown.com
+sooplive.com music.163.com soundcloud.com bandcamp.com
+telegram.org whatsapp.com qiye.163.com
+tumblr.com livejournal.com hatenablog.com reddit.com
+console.aliyun.com console.aws.amazon.com signin.aws.amazon.com

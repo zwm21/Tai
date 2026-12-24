@@ -1,0 +1,3 @@
+# Hosting where everybody publishes under a name of their own. An entry for such a domain holds for its start page only.
+github.io gitee.io blogspot.com wordpress.com wixsite.com netlify.app vercel.app pages.dev workers.dev herokuapp.com web.app firebaseapp.com
+myshopify.com weebly.com cloudfront.net r2.dev glitch.me repl.co surge.sh notion.site lofter.com

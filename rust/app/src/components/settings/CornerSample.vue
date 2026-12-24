@@ -2,7 +2,6 @@
 // The sample under 设置 › 外观 › 圆角: a small overview in real size, built from the real overview cards with made-up
 // data, so it shows what the picked corners look like. Nothing in it can be clicked.
 import { t, type Key } from "../../i18n";
-import { dateText } from "../../i18n/fmt";
 import { durShort } from "../../lib/charts";
 import { TreemapChart } from "../charts";
 import Icon from "../Icon.vue";
@@ -11,8 +10,8 @@ import AppRank from "../overview/AppRank.vue";
 import BCard from "../overview/BCard.vue";
 import DeltaBadge from "../overview/DeltaBadge.vue";
 import Fill from "../overview/Fill.vue";
-import MonthBars from "../overview/MonthBars.vue";
 import ScreenChart from "../overview/ScreenChart.vue";
+import TimeStrip from "../overview/TimeStrip.vue";
 import { Segmented } from "../ui";
 import { computed } from "vue";
 
@@ -46,12 +45,15 @@ const strip = computed(() => HOURS.map((s, h) => (s ? { ...apps.value[TOP[h - 8]
 const SITES: [string, number][] = [["docs.example", 52], ["news.example", 38], ["video.example", 27], ["mail.example", 19], ["wiki.example", 12]];
 const sites = SITES.map(([name, min], i) => ({ id: i, name, value: min * 60, color: `var(--chart-${i + 1})`, icon: "", kind: "site" as const, label: durShort(min * 60) }));
 
-const months = computed(() =>
-  [6.1, 5.8, 7.2, 6.6, 7.9, 7.1, 6.4, 8.3, 7.6, 6.9, 8.1, 7.4].map((h, i, all) => {
-    const key = `2025-${String(i + 1).padStart(2, "0")}-01`;
-    return { key, label: dateText("date.m", key), avg: h * 3600, lastYear: null, hi: i === all.length - 1, partial: false };
-  }),
-);
+/** [app, minutes, pause after it], one after the other. */
+const USES = [[2, 42, 6], [1, 64, 0], [3, 20, 9], [1, 48, 38], [2, 55, 0], [4, 31, 0], [1, 22, 12], [5, 46, 0], [6, 18, 0], [2, 34, 0]];
+let at = 0;
+const times = USES.map(([id, min, pause]) => {
+  const start = at;
+  at += (min + pause) * 60;
+  return { id, start, end: start + min * 60, used: min * 60 };
+});
+const lineApp = (id: number) => ({ name: apps.value[id - 1].name, iconFile: "", color: apps.value[id - 1].color });
 </script>
 
 <template>
@@ -77,8 +79,8 @@ const months = computed(() =>
         <BCard class="f" :title="t('common.sites')">
           <Fill v-slot="{ h }"><TreemapChart :items="sites" :height="h" /></Fill>
         </BCard>
-        <BCard class="m" :title="t('ov.months.title')">
-          <Fill v-slot="{ h }"><MonthBars :bars="months" :height="h" /></Fill>
+        <BCard class="t" :title="t('ov.line.title')">
+          <TimeStrip class="line" :times="times" :from="0" :to="at" :icon="16" :item="lineApp" />
         </BCard>
       </div>
     </div>
@@ -113,15 +115,17 @@ const months = computed(() =>
   gap: 8px;
   padding: 8px;
   grid-template-columns: repeat(12, minmax(0, 1fr));
-  grid-template-rows: 176px 150px;
+  grid-template-rows: 176px 104px 66px;
   grid-template-areas:
     "a a a a a a a d d d d d"
-    "f f f f m m m m m m m m";
+    "f f f f f f f d d d d d"
+    "t t t t t t t t t t t t";
 }
 .a { grid-area: a; }
 .d { grid-area: d; }
 .f { grid-area: f; }
-.m { grid-area: m; }
+.t { grid-area: t; }
+.line { flex: 1; }
 .tot {
   font-family: var(--font-display);
   font-size: 18px;

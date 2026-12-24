@@ -35,6 +35,15 @@
     "· Rust + Tauri": "names",
     "github.com/woijfwefw/Tai": "an address"
   },
+  "app/src/simple/Shell.vue": {
+    "Tai": "the app's name"
+  },
+  "app/src/simple/pages/SettingsMore.vue": {
+    "Tai": "the app's name"
+  },
+  "app/src/simple/ui/Empty.vue": {
+    "Tai": "the app's name"
+  },
   "crates/tai-core/src/config.rs": {
     "新的关联": "the 1.x default of a stored name"
   },

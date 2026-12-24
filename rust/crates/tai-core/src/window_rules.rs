@@ -16,12 +16,13 @@ use chrono::{Local, NaiveDate, NaiveDateTime, Timelike};
 use rusqlite::{params, Connection};
 use serde::Serialize;
 
-use crate::catalog::{app_hours, id_list};
+use crate::catalog::{app_clock_hours, id_list};
 use crate::db::Db;
 use crate::filter::process_key;
 use crate::ledger::{day_slot, slot_text};
 use crate::rules::{has_word, wild};
 use crate::site_share::{day_end, fold_days, midnight, BrowserTaken, HourMove, Part, DIRECT_DAYS};
+use crate::timeutil::{clock_time, usage_time};
 use crate::title_store::fit_hour;
 use crate::titles::TITLE_MAX_CHARS;
 use crate::web_insights::is_browser_process;
@@ -177,7 +178,7 @@ fn read_moves(c: &Connection, rules: &TitleRules, apps: &BTreeMap<i64, Ruled>, l
         .collect::<rusqlite::Result<_>>()?;
     let (Some(first), Some(last)) = (titles.iter().map(|t| t.1).min(), titles.iter().map(|t| t.1).max()) else { return Ok(Vec::new()) };
     let mut have: HashMap<(i64, u32), i64> = HashMap::new();
-    for (app, t, v) in app_hours(c, &slot_text(first), &slot_text(last), Some(&ids))? {
+    for (app, t, v) in app_clock_hours(c, &slot_text(first), &slot_text(last), &ids)? {
         *have.entry((app, slot(t))).or_default() += v;
     }
     let mut out = Vec::new();
@@ -253,7 +254,9 @@ fn rules_with(tx: &Connection, process: &str, text: &str) -> Result<Vec<(i64, i6
 
 pub(crate) fn add_rule(tx: &Connection, process: &str, text: &str, category: i64) -> Result<i64> {
     tx.execute("INSERT INTO CategoryRuleModels (Kind, CategoryID, Pattern, Process) VALUES ('title',?1,?2,?3)", params![category, text, process])?;
-    Ok(tx.last_insert_rowid())
+    let id = tx.last_insert_rowid();
+    crate::sort_log::new_rule(tx, id)?;
+    Ok(id)
 }
 
 fn process_of(c: &Connection, app_id: i64) -> Result<String> {
@@ -270,13 +273,15 @@ fn check_category(c: &Connection, id: i64) -> Result<()> {
 pub(crate) type WindowCounts = BTreeMap<(i64, i64), i64>;
 
 impl Db {
-    /// Moves by rules in each clock hour of `[lo, hi]`, by app, oldest first. Without a rule this reads one small table.
+    /// Moves by rules in each hour of `[lo, hi]` (usage time), by app, oldest first. Without a rule this reads one small
+    /// table. Titles are stored by the clock, and so is the memo.
     pub(crate) fn window_moves(&self, c: &Connection, lo: NaiveDateTime, hi: NaiveDateTime) -> Result<Vec<HourMove>> {
         let rules = TitleRules::load(c)?;
         let apps = ruled_apps(c, &rules)?;
         if apps.is_empty() || hi < lo {
             return Ok(Vec::new());
         }
+        let (lo, hi) = (clock_time(lo), clock_time(hi));
         let today = Local::now().date_naive();
         let (first, last, now) = (slot(lo), slot(hi), day_slot(today));
         let mut all: Vec<TitleMove> = Vec::new();
@@ -294,7 +299,7 @@ impl Db {
             .filter(|m| !hidden.contains(&m.app))
             .filter_map(|m| {
                 let from = apps.get(&m.app)?.category;
-                (from != m.cat).then_some(HourMove { hour: m.hour, app: m.app, part: Part::Title(m.cat), secs: m.secs, from, to: m.cat })
+                (from != m.cat).then_some(HourMove { hour: usage_time(m.hour), app: m.app, part: Part::Title(m.cat), secs: m.secs, from, to: m.cat })
             })
             .collect())
     }
@@ -374,7 +379,7 @@ impl Db {
             .collect::<rusqlite::Result<_>>()?;
         let (Some(first), Some(last)) = (titles.first(), titles.last()) else { return Ok((ids.len() as i64, 0)) };
         let mut have: HashMap<u32, i64> = HashMap::new();
-        for (_, t, v) in app_hours(&c, &slot_text(first.0), &slot_text(last.0), Some(&[app_id]))? {
+        for (_, t, v) in app_clock_hours(&c, &slot_text(first.0), &slot_text(last.0), &[app_id])? {
             *have.entry(slot(t)).or_default() += v;
         }
         let mut sum = 0;
@@ -452,6 +457,7 @@ mod tests {
     use crate::config::Behavior;
     use crate::filter::Filter;
     use crate::models::Category;
+    use crate::catalog::HourWindow;
     use crate::site_share::{code_site, code_title, title_code, ShareArgs};
 
     const WORK: i64 = 1;
@@ -675,7 +681,7 @@ mod tests {
     #[test]
     fn the_app_list_with_its_windows() {
         let db = ruled();
-        let args = ShareArgs { start: d(5), end: d(5), prev_start: d(4), prev_end: d(4), prev_cut_hour: None, data_end: d(5), months_end: d(5) };
+        let args = ShareArgs { start: d(5), end: d(5), prev_start: d(4), prev_end: d(4), prev_cut_hour: None, data_end: d(5), months_end: d(5), hours: None };
         let r = db.app_catalog_shared(&args, None).unwrap();
         let w = |app: i64, cat: i64| r.windows.iter().find(|w| (w.app, w.cat_id) == (app, cat)).unwrap();
         assert_eq!(r.windows.len(), 3);
@@ -689,6 +695,18 @@ mod tests {
         let r = db.app_catalog_shared(&ShareArgs { start: d(6), end: d(6), prev_start: d(5), prev_end: d(5), prev_cut_hour: Some(11), ..args }, None).unwrap();
         let x = r.windows.iter().find(|w| w.app == WORD).unwrap();
         assert_eq!((x.sums.prev, x.sums.period, r.hosts[0].sums.prev), (900, 0, 900));
+        // hour by hour: a window never gets more than the app has in that hour, and together it is the day
+        let (mut got, mut gave) = (0, 0);
+        for h in 0..24 {
+            let r = db.app_catalog_shared(&ShareArgs { hours: Some(HourWindow { from: h, to: h + 1 }), ..args }, None).unwrap();
+            let x = r.windows.iter().find(|w| w.app == WORD).unwrap();
+            let host = r.hosts.iter().find(|w| w.id == WORD).unwrap();
+            assert!(x.sums.period <= r.items.iter().find(|i| i.app.id == WORD).unwrap().period);
+            assert_eq!((x.sums.total, x.sums.prev), (1500, 0));
+            got += x.sums.period;
+            gave += host.sums.period;
+        }
+        assert_eq!((got, gave), (1500, 1500));
 
         let u = db.window_usage(d(5), d(5)).unwrap();
         assert_eq!(u.windows.iter().map(|w| (w.app, w.cat_id, w.seconds)).collect::<Vec<_>>(), [(WORD, FUN, 1500), (EMU, WORK, 1200), (CHAT, LIFE, 500)]);

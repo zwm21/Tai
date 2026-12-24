@@ -3,6 +3,7 @@
 import { computed, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { t } from "../../i18n";
+import { hourSpan } from "../../i18n/fmt";
 import { api, type App, type AppUsage } from "../../lib/api";
 import { displayName } from "../../lib/actions";
 import { fail } from "../../lib/store";
@@ -43,7 +44,6 @@ watch(
 const ww = useWindowWidth();
 const compact = computed(() => ww.value < 1000);
 
-const pad = (n: number) => String(n).padStart(2, "0");
 const total = () => rows.value.reduce((a, r) => a + r.seconds, 0);
 
 function go(a: App) {
@@ -58,7 +58,7 @@ function go(a: App) {
       <template #trigger><span class="pt" /></template>
       <div class="hp">
         <div class="hd">
-          <span class="t tnum">{{ hour === null ? "" : `${pad(hour)}:00 – ${pad(hour + 1)}:00` }}</span>
+          <span class="t tnum">{{ hour === null ? "" : hourSpan(hour) }}</span>
           <span v-if="rows.length" class="faint tnum">{{ dur(total(), true) }}</span>
         </div>
         <template v-if="loading">

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // 分类列表 (design 16 §2, mock cat_rd2/combo p2.ledger). No title row: tool row (应用 | 网站 · search · + 新建), summary
-// row (本周 46h · 已归类 46% · legend), then 未分类 (always first) and the used categories by period time — emoji ·
+// row (本周 · 全天 ▾ 46h · 已归类 46% · legend), then 未分类 (always first) and the used categories by period time — emoji ·
 // name + N 个 · time · share · 比较词 · a progress line with a 1.5 px tick at the previous period. Unused categories:
 // a two-column grid (上次 M/D) or, when the card has no room, one folded line that opens the same grid in a popover.
 // Every row is a drop target for dragged 未分类 rows (MIME application/x-tai-members); click → members page,
@@ -16,6 +16,7 @@ import type { Sel } from "../../lib/time";
 import { openMenu } from "../../lib/ui";
 import { Button, Popover, SearchInput, Segmented } from "../ui";
 import CatIcon from "./CatIcon.vue";
+import WorkHours from "./WorkHours.vue";
 import { dur, hasDrag, readDrag, tipNote, type DragMembers } from "./draw";
 import type { LedgerFit } from "./layout";
 
@@ -27,9 +28,12 @@ const props = defineProps<{
   narrow: boolean;
   /** category counts of both kinds (未分类 excluded) for the 应用 | 网站 tabs */
   counts: { app: number; site: number };
+  /** Only the working hours count. */
+  work: boolean;
 }>();
 const emit = defineEmits<{
   "update:kind": [k: CatalogKind];
+  "update:work": [on: boolean];
   open: [catId: number];
   create: [];
   edit: [catId: number];
@@ -38,7 +42,7 @@ const emit = defineEmits<{
 }>();
 
 const q = ref("");
-const W = computed(() => catWords(props.sel));
+const W = computed(() => catWords(props.sel, props.work));
 const kindOpts = computed(() => [
   { value: "app", label: tx("common.apps"), count: props.counts.app },
   { value: "site", label: tx("common.sites"), count: props.counts.site },
@@ -73,7 +77,7 @@ function share(r: CatRow): string {
   if (!total.value || r.period / total.value < 0.01) return "";
   return `${Math.round((100 * r.period) / total.value)}%`;
 }
-const cmp = (r: CatRow) => cmpWord(r.period, r.prev, props.sel);
+const cmp = (r: CatRow) => cmpWord(r.period, r.prev, props.sel, props.work);
 
 // ---------------------------------------------------------------- tooltip
 const HEAD = "color:var(--muted-foreground);margin:2px 0";
@@ -145,7 +149,7 @@ const rowStyle = computed(() => ({
       <Button size="sm" icon="plus" @click="emit('create')">{{ tx("cats.list.new") }}</Button>
     </div>
     <div class="lsub">
-      <span>{{ W.pw }} <b>{{ dur(total) }}</b></span>
+      <span class="now">{{ W.pw }} · <WorkHours :model-value="work" @update:model-value="emit('update:work', $event)" /> <b>{{ dur(total) }}</b></span>
       <span><T k="cats.list.covered" :p="{ p: covered }" /></span>
       <span class="sp" />
       <span class="lg"><i class="lgb" />{{ W.pw }}<i class="lgt" />{{ tx("period.prevHead", { period: W.prev }) }}</span>
@@ -283,6 +287,11 @@ const rowStyle = computed(() => ({
   color: var(--foreground);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+}
+.now {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
 }
 .lg {
   display: inline-flex;

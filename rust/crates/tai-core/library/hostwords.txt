@@ -1,0 +1,21 @@
+# First words of a host name that say what the page is for, whoever owns the domain: jobs.example.com, seller.example.com.
+#   class, words      only a suggestion. It also stops a sub-domain from taking over the class of its domain.
+#   -                 pages for the staff of a company: left alone
+#   own               the same page for phones
+#   same              language, country and sign-in page of the same site
+- corp intranet inner internal staging uat
+own www m mobile wap h5
+same en zh cn hk tw jp ja kr ko de fr es it pt br ru us uk au ca mx in sg my th vn ph nl pl tr ar
+same at be ch cl cz dk fi gr hu id ie il no nz pe ro se sk ua za ae sa
+same zh-cn zh-tw zh-hk en-us en-gb
+same old new account accounts login passport passport2 auth sso signin user
+life.job career careers job jobs campus zhaopin talent recruit recruiting xiaozhao hiring
+office.shop seller sellers sellercentral sellercenter agentseller merchant merchants shangjia vendor vendorcentral supplier
+office.publish ad ads adsmanager advertising advertise creator creators anchor mcn
+dev.docs dev developer developers open openapi api apidocs git gitlab
+office.manage oa erp crm ehr hr jira confluence
+finance.books etax tax
+comm.mail mail webmail email exmail
+life.shop mall shop store
+system.remote vpn sslvpn webvpn
+learn.course canvas moodle blackboard course courses

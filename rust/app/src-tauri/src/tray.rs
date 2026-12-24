@@ -4,8 +4,9 @@
 
 use std::time::Duration;
 
-use chrono::{Local, NaiveDate};
+use chrono::NaiveDate;
 use tai_core::i18n::tray_tooltip;
+use tai_core::timeutil::usage_today;
 use tauri::image::Image;
 use tauri::{AppHandle, Manager};
 
@@ -61,7 +62,7 @@ fn refresh_icon(app: &AppHandle) {
 /// Today's total (the same as on the overview page) and the pause state. Safe from any thread, never waits.
 pub fn refresh_tooltip(app: &AppHandle) {
     let st = app.state::<AppState>();
-    let today = Local::now().date_naive();
+    let today = usage_today();
     let total = st.shared.db.total_seconds(today, today).map_err(crate::diagnostics::ipc_err("(tray tooltip)")).ok();
     let text = tray_tooltip(st.shared.is_paused(), total);
     {
@@ -90,7 +91,7 @@ pub fn set_visible(app: &AppHandle, visible: bool) {
     }
 }
 
-/// Every 10 s: follow the display, and start the tooltip over at midnight (nothing is written while nobody is there).
+/// Every 10 s: follow the display, and start the tooltip over when a day begins (nothing is written while nobody is there).
 /// A comparison instead of window messages: it also catches Explorer updating its taskbar late.
 pub fn start_watch(app: AppHandle) {
     let _ = std::thread::Builder::new().name("tai-tray".into()).spawn(move || loop {
@@ -98,7 +99,7 @@ pub fn start_watch(app: AppHandle) {
         #[cfg(windows)]
         refresh_icon(&app);
         let day = app.state::<AppState>().tray.lock().day;
-        if day != Some(Local::now().date_naive()) {
+        if day != Some(usage_today()) {
             refresh_tooltip(&app);
         }
     });

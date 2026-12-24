@@ -6,11 +6,12 @@
 import { computed } from "vue";
 import { t as tx, tn } from "../../i18n";
 import T from "../../i18n/T";
-import { dateText } from "../../i18n/fmt";
+import { dateText, hourRange, hoursShort, hoursText, hourText, onDay } from "../../i18n/fmt";
 import { type App, type DetailPeriod, type DetailTrend, type LaneCell, type WebSite } from "../../lib/api";
 import { displayName, siteName } from "../../lib/actions";
 import { showTip, tip, tipIconTitle, tipRow, tipSub, tipTitle } from "../../lib/charts";
-import { compareText, dur, md, rankText, splitHour, trendDesc } from "../../lib/detail";
+import { usageNow } from "../../lib/dayStart";
+import { compareText, dur, md, rankText, splitHour, trendDesc, trendKeyLabel } from "../../lib/detail";
 import { parseYmd, today, ymd, type Sel } from "../../lib/time";
 import DCard from "./DCard.vue";
 import Plot from "./Plot.vue";
@@ -25,6 +26,8 @@ const props = defineProps<{
   laneKind: "app" | "site";
   apps: App[];
   sites: WebSite[];
+  /** Background time in the period: named in the footer, no bars. */
+  back?: number;
   /** Note + button when the page moved to the last used period on open. */
   jump?: string | null;
   jumpBack?: string;
@@ -143,10 +146,10 @@ function layout(w: number, h: number): L {
       const fut = vals.slice(sl.a, sl.b + 1).every((v) => v == null);
       S.push({ t: "l", x1: x0 + 4, x2: x0 + ww - 4, y1: bot - 0.5, y2: bot - 0.5, cls: "idle" });
       const ha = splitHour(t.keys[sl.a]).hour;
-      const hb = (splitHour(t.keys[sl.b]).hour + 1) % 24;
+      const hb = splitHour(t.keys[sl.b]).hour + 1;
       let um = 0;
       for (let j = sl.a; j <= sl.b; j++) um += band[j]?.mid ?? 0;
-      const lines = [tx("detail.hoursShort", { a: ha, b: hb || 24 }), tx(fut ? "cat.dash.fut" : "detail.unused")];
+      const lines = [hoursShort(ha, hb), tx(fut ? "cat.dash.fut" : "detail.unused")];
       if (um >= 300 && !fut) lines.push(tx("detail.usualDur", { dur: dur(um) }));
       if (ww >= 30)
         lines.forEach((ln, li) =>
@@ -211,14 +214,13 @@ function layout(w: number, h: number): L {
   }
   // x labels
   const td = ymd(today());
-  const soFar = tx("detail.trend.soFar", { h: new Date().getHours() });
+  const soFar = tx("detail.trend.soFar", { at: hourText(usageNow().getHours()) });
   for (const sl of slots) {
     if (sl.k !== "b") continue;
     const cx = sl.x + sl.w / 2;
     if (hour) {
-      const { day, hour: hh } = splitHour(t.keys[sl.a]);
-      if (bw >= 22 || hh % 3 === 0)
-        S.push({ t: "x", x: cx, y: bot + 12, s: hh === 0 && day !== t.keys[0].slice(0, 10) ? tx("clock.axisNext") : String(hh), a: "middle", cls: "ax" });
+      if (bw >= 22 || sl.a % 3 === 0)
+        S.push({ t: "x", x: cx, y: bot + 12, s: trendKeyLabel(t, sl.a), a: "middle", cls: "ax" });
     } else if (t.unit === "day") {
       const k = t.keys[sl.a];
       const d = parseYmd(k);
@@ -257,11 +259,12 @@ const foot = computed<FootPart[]>(() => {
     const k = keys[bi];
     const most = dur(values[bi] ?? 0);
     if (out.length) out.push(" · ");
-    if (unit === "hour") out.push(tx("detail.trend.most.hour", { h: splitHour(k).hour, dur: most }));
+    if (unit === "hour") out.push(tx("detail.trend.most.hour", { at: hourText(splitHour(k).hour), dur: most }));
     else if (unit === "day") out.push(tx("detail.trend.most.day", { date: dateText("date.mdNumW", k), dur: most }));
     else out.push(tx("detail.trend.most.month", { month: dateText("date.mSp", k), dur: most }));
   }
-  if (!out.length) out.push(tx("detail.notUsedIn.app", { period: psp(props.sel) }));
+  if (props.back) out.push(out.length ? " · " : "", tx("detail.trend.back", { dur: dur(props.back) }));
+  else if (!out.length) out.push(tx("detail.notUsedIn.app", { period: psp(props.sel) }));
   return out;
 });
 
@@ -274,7 +277,7 @@ function keyTitle(i: number): string {
   const k = t.keys[i];
   if (t.unit === "hour") {
     const { day, hour } = splitHour(k);
-    return tx("detail.tip.hours", { date: md(day), a: hour, b: hour + 1 });
+    return tx("detail.tip.hours", { date: md(day), at: onDay(hour, hourRange(hour)) });
   }
   return dateText(t.unit === "day" ? "date.mdNumW" : "date.ymSp", k);
 }
@@ -284,10 +287,10 @@ function onMove(L: L, x: number, _y: number, ev: MouseEvent) {
   const t = props.trend;
   if (s.k === "z") {
     const ha = splitHour(t.keys[s.a]).hour;
-    const hb = (splitHour(t.keys[s.b]).hour + 1) % 24;
+    const hb = splitHour(t.keys[s.b]).hour + 1;
     let um = 0;
     for (let j = s.a; j <= s.b; j++) um += t.band[j]?.mid ?? 0;
-    return showTip(ev, tip(tipTitle(tx("clock.hours", { a: ha, b: hb || 24 })), tipRow(null, tx("detail.notUsed.app"), ""), um > 0 && tipRow(null, tx("detail.usual"), dur(um), { muted: true })));
+    return showTip(ev, tip(tipTitle(hoursText(ha, hb)), tipRow(null, tx("detail.notUsed.app"), ""), um > 0 && tipRow(null, tx("detail.usual"), dur(um), { muted: true })));
   }
   if (s.k === "f") return showTip(ev, tip(tipTitle(keyTitle(s.a)), tipSub(tx("cat.dash.fut"))));
   const v = t.values[s.a] ?? 0;
@@ -320,7 +323,7 @@ function onTap(L: L, x: number) {
           <span>{{ tx("detail.trend.title.app", { period: psp(sel) }) }}</span>
           <span class="hero">{{ dur(period.total) }}</span>
         </template>
-        <span v-else>{{ tx("detail.notUsedIn.app", { period: psp(sel) }) }}</span>
+        <span v-else>{{ tx(back ? "detail.notInFront" : "detail.notUsedIn.app", { period: psp(sel) }) }}</span>
         <span v-if="cmp.text" class="chip" :class="{ up: cmp.tone === 'up' }">{{ cmp.text }}</span>
       </template>
       <template v-if="rank" #tools>

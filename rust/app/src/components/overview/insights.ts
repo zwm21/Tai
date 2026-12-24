@@ -17,7 +17,8 @@
 // (AppModels.TotalTime is stale). Tai stores app time per clock hour, so every time of day is hour precision.
 import { t, tn } from "../../i18n";
 import { cap } from "../../i18n/core";
-import { aroundWord, clockWord, dateParams, dateRange, dateText, partIn, spanWord } from "../../i18n/fmt";
+import { aroundWord, clockWord, dateParams, dateRange, dateText, hourText, partIn, spanWord } from "../../i18n/fmt";
+import { dawn, dayStart, nightEnd } from "../../lib/dayStart";
 import type { App, AppUsage } from "../../lib/api";
 import type { AppTrend } from "../../lib/insights";
 import { displayName } from "../../lib/actions";
@@ -266,10 +267,10 @@ function derive(c: InsightCtx) {
   const rec = (d: string) => dailyOf(d) > 0;
   /** recorded days among the 28 before the period */
   const baseDays = daysBetween(sd(r.start, -28), sd(r.start, -1)).filter(rec);
-  /** live: the current clock hour (hours before it are complete) */
+  /** live: the current hour (hours before it are complete) */
   const cut = r.live ? now.getHours() : 24;
-  /** live morning: today so far < 1h, or before 11:00 */
-  const morning = liveDay && (sum(b.hours) < H || now.getHours() < 11);
+  /** live morning: today so far < 1h, or before 11 on the clock */
+  const morning = liveDay && (sum(b.hours) < H || now.getHours() + dayStart.value < 11);
   /** live day: share of a usual day already behind us, mean over the baseline days */
   const frac = liveDay
     ? mean(baseDays.map((d) => {
@@ -424,9 +425,9 @@ function g1(c: InsightCtx, d: D): Cand[] {
       tip: [plain(lead), d.basisTip, t("ins.total.tip.weeks", { list: list(prev.map(tot)), avg: tot(m) })],
     }];
   }
-  // day / live day. Live: today so far (from 05:00) vs the same stretch of a usual day, cut at the current minute.
+  // day / live day. Live: today so far (once the night is over) vs the same stretch of a usual day, cut at the current minute.
   const H0 = now.getHours();
-  const lo = d.liveDay && H0 >= 5 ? 5 : 0;
+  const lo = d.liveDay && H0 >= dawn() ? dawn() : 0;
   const mf = now.getMinutes() / 60;
   const valOf = (x: string) => {
     if (!d.liveDay) return d.dailyOf(x);
@@ -521,8 +522,8 @@ function g3(c: InsightCtx, d: D): Cand[] {
     const early = s.first - Math.floor(uf);
     const df = late > 0 ? late : early < 0 ? early : 0;
     if (Math.abs(df) >= 2) hits.push({ day: x, kind: "start", delta: df, h: s.first });
-    // the end is only known once the day (and its 0–4 点 tail) is over
-    const finished = x < r.today && !(x === d.y1 && c.now.getHours() < 5);
+    // the end is only known once the day (and the night after it) is over
+    const finished = x < r.today && !(x === d.y1 && c.now.getHours() < dawn());
     if (finished) {
       const dl = s.last > ul ? s.last - Math.ceil(ul) : s.last - Math.floor(ul);
       if (Math.abs(dl) >= 2) hits.push({ day: x, kind: "end", delta: dl, h: s.last });
@@ -536,10 +537,10 @@ function g3(c: InsightCtx, d: D): Cand[] {
   const on = (text: string) => (d.day ? cap(text) : t(d.byDate ? "ins.onDay.date" : "ins.onDay.wd", { day: d.dayWord(hit.day), text }));
   const kind = `ins.${hit.kind}.${hit.delta > 0 ? "late" : "early"}` as const;
   const u = hit.kind === "start" ? uf : ul;
-  /** short usual hour: "8 点" (a half reads as the next hour), past midnight on the 24h clock */
-  const hu = t("clock.h", { h: Math.ceil(u) % 24 });
+  /** short usual hour: "8 点" (a half reads as the next hour) */
+  const hu = hourText(Math.ceil(u));
   const hrs = d.hoursOf(hit.day);
-  // the highlighted hour: the first used hour, or the last one (5..29 scale → that day's clock; past midnight shows 23)
+  // the highlighted hour: the first used hour, or the last one (in the next day: the last of this one)
   const hh = hit.kind === "start" ? hit.h : Math.min(23, hit.h - 1);
   return [{
     id: "start_end_shift", family: "startend", group: 1, key: `g3:${hit.day}:${hit.kind}:${hit.h}`, mark: hit.kind === "start" ? "sunrise" : "moon",
@@ -551,16 +552,23 @@ function g3(c: InsightCtx, d: D): Cand[] {
   }];
 }
 
-/** G4 late night (0–4 点 of the calendar day) with the count this month (week: nights this week). */
+/** The hours from midnight to the end of the night that count as the late night of a day: those it starts with, or the
+ *  ones after its evening when the user lets the day start later. */
+function nightOf(d: D, x: string): number[] {
+  const n = dayStart.value;
+  return n ? [...d.hoursOf(x).slice(24 - n), ...d.hoursOf(sd(x, 1)).slice(0, dawn())] : d.hoursOf(x).slice(0, dawn());
+}
+/** G4 late night with the count this month (week: nights this week). */
 function g4(c: InsightCtx, d: D): Cand[] {
   const { r, b } = c;
   if (d.morning || (d.range && d.len > RANGE_HOUR_DAYS)) return [];
-  const lateOf = (x: string) => sum(d.hoursOf(x).slice(0, 5));
+  const lateOf = (x: string) => sum(nightOf(d, x));
   const TH = 20 * M;
   const monthStart = `${r.refDay.slice(0, 8)}01`;
   const month = daysBetween(monthStart, r.refDay);
   const baseLate = d.baseDays.map(lateOf);
-  const lastHour = (x: string) => d.hoursOf(x).slice(0, 5).reduce((m, v, h) => (v >= 120 ? h : m), 0);
+  const w = clockWord(dawn());
+  const lastHour = (x: string) => nightOf(d, x).reduce((m, v, h) => (v >= 120 ? h : m), 0);
   if (d.day) {
     const xv = lateOf(r.anchor);
     if (xv < TH) return [];
@@ -569,18 +577,20 @@ function g4(c: InsightCtx, d: D): Cand[] {
     const nth = month.filter((x) => lateOf(x) >= TH).indexOf(r.anchor) + 1;
     let prevLate = "";
     for (let k = 1; k <= 60 && !prevLate; k++) if (lateOf(sd(r.anchor, -k)) >= TH) prevLate = sd(r.anchor, -k);
+    /** the hour midnight is */
+    const h0 = (24 - dayStart.value) % 24;
     const drv = new Map<number, { app: App; s: number }>();
-    for (let i = 0; i < 5; i++) for (const a of b.hourApps[i] ?? []) drv.set(a.app.id, { app: a.app, s: (drv.get(a.app.id)?.s ?? 0) + a.seconds });
+    for (const a of b.hourApps.slice(h0, h0 + nightEnd()).flat()) drv.set(a.app.id, { app: a.app, s: (drv.get(a.app.id)?.s ?? 0) + a.seconds });
     const top = [...drv.values()].sort((p, q) => q.s - p.s)[0];
     const dom = top && top.s / xv >= 0.5 ? top : null;
     const last = nth > 1 && prevLate ? t("ins.last", { date: md(prevLate) }) : "";
-    const p = { dur: tot(xv), h: lastHour(r.anchor) + 1 };
+    const p = { dur: tot(xv), h: lastHour(r.anchor) + 1, w };
     return [{
       id: "late_night", family: "late", group: 1, key: `g4:${r.anchor}`, mark: dom ? appSubject(dom.app) : "moon",
       headline: nth > 1 ? tn("ins.late.nth", nth, p) : t("ins.late.first", p),
       context: last,
       short: { headline: t("ins.late.short", p), context: last },
-      visual: { kind: "when24", hours: d.hoursOf(r.anchor), span: [0, Math.min(5, lastHour(r.anchor) + 1)] },
+      visual: { kind: "when24", hours: d.hoursOf(r.anchor), span: [h0, h0 + p.h] },
       tip: [dom ? t("ins.late.tip.app", { ...p, name: nm(dom.app) }) : t("ins.late.tip", p), t("ins.late.rule")],
       w: 0.75, strength: xv / H + (nth >= 3 ? 0.2 : 0), sig: true,
     }];
@@ -596,21 +606,22 @@ function g4(c: InsightCtx, d: D): Cand[] {
     id: "late_night", family: "late", group: 1, key: `g4w:${nights.length}`, mark: "moon",
     headline: tn("ins.nights", nights.length, { period: d.pnounIn }), context: t("ins.nights.latest", { h: latest }),
     short: { headline: tn("ins.nights.short", nights.length), context: t("ins.nights.latest.short", { h: latest }) },
-    tip: [list(nights.map(d.dayWord)), prevN.length ? tn(d.range ? "ins.nights.before.range" : "ins.nights.before.week", prevN.length, { list: list(prevN) }) : "", t("ins.nights.rule")].filter(Boolean),
+    tip: [list(nights.map(d.dayWord)), prevN.length ? tn(d.range ? "ins.nights.before.range" : "ins.nights.before.week", prevN.length, { list: list(prevN) }) : "", t("ins.nights.rule", { w })].filter(Boolean),
     w: 0.75, strength: nights.length / 3 - pm / 4 + 0.2, sig: nights.length > pm + 1,
   }];
 }
 
-/** overnight gap (hours) before day `x`: last active hour before x 05:00 → first active hour from x 05:00 */
+/** overnight gap (hours) before day `x`: the last active hour before the night is over → the first one after it, both as
+ *  hours of the day before */
 function nightGap(d: D, x: string, cut = 24): { last: number; first: number; g: number } | null {
   const p = d.hoursOf(sd(x, -1));
   const t = d.hoursOf(x);
-  const seq = [...p.slice(5, 24), ...t.slice(0, 24)];
-  const lim = 19 + Math.min(24, cut);
+  const seq = [...p, ...t];
+  const night = 24 + dawn();
   let last = -1;
-  for (let i = 0; i < 24; i++) if (seq[i] >= 120) last = i;
+  for (let h = dawn(); h < night; h++) if (seq[h] >= 120) last = h;
   let first = -1;
-  for (let i = 24; i < lim; i++) if (seq[i] >= 120) { first = i; break; }
+  for (let h = night; h < 24 + Math.min(24, cut); h++) if (seq[h] >= 120) { first = h; break; }
   if (last < 0 || first < 0) return null;
   return { last, first, g: first - last - 1 };
 }
@@ -626,21 +637,20 @@ function g5(c: InsightCtx, d: D): Cand[] {
   const diff = gp.g - u;
   const sig = Math.abs(diff) >= 1.5;
   if (!sig && !d.liveDay) return [];
-  // seq index → clock: 0..18 = previous day 5..23, 19..23 = this day 0..4
-  const lastClock = gp.last <= 18 ? gp.last + 5 : gp.last - 19;
+  // on the clock of the evening before, from 24 on after midnight
+  const at = gp.last + dayStart.value;
   const isToday = r.anchor === r.today;
-  const left = gp.last <= 18
-    ? lastClock >= 18
-      ? t(isToday ? "ins.gap.left.lastNight" : "ins.gap.left.nightBefore", { h: lastClock - 12 })
-      : t(isToday ? "ins.gap.left.yesterday" : "ins.gap.left.dayBefore", { cw: clockWord(lastClock) })
-    : lastClock === 0 ? t("ins.gap.left.midnight") : t("ins.gap.left.early", { h: lastClock });
-  const back = gp.first - 19;
+  const left = at < 24
+    ? at >= 18
+      ? t(isToday ? "ins.gap.left.lastNight" : "ins.gap.left.nightBefore", { h: at - 12 })
+      : t(isToday ? "ins.gap.left.yesterday" : "ins.gap.left.dayBefore", { cw: clockWord(gp.last) })
+    : at === 24 ? t("ins.gap.left.midnight") : t("ins.gap.left.early", { h: at - 24 });
   return [{
     id: "rest_gap", family: "gap", group: 1, key: `g5:${r.anchor}:${gp.g}`, mark: "moon",
     headline: tn("ins.gap", gp.g, { left }), context: tn("ins.usualHours", u),
     short: { headline: tn("ins.gap.short", gp.g), context: tn("ins.usualHours", u) },
     visual: { kind: "pair", now: gp.g, usual: u },
-    tip: [t("ins.gap.back", { cw: clockWord(back) }), tn("ins.gap.tip", u, { basis: d.basisTip })],
+    tip: [t("ins.gap.back", { cw: clockWord(gp.first - 24) }), tn("ins.gap.tip", u, { basis: d.basisTip })],
     w: 0.55, strength: Math.abs(diff) / 3, sig,
   }];
 }
@@ -717,7 +727,7 @@ function g8(c: InsightCtx, d: D): Cand[] {
 function g9(c: InsightCtx, d: D): Cand[] {
   if (!d.day || d.morning) return [];
   const hours = c.b.hourApps;
-  const fh = hours.findIndex((l, h) => h >= 5 && l.length > 0 && l[0].seconds >= 10 * M && !SYS.test(l[0].app.name));
+  const fh = hours.findIndex((l, h) => h >= dawn() && l.length > 0 && l[0].seconds >= 10 * M && !SYS.test(l[0].app.name));
   if (fh < 0) return [];
   const a = hours[fh][0];
   const usual = [...c.x.usualFirst.values()].filter((v): v is AppUsage => !!v).map((v) => v.app.id);
@@ -864,7 +874,7 @@ function aNew(c: InsightCtx, d: D): Cand[] {
       id: "new_app", family: "new", group: 2, key: `a4:${n.app.id}`, subject: appSubject(n.app), mark: appSubject(n.app),
       headline: t("ins.new", { name, dur: tot(n.seconds) }),
       context: t("ins.new.start", { at: d.day && fh >= 0 ? clockWord(fh) : d.dayWord(n.firstSeen) }),
-      short: { headline: t("ins.new.short", { name }), context: d.day && fh >= 0 ? t("ins.new.fromHour", { h: fh }) : t("ins.new.fromDay", { day: d.dayWord(n.firstSeen) }) },
+      short: { headline: t("ins.new.short", { name }), context: d.day && fh >= 0 ? t("ins.new.fromHour", { at: hourText(fh) }) : t("ins.new.fromDay", { day: d.dayWord(n.firstSeen) }) },
       visual: d.day && fh >= 0 ? { kind: "when24", hours: ah, span: [fh, lh + 1] } : undefined,
       tip: [t("ins.new.tip", { date: md(n.firstSeen) }), t("ins.new.rule")],
       to: `/app/${n.app.id}`, w: 0.8, strength: n.seconds / H, sig: true,

@@ -84,8 +84,7 @@ pub fn read_entries(name: &str) -> std::io::Result<Vec<RunEntry>> {
     let mut out = Vec::new();
     for (root, machine) in [(HKEY_CURRENT_USER, false), (HKEY_LOCAL_MACHINE, true)] {
         if let Some(raw) = reg_value(root, RUN, name, RRF_RT_REG_SZ)? {
-            let wide: Vec<u16> = raw.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
-            let command = String::from_utf16_lossy(&wide).trim_end_matches('\0').to_string();
+            let command = wide_text(&raw);
             let approval = reg_value(root, APPROVED, name, RRF_RT_REG_BINARY)?.and_then(|b| b.first().copied());
             out.push(RunEntry { command, approval, machine });
         }
@@ -93,14 +92,28 @@ pub fn read_entries(name: &str) -> std::io::Result<Vec<RunEntry>> {
     Ok(out)
 }
 
+/// The text of a `REG_SZ` value.
+#[cfg(windows)]
+fn wide_text(raw: &[u8]) -> String {
+    let wide: Vec<u16> = raw.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+    String::from_utf16_lossy(&wide).trim_end_matches('\0').to_string()
+}
+
 #[cfg(not(windows))]
 pub fn read_entries(_name: &str) -> std::io::Result<Vec<RunEntry>> {
     Err(std::io::ErrorKind::Unsupported.into())
 }
 
+/// A text value of the current user; None when there is none or it cannot be read.
+#[cfg(windows)]
+pub(crate) fn user_text(key: &str, name: &str) -> Option<String> {
+    use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_SZ};
+    Some(wide_text(&reg_value(HKEY_CURRENT_USER, key, name, RRF_RT_REG_SZ).ok()??))
+}
+
 /// The raw bytes of a registry value; Ok(None) when the key or the value does not exist.
 #[cfg(windows)]
-fn reg_value(
+pub(crate) fn reg_value(
     root: windows::Win32::System::Registry::HKEY,
     key: &str,
     name: &str,

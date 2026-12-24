@@ -103,9 +103,17 @@ function records() {
 const EMPTY = Array.from({ length: 24 }, () => new Map());
 const strip = ({ w, on, ...x }) => x;
 
-/** `invoke(cmd, args)` of a Tai with these records. `cut` = nothing after this moment; `hole` = days without records. */
-export function backend() {
-  const all = records();
+/** The same records in days that start at `n`. */
+function shifted(all, n) {
+  if (!n) return all;
+  const at = (day, h) => (h < 24 ? all.get(day)[h] : (all.get(plus(day, 1)) ?? EMPTY)[h - 24]);
+  return new Map([...all.keys()].map((day) => [day, Array.from({ length: 24 }, (_, h) => at(day, h + n))]));
+}
+
+/** `invoke(cmd, args)` of a Tai with these records. `cut` = nothing after this moment; `hole` = days without records.
+ *  `dayStart`: the hour the days start at; `cut` is in usage time as well then. */
+export function backend(dayStart = 0) {
+  const all = shifted(records(), dayStart);
   const apps = new Map(APPS.map((a) => [a.id, strip(a)]));
   const sites = new Map(SITES.map((s) => [s.id, strip(s)]));
   const view = { cut: null, hole: null };

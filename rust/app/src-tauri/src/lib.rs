@@ -20,8 +20,10 @@ mod live {
 }
 mod notify;
 mod page;
+mod sorting;
 mod tray;
 mod update;
+mod update_job;
 mod zoom;
 
 use std::borrow::Cow;
@@ -44,6 +46,8 @@ use tauri::{AppHandle, Emitter, Manager, RunEvent, WindowEvent};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 
 pub const SELF_START_ARG: &str = "--selfStart";
+/// 打开 Tai at the end of the setup: with the window, also when 启动时显示主窗口 is off.
+const SHOW_ARG: &str = "--show";
 
 pub struct AppState {
     pub shared: Arc<Shared>,
@@ -186,6 +190,31 @@ pub fn update_live(app: &AppHandle, patch: &LivePatch) -> anyhow::Result<Live> {
     Ok(new.live)
 }
 
+/// Let the day start at another hour. Returns the one in force.
+pub fn update_day_start(app: &AppHandle, hour: u32) -> anyhow::Result<u32> {
+    let st = app.state::<AppState>();
+    {
+        let _w = st.config_write.lock();
+        let old = st.shared.config.read().clone();
+        let mut new = old.clone();
+        new.behavior.day_start_hour = hour;
+        let (hour, before) = (new.behavior.day_start(), tai_core::timeutil::day_start());
+        st.shared.db.set_day_start(hour)?;
+        if let Err(e) = new.save(&st.config_path) {
+            st.shared.db.set_day_start(before)?;
+            return Err(e);
+        }
+        let diff = new.switch_diff(&old);
+        st.shared.set_config(new);
+        if !diff.is_empty() {
+            log::info!("settings saved: {}", diff.join(", "));
+        }
+    }
+    // The panel notices it by itself.
+    tray::refresh_tooltip(app);
+    Ok(tai_core::timeutil::day_start())
+}
+
 /// Give the tray entries of the live displays the marks of the settings. Waits for the main thread.
 fn mark_tray(app: &AppHandle) {
     let st = app.state::<AppState>();
@@ -214,7 +243,7 @@ pub fn apply_paused(app: &AppHandle, paused: bool) -> Status {
         std::thread::sleep(std::time::Duration::from_millis(50));
     }
     let st = shared.status();
-    if paused { Status { state: TrackState::Paused, process: None } } else { st }
+    if paused { Status::new(TrackState::Paused, None) } else { st }
 }
 
 /// `set_paused(paused)`: pause (true) or resume (false) recording; returns the new status.
@@ -251,6 +280,15 @@ pub fn show_main_window(app: &AppHandle) {
         page::revive(&w);
         // Before the window, so it does not open empty; and again after it, in case a resize on the way hid the page.
         set_page_shown(app, true);
+        // The window of 1.x was closed for good: it opens again in its own size in the middle of the screen.
+        let size = app.state::<AppState>().shared.config.read().general.opening_size();
+        if let Some((width, height)) = size.filter(|_| !w.is_visible().unwrap_or(true)) {
+            if w.is_maximized().unwrap_or(false) {
+                let _ = w.unmaximize();
+            }
+            let _ = w.set_size(tauri::LogicalSize::new(width, height));
+            let _ = w.center();
+        }
         let _ = w.unminimize();
         let _ = w.show();
         let _ = w.set_focus();
@@ -417,6 +455,10 @@ fn percent_decode(s: &str) -> String {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Before everything else: no log, no database, no second Tai.
+    if std::env::args().nth(1).is_some_and(|a| a == update_job::PROBE_ARG) {
+        return;
+    }
     let root = root_dir();
     diagnostics::init_log(&root);
     log::info!("Tai {} starting, root {}", env!("CARGO_PKG_VERSION"), root.display());
@@ -434,11 +476,23 @@ pub fn run() {
     tai_core::i18n::set_lang(lang::pick(&config.general.language));
     diagnostics::apply_level(&config);
     let self_start = std::env::args().any(|a| a == SELF_START_ARG);
+    let show = std::env::args().any(|a| a == SHOW_ARG);
     diagnostics::log_startup(&config, self_start);
     // Tauri would only panic: it makes the window when it is running already.
     if let Err(e) = tauri::webview_version() {
         let err = format!("{e}\n\nWebView2: https://go.microsoft.com/fwlink/p/?LinkId=2124703");
         diagnostics::fatal(&root, "no WebView2", "rs.fatal.window", &err);
+    }
+    let context = tauri::generate_context!();
+    // The single-instance plugin takes a Tai that runs as administrator for none, and both would record into one database.
+    #[cfg(windows)]
+    if tai_core::win::mutex_denied(&format!("{}-sim", context.config().identifier)) {
+        log::warn!("Tai is running as administrator already, this one ends");
+        if !self_start {
+            tai_core::win::error_box("Tai", tr("rs.admin"));
+        }
+        diagnostics::disable_crash_restart();
+        std::process::exit(0);
     }
     let db_path = root.join("Data").join("data.db");
     let db = match Db::open(&db_path) {
@@ -475,6 +529,10 @@ pub fn run() {
             // Push "data changed" to the UI (throttled by the tracker's write cadence).
             let h2 = handle.clone();
             *shared.on_update.lock() = Some(Box::new(move || {
+                // New apps or websites were sorted: there can be new categories as well. `true`: nobody asked for it now.
+                if h2.state::<AppState>().shared.db.take_sorted() {
+                    let _ = h2.emit(CHANGED_EVENT, true);
+                }
                 let _ = h2.emit("tai://updated", ());
                 tray::refresh_tooltip(&h2);
             }));
@@ -498,6 +556,7 @@ pub fn run() {
             // Before anything is recorded.
             shared.db.set_host(&tai_core::ledger::host_id(&shared.data_dir));
             tai_core::legacy::clean_tmp(&shared.data_dir);
+            let updated = update_job::finish(&handle);
             if let Err(e) = shared.db.ensure_segment(chrono::Local::now().date_naive(), false) {
                 log::error!("record sources: {e:#}");
             }
@@ -578,7 +637,7 @@ pub fn run() {
 
             if let Some(w) = app.get_webview_window("main") {
                 // Before the size is restored: the minimum applies to it.
-                if cfg.general.zoom_percent() != 100 {
+                if cfg.general.zoom_percent() != 100 || cfg.general.is_simple() {
                     zoom::apply(&handle);
                 }
                 if let Some((size, maximized)) = cfg.general.window_to_restore() {
@@ -594,7 +653,8 @@ pub fn run() {
                     *app.state::<AppState>().geometry.lock() = WindowGeometry { size, maximized };
                 }
                 // Without a tray icon a start by hand has to show something.
-                if !self_start && (cfg.general.is_startup_show_main_window || !cfg.general.show_tray_icon) {
+                let by_hand = !self_start && (cfg.general.is_startup_show_main_window || !cfg.general.show_tray_icon);
+                if by_hand || show || updated {
                     show_main_window(&handle);
                 } else {
                     set_page_shown(&handle, false);
@@ -631,6 +691,8 @@ pub fn run() {
             commands::get_config,
             commands::save_config,
             commands::set_live,
+            commands::day_start,
+            commands::set_day_start,
             commands::reminder_state,
             commands::app_info,
             commands::app_usage,
@@ -678,7 +740,7 @@ pub fn run() {
             commands::save_web_category,
             commands::delete_web_category,
             commands::clear_range,
-            commands::title_notice_shown,
+            commands::notice_shown,
             commands::app_windows,
             commands::delete_window,
             commands::window_rules,
@@ -689,6 +751,8 @@ pub fn run() {
             commands::window_usage,
             commands::title_count,
             commands::clear_titles,
+            commands::has_timeline,
+            commands::clear_timeline,
             commands::ignored_data,
             commands::clear_ignored,
             commands::export_data,
@@ -696,9 +760,22 @@ pub fn run() {
             commands::save_category_icon,
             commands::export_categories,
             commands::import_categories,
+            sorting::sort_options,
+            sorting::sort_plan,
+            sorting::sort_hints,
+            sorting::sort_apply,
+            sorting::set_sorting,
+            sorting::resort_plan,
+            sorting::resort_preview,
+            sorting::resort_apply,
+            sorting::resort_close,
+            sorting::sort_batches,
+            sorting::sort_undo,
+            sorting::sorted_by,
             commands::read_text_file,
             commands::write_text_file,
             commands::open_path,
+            commands::file_exists,
             commands::reveal_in_folder,
             commands::open_url,
             commands::show_main,
@@ -709,6 +786,11 @@ pub fn run() {
             update::skip_update,
             update::ask_update_check,
             update::set_update_check,
+            update_job::update_job,
+            update_job::update_start,
+            update_job::update_cancel,
+            update_job::update_install,
+            update_job::update_outcome,
             lang::ui_language,
             diagnostics::log_frontend,
             diagnostics::diagnostics_text,
@@ -746,6 +828,8 @@ pub fn run() {
             detail::app_detail,
             detail::site_detail,
             insight_app::app_hour_cells,
+            insight_app::app_times,
+            insight_app::background_days,
             insight_app::category_timeline,
             insight_app::category_year,
             insight_app::uncategorized_hints,
@@ -763,7 +847,7 @@ pub fn run() {
             insight_web::insight_site_hour_matrix,
             insight_web::insight_web_daily_by_site,
         ])
-        .build(tauri::generate_context!())
+        .build(context)
         .unwrap_or_else(|e| diagnostics::fatal(&root, "cannot create the window", "rs.fatal.window", &e));
 
     app.run(|handle, ev| match ev {

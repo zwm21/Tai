@@ -1,4 +1,4 @@
-// 界面: 极简 (the pages of Tai 1.x, src/simple) or 完整. General.UiMode is empty until the user has chosen, which the dialog in
+// 界面: 1.x 风格 (Tai 1.x one to one, src/simple; 极简 in the comments, its name in 2.7.0) or 完整. General.UiMode is empty until the user has chosen, which the dialog in
 // App.vue asks once (new and upgraded alike); until then the full pages show.
 import { computed } from "vue";
 import { saveConfig, state } from "./store";

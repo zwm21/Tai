@@ -1,15 +1,16 @@
 <script setup lang="ts">
-// c card 几点在用 (vA charts_a.py spans()): one row per day on a 6 → 6 axis; hours with >= 5 min (sites 3 min) merge
+// c card 几点在用 (vA charts_a.py spans()): one row per day on a 6 → 6 axis (or from the start of the day on); hours with >= 5 min (sites 3 min) merge
 // into one rounded bar labelled "15–1 点", lighter hours are dots. Day view: the day (tall row) + the 6 days it was used
 // most in the 30 before (dimmed); week: the 7 days (a live short week is padded with the days before, dimmed, under a
 // dashed divider); month / custom: one thin row per day, weekends shaded, empty runs read "2 天没开"; year: one row per
 // month, shade = how much. Footer: usual start / stop.
 import { computed } from "vue";
 import { t, tn } from "../../i18n";
-import { dateText } from "../../i18n/fmt";
+import { dateText, hourRange, hoursShort, hourText, hourWord, nightAxis } from "../../i18n/fmt";
+import { dayStart } from "../../lib/dayStart";
 import type { DetailGantt, GanttRow } from "../../lib/api";
 import { showTip, tip, tipRow, tipSub, tipTitle } from "../../lib/charts";
-import { dur, hourWord, md, isPeriodWindow, periodWithin, rollingDays } from "../../lib/detail";
+import { axisFirst, dur, md, isPeriodWindow, periodWithin, rollingDays } from "../../lib/detail";
 import { isLiveRange, parseYmd, rangeOf, today, ymd, type Sel } from "../../lib/time";
 import DCard from "./DCard.vue";
 import Plot from "./Plot.vue";
@@ -70,7 +71,8 @@ function layout(w: number, h: number): L {
   const u = (h - AXH - 4 - (hasDiv ? 6 : 0)) / Math.max(1, units);
   const xh = (i: number) => plotX + (plotW * i) / 24;
   const S: Sh[] = [];
-  const AXL: Record<number, string> = { 0: t("clock.h", { h: 6 }), 6: t("clock.h", { h: 12 }), 12: t("clock.h", { h: 18 }), 18: t("detail.axis.nextH"), 24: t("clock.h", { h: 6 }) };
+  const first = axisFirst();
+  const AXL: Record<number, string> = Object.fromEntries([0, 6, 12, 18, 24].map((i) => [i, nightAxis(first + i)]));
   const every = Object.values(AXL).reduce((a, s) => a + tw(s, 10) + 5, 0) > plotW ? 12 : 6;
   for (let i = 0; i <= 24; i += 3) {
     const x = xh(i);
@@ -133,9 +135,7 @@ function layout(w: number, h: number): L {
         const x0 = xh(i) + 1;
         const x1 = xh(j + 1) - 1;
         S.push({ t: "r", x: x0, y: yc - bh / 2, w: x1 - x0, h: bh, rx: Math.min(bh / 2, 5), fill: mix(C, o), op });
-        const a = (6 + i) % 24;
-        const b = (6 + j + 1) % 24 || 24;
-        const txt = j > i ? t("detail.hoursShort", { a, b }) : t("clock.h", { h: a });
+        const txt = j > i ? hoursShort(first + i, first + j + 1) : hourText(first + i);
         if (x1 - x0 >= tw(txt, 10.5) + 10 && bh >= 11) S.push({ t: "x", x: (x0 + x1) / 2, y: yc + 3.8, s: txt, a: "middle", cls: "inl" + (o >= 70 && !dark.value ? " dk" : "") });
         i = j + 1;
         continue;
@@ -165,9 +165,10 @@ const title = computed(() => {
   }
 });
 const desc = computed(() => {
-  if (yearView.value) return t("detail.spans.desc.year.app");
+  const at = dayStart.value ? hourText(0) : "";
+  if (yearView.value) return at ? t("detail.spans.desc.year.from.app", { at }) : t("detail.spans.desc.year.app");
   if (narrow.value) return t("detail.spans.desc.short", { m: MIN });
-  const base = t("detail.spans.desc.app", { m: MIN });
+  const base = at ? t("detail.spans.desc.from.app", { at, m: MIN }) : t("detail.spans.desc.app", { m: MIN });
   return mode.value === "day" ? `${base} · ${t("detail.spans.busy.app")}` : base;
 });
 const foot = computed<FootPart[]>(() => {
@@ -188,7 +189,7 @@ const foot = computed<FootPart[]>(() => {
     if (!idx.length) idx = hh.map((v, i) => (v > 0 ? i : -1)).filter((i) => i >= 0);
     if (idx.length) {
       if (out.length) out.push(" · ");
-      out.push(t("detail.spans.theDay", { date: md(g.rows[0].key), a: hourWord(idx[0] + 6), b: hourWord(idx[idx.length - 1] + 7) }));
+      out.push(t("detail.spans.theDay", { date: md(g.rows[0].key), a: hourWord(idx[0] + axisFirst()), b: hourWord(idx[idx.length - 1] + axisFirst() + 1) }));
     }
   }
   if (!out.length) out.push(t("detail.noFullHour.app", { period: within, m: MIN }));
@@ -206,8 +207,7 @@ function onMove(L: L, x: number, y: number, ev: MouseEvent) {
   const head = dateText(yearView.value ? "date.ymSp" : "date.mdNumW", r.key);
   const parts: (string | false)[] = [tipTitle(head), tipRow(null, t("apps.col.ever"), r.total ? dur(r.total) : t("detail.notUsed.app"), { strong: true })];
   if (i >= 0 && i < 24) {
-    const hh = (6 + i) % 24;
-    parts.push(tipRow(props.color, `${hh}:00–${hh + 1}:00`, r.hours[i] ? dur(r.hours[i]) : "0"));
+    parts.push(tipRow(props.color, hourRange(axisFirst() + i), r.hours[i] ? dur(r.hours[i]) : "0"));
   }
   if (row.dim && mode.value === "day") parts.push(tipSub(t("detail.spans.busyDay.app")));
   if (!yearView.value && r.key <= pend.value) parts.push(tipSub(t("detail.click.day")));

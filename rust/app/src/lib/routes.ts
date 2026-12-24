@@ -16,16 +16,21 @@ const FULL: RouteRecordRaw[] = [
   { name: "members", path: "/categories/:kind/:id", component: () => import("../pages/CategoryMembers.vue"), meta: fit },
   { name: "app", path: "/app/:id", component: () => import("../pages/AppDetail.vue") },
   { name: "site", path: "/site/:id", component: () => import("../pages/SiteDetail.vue") },
+  { name: "settings", path: "/settings", component: () => import("../pages/Settings.vue") },
 ];
+// `one`: src/simple/Shell.vue draws them; `fill`: the page has the height of the window and scrolls inside
+const one = { one: true };
+const fill = { one: true, fill: true };
 const SIMPLE: RouteRecordRaw[] = [
-  { name: "home", path: "/", component: () => import("../simple/Home.vue") },
-  { name: "stats", path: "/stats", component: () => import("../simple/Stats.vue") },
-  { name: "data", path: "/data", component: () => import("../simple/Data.vue") },
+  { name: "home", path: "/", component: () => import("../simple/pages/Home.vue"), meta: one },
+  { name: "stats", path: "/stats", component: () => import("../simple/pages/Stats.vue"), meta: one },
+  { name: "data", path: "/data", component: () => import("../simple/pages/Data.vue"), meta: fill },
   { name: "apps", path: "/apps", redirect: keep("/data") },
-  { name: "categories", path: "/categories", component: () => import("../simple/Categories.vue") },
-  { name: "members", path: "/categories/:kind/:id", component: () => import("../simple/Members.vue") },
-  { name: "app", path: "/app/:id", component: () => import("../simple/AppPage.vue") },
-  { name: "site", path: "/site/:id", component: () => import("../simple/SitePage.vue") },
+  { name: "categories", path: "/categories", component: () => import("../simple/pages/Categories.vue"), meta: fill },
+  { name: "members", path: "/categories/:kind/:id", component: () => import("../simple/pages/Members.vue"), meta: fill },
+  { name: "app", path: "/app/:id", component: () => import("../simple/pages/AppPage.vue"), meta: one },
+  { name: "site", path: "/site/:id", component: () => import("../simple/pages/SitePage.vue"), meta: one },
+  { name: "settings", path: "/settings", component: () => import("../simple/pages/Settings.vue"), meta: one },
 ];
 
 /** General.StartPage (0–3, the four pages of 1.x) → address. */

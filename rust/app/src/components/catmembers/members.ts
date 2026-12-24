@@ -157,12 +157,6 @@ export const ymdText = (d: string) => (d ? dateText("date.ymdNum", d) : "—");
 export function whenText(d: string, now: Date = today()): string {
   return d ? dateText(+d.slice(0, 4) === now.getFullYear() ? "date.mdNum" : "date.ymNum", d) : "";
 }
-/** `早上 9 点` / `中午 12 点` / `下午 3 点` / `晚上 10 点`: 早上 lasts until noon here. */
-export function clockWord(h: number): string {
-  if (h < 12) return t("clock.w.morning", { h });
-  if (h === 12) return t("clock.w.noon");
-  return t(h < 18 ? "clock.w.afternoon" : "clock.w.evening", { h: h - 12 });
-}
 /** 本期 column header. */
 export const nowHeader = (w: CatWords) => t("period.nowHead", { period: w.pw });
 /** 上期 column header: `上周这时` reads `上周同期` in a column (§8.3), the rest as the facts word. */

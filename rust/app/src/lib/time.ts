@@ -2,6 +2,7 @@
 import { ref } from "vue";
 import { t as tx } from "../i18n";
 import { dateRange, dateText, wd } from "../i18n/fmt";
+import { usageNow } from "./dayStart";
 
 export type Period = "day" | "week" | "month" | "year" | "custom";
 export type FixedPeriod = Exclude<Period, "custom">;
@@ -21,15 +22,15 @@ export function parseYmd(s: string): Date {
   const [y, m, d] = s.slice(0, 10).split("-").map(Number);
   return new Date(y, m - 1, d);
 }
-/** The current day (yyyy-MM-dd). Reactive, so everything computed from today() follows the date; only refreshDay()
+/** The current day (yyyy-MM-dd); it begins at the hour of lib/dayStart. Reactive, so everything computed from today() follows the date; only refreshDay()
  *  moves it (lib/store, while the window is shown). */
-export const dayKey = ref(ymd(new Date()));
+export const dayKey = ref(ymd(usageNow()));
 export function today(): Date {
   return parseYmd(dayKey.value);
 }
 /** Catch up with the clock; true when a new day has begun. */
 export function refreshDay(): boolean {
-  const d = ymd(new Date());
+  const d = ymd(usageNow());
   if (d === dayKey.value) return false;
   dayKey.value = d;
   return true;

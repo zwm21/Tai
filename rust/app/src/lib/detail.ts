@@ -2,8 +2,9 @@
 // Data: api.appDetail / api.siteDetail (types in lib/api.ts, backend tai-core detail.rs).
 import type { DetailBand, DetailPeriod, DetailQuery, DetailTrend } from "./api";
 import { t, tn } from "../i18n";
-import { dateRange, dateText, num, wd } from "../i18n/fmt";
+import { dateRange, dateText, hourText, nightNum, num, wd } from "../i18n/fmt";
 import { catalogRange } from "./catalog";
+import { clockTime, dayStart, usageNow } from "./dayStart";
 import { periodIn, periodName, periodRef, prevIn, prevName, prevRef } from "./period";
 import { dayShort, parseYmd, rangeOf, today, ymd as ymdOf, type Sel } from "./time";
 
@@ -16,7 +17,7 @@ export const verb = (k: DetailKind) => t(k === "site" ? "site.verb" : "app.verb"
 export const usualNote = () => t("detail.usualNote");
 
 /** Arguments of api.appDetail / api.siteDetail for a selection (same previous period + cut hour as the Apps list). */
-export function detailArgs(sel: Sel, now: Date = new Date()): DetailQuery {
+export function detailArgs(sel: Sel, now: Date = usageNow()): DetailQuery {
   const r = catalogRange(sel, now);
   return { start: r.start, end: r.end, prevStart: r.prevStart, prevEnd: r.prevEnd, prevCutHour: r.prevCutHour };
 }
@@ -44,16 +45,18 @@ export const weekday = (d: string | Date) => wd((typeof d === "string" ? parseYm
 export function splitHour(k: string): { day: string; hour: number } {
   return { day: k.slice(0, 10), hour: Number(k.slice(11, 13)) || 0 };
 }
-/** Hour on the 6→30 axis as words: 8 点 · 次日 0 点 · 次日 1 点. */
-export function hourWord(h: number): string {
-  return h < 24 ? t("clock.h", { h }) : t("clock.nextDay", { h: h - 24 });
-}
-/** "yyyy-MM-dd HH" relative to now: 今天 13 点 · 昨天 23 点 · 3 天前 · 12/2 · 2025/6/27. */
+/** The first hour of the axes that show a day as one night after the other: 6, or the hour the user lets it start at. */
+export const axisFirst = () => (dayStart.value ? 0 : 6);
+/** "yyyy-MM-dd HH" relative to now: 今天 13 点 · 昨天 23 点 · 3 天前 · 12/2 · 2025/6/27. Today and yesterday are those of
+ *  the clock, or 2 this morning would read like 2 of the morning before. */
 export function relHour(k: string): string {
   const { day, hour } = splitHour(k);
-  const n = Math.round((today().getTime() - parseYmd(day).getTime()) / 86400000);
-  if (n === 0) return t("clock.today", { h: hour });
-  if (n === 1) return t("clock.yesterday", { h: hour });
+  const at = parseYmd(day);
+  at.setHours(hour);
+  const date = (d: Date) => parseYmd(ymdOf(clockTime(d))).getTime();
+  const n = Math.round((date(usageNow()) - date(at)) / 86400000);
+  if (n === 0) return t("date.todayAt", { at: hourText(hour) });
+  if (n === 1) return t("date.yesterdayAt", { at: hourText(hour) });
   if (n > 1 && n < 7) return tn("date.daysAgo", n);
   return ymdShort(day);
 }
@@ -101,7 +104,7 @@ export function trendKeyLabel(tr: DetailTrend, i: number): string {
   const k = tr.keys[i];
   if (tr.unit === "hour") {
     const { day, hour } = splitHour(k);
-    return hour === 0 && day !== tr.keys[0].slice(0, 10) ? t("clock.axisNext") : String(hour);
+    return nightNum(day === tr.keys[0].slice(0, 10) ? hour : hour + 24);
   }
   return tr.unit === "day" ? md(k) : dateText("date.m", k);
 }

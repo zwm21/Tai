@@ -44,6 +44,7 @@ import { fail, loadCategories, state, toast } from "../lib/store";
 import { confirmDeleteCategory } from "../lib/deleteCategory";
 import { isLiveRange, rangeOf, selFromQuery, selToQuery, ymd, type Period, type Sel } from "../lib/time";
 import { createCategory } from "../lib/newCategory";
+import { useWorkHours } from "../lib/workHours";
 import { openMenu, type MenuEntry } from "../lib/ui";
 import CategoryEditor from "../components/CategoryEditor.vue";
 import Icon from "../components/Icon.vue";
@@ -89,7 +90,10 @@ watch(
   },
 );
 const live = computed(() => isLiveRange(rangeOf(sel.value.period, sel.value.anchor, sel.value.end)));
-const words = computed(() => catWords(sel.value));
+// ?h=work: the numbers of the period have only the working hours in them, X几点用 and the months the whole day
+const { work, hours: workSpan, hoursKey, hoursQuery } = useWorkHours();
+const words = computed(() => catWords(sel.value, work.value));
+const rangeNow = () => ({ ...catalogRange(sel.value), hours: workSpan() });
 
 // ------------------------------------------------------------------ category
 const infos = computed(() => catInfos(kind));
@@ -127,7 +131,7 @@ async function load(silent = false) {
   const my = ++seq;
   const t = silent ? undefined : setTimeout(() => my === seq && (busy.value = true), 150);
   try {
-    const range = catalogRange(sel.value);
+    const range = rangeNow();
     const mm = memberMonths(sel.value);
     const [{ items: cat0, shared }, recs, hrs, chg, nr, hints] = await Promise.all([
       loadCatItems(kind, range, mm.end),
@@ -169,7 +173,10 @@ async function load(silent = false) {
   }
 }
 load();
-watch(sel, () => load());
+watch([sel, hoursKey], () => {
+  load();
+  if (siteRecs.value) void loadSites();
+});
 // Moved by something that does not reload this page itself (现在归类 of a new category, its 撤销)
 watch(dataGen, () => {
   const n = seq;
@@ -196,7 +203,7 @@ const byId = computed(() => {
 const siteRecs = shallowRef<Map<number, CatalogItem> | null>(null);
 async function loadSites() {
   try {
-    const all = await loadCatCatalog("site", catalogRange(sel.value));
+    const all = await loadCatCatalog("site", rangeNow());
     siteRecs.value = new Map(all.map((i) => [siteCode(i.id), { ...i, id: siteCode(i.id) }]));
   } catch (e) {
     fail(e);
@@ -360,7 +367,7 @@ function itemMenu(ev: MouseEvent, id: number) {
 function back() {
   const prev = String(window.history.state?.back ?? "");
   if (prev.startsWith("/categories") && !prev.startsWith("/categories/")) router.back();
-  else router.push({ path: "/categories", query: { ...selToQuery(sel.value, "p", "week"), kind } });
+  else router.push({ path: "/categories", query: { ...selToQuery(sel.value, "p", "week"), ...hoursQuery(), kind } });
 }
 const editing = ref(false);
 const creating = ref(false);
@@ -377,7 +384,7 @@ async function removeCategory() {
     else await api.deleteWebCategory(c.id);
     await loadCategories();
     toast(tx("cats.deleted", { name: c.name }));
-    router.replace({ path: "/categories", query: { ...selToQuery(sel.value, "p", "week"), kind } });
+    router.replace({ path: "/categories", query: { ...selToQuery(sel.value, "p", "week"), ...hoursQuery(), kind } });
   } catch (e) {
     fail(e);
   }
@@ -415,6 +422,7 @@ async function removeCategory() {
               :rows="rows"
               :words="words"
               :all-period="allPeriod"
+              v-model:work="work"
               @edit="editing = true"
               @create="creating = true"
               @remove="removeCategory"
@@ -425,7 +433,7 @@ async function removeCategory() {
               :kind="kind"
               :name="info.name"
               :color="info.color"
-              :within="words.within"
+              :within="words.withinDay"
               :hours="hours"
               :changes="changes"
               :lookup="lookup"

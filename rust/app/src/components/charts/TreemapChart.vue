@@ -34,6 +34,7 @@ export const REST_ID = "__rest";
  */
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { t, tn } from "../../i18n";
+import { dayAxis } from "../../i18n/fmt";
 import AppIcon from "../AppIcon.vue";
 import Icon from "../Icon.vue";
 import {
@@ -332,7 +333,7 @@ function onLeave() {
           <svg :height="tl.strip.h" width="100%" :viewBox="`0 0 240 ${tl.strip.h}`" preserveAspectRatio="none" aria-hidden="true">
             <rect v-for="(b, j) in tl.strip.bars" :key="j" :x="j * 10 + 1" :y="tl.strip.h - Math.max(b, 1)" width="8" :height="Math.max(b, 1)" rx="1" :class="b > 0 ? 'on' : 'off'" />
           </svg>
-          <span class="wx tnum"><span>0</span><span>12</span><span>{{ t('clock.h', { h: 24 }) }}</span></span>
+          <span class="wx tnum"><span v-for="h in [0, 12, 24]" :key="h">{{ dayAxis(h) }}</span></span>
         </span>
       </button>
     </div>

@@ -15,12 +15,12 @@ use serde::Serialize;
 
 use crate::app_names::find_app;
 use crate::cleared::{Cleared, Writes};
-use crate::db::{fmt_dt, Db};
+use crate::db::{fmt_dt, parse_dt, Db};
 use crate::ledger::{day_slot, slot_text, Items, SlotItem, Slots};
 use crate::models::DateRange;
 use crate::session::TitleSpan;
-use crate::store::{merged_hours, HOUR_CAP};
-use crate::timeutil::split_hours;
+use crate::store::{merged_clock_hours, HOUR_CAP};
+use crate::timeutil::{clock_bounds, split_hours, usage_time};
 use crate::web_insights::is_browser_process;
 use crate::window_rules::TitleRules;
 
@@ -87,6 +87,19 @@ fn hour_key(t: NaiveDateTime) -> i64 {
     i64::from(day_slot(t.date()) + t.hour())
 }
 
+/// First and last hour of the days `a..=b` as the titles are stored.
+fn hour_slots(a: NaiveDate, b: NaiveDate) -> (u32, u32) {
+    let (lo, hi) = clock_bounds(a, b);
+    let slot = |t: NaiveDateTime| day_slot(t.date()) + t.hour();
+    (slot(lo), slot(hi))
+}
+
+/// [`slot_text`] in usage time.
+fn usage_slot_text(slot: u32) -> String {
+    let text = slot_text(slot);
+    parse_dt(&text).map_or(text, |t| fmt_dt(usage_time(t)))
+}
+
 /// What the titles of an hour count for when the app has `app_secs` there: the same, or less in proportion when they
 /// add up to more (an hour that was changed by an import or by 1.x).
 pub(crate) fn fit_hour(app_secs: i64, titles: &[i64]) -> Vec<i64> {
@@ -107,7 +120,7 @@ pub(crate) fn drop_unused(c: &Connection, cond: &str) -> Result<usize> {
 /// apps.
 pub(crate) fn clear_title_rows(tx: &Connection, items: Items, r: DateRange) -> Result<Option<usize>> {
     let Some(cond) = items.sql(SlotItem::App, "AppModelID") else { return Ok(None) };
-    let hours = r.map(|(a, b)| format!(" AND Hour>={} AND Hour<={}", day_slot(a), day_slot(b) + 99)).unwrap_or_default();
+    let hours = r.map(|(a, b)| clock_bounds(a, b)).map(|(lo, hi)| format!(" AND Hour>={} AND Hour<={}", hour_key(lo), hour_key(hi))).unwrap_or_default();
     // Overwrite what is deleted. Copies in free pages of the past can stay, so no text of the app promises more.
     tx.execute_batch("PRAGMA secure_delete=ON")?;
     let out = (|| {
@@ -244,6 +257,7 @@ fn title_id(tx: &Connection, app: i64, hour: i64, title: &str, per_day: i64) -> 
 impl Db {
     pub(crate) fn titles_changed(&self) {
         self.title_gen.fetch_add(1, Ordering::Relaxed);
+        self.past_changed();
     }
 
     /// Record how the time of apps splits into windows. Call it after the time itself is recorded: a title never gets
@@ -342,7 +356,7 @@ impl Db {
 
     /// The windows of an app, those of the period first.
     pub fn app_windows(&self, app_id: i64, start: NaiveDate, end: NaiveDate) -> Result<AppWindows> {
-        let (lo, hi) = (day_slot(start), day_slot(end) + 23);
+        let (lo, hi) = hour_slots(start, end);
         let c = self.conn();
         let titles: Vec<(u32, String, i64)> = c
             .prepare(
@@ -354,7 +368,7 @@ impl Db {
         let from = titles.first().map_or(lo, |t| t.0.min(lo));
         let to = titles.last().map_or(hi, |t| t.0.max(hi));
         let hours: HashMap<String, i64> = c
-            .prepare(&merged_hours("AND AppModelID=?3"))?
+            .prepare(&merged_clock_hours("AND AppModelID=?3"))?
             .query_map(params![slot_text(from), slot_text(to), app_id], |r| Ok((r.get(0)?, r.get(2)?)))?
             .collect::<rusqlite::Result<_>>()?;
         let process: String = c.query_row("SELECT COALESCE(Name,'') FROM AppModels WHERE ID=?1", [app_id], |r| r.get(0)).optional()?.unwrap_or_default();
@@ -384,7 +398,7 @@ impl Db {
             WindowRow {
                 name: name.into(),
                 secs: u.secs,
-                last: slot_text(u.last),
+                last: usage_slot_text(u.last),
                 cat_id: rule.map(|r| r.category_id).filter(|id| *id != 0),
                 rule_id: rule.map(|r| r.id),
                 rule: rule.map(|r| r.pattern.clone()),
@@ -413,9 +427,9 @@ impl Db {
         Ok(self.conn().query_row("SELECT COUNT(*) FROM WindowTitleModels", [], |r| r.get(0))?)
     }
 
-    /// The rows of the export, by hour, the app used most first.
+    /// The rows of the export, by hour on the clock, the app used most first.
     pub(crate) fn title_export_rows(&self, start: NaiveDate, end: NaiveDate) -> Result<Vec<WindowHour>> {
-        let (lo, hi) = (day_slot(start), day_slot(end) + 23);
+        let (lo, hi) = hour_slots(start, end);
         let c = self.conn();
         let rows: Vec<(u32, i64, Option<String>, i64)> = c
             .prepare(
@@ -428,7 +442,7 @@ impl Db {
             return Ok(vec![]);
         }
         let hours: HashMap<(String, i64), i64> = c
-            .prepare(&merged_hours(""))?
+            .prepare(&merged_clock_hours(""))?
             .query_map([slot_text(lo), slot_text(hi)], |r| Ok(((r.get(0)?, r.get(1)?), r.get(2)?)))?
             .collect::<rusqlite::Result<_>>()?;
         let mut groups: Vec<_> = rows
@@ -442,19 +456,6 @@ impl Db {
             out.extend(g.iter().zip(secs).filter(|(_, s)| *s > 0).map(|((hour, app, title, _), s)| (slot_text(*hour), *app, title.clone(), s)));
         }
         Ok(out)
-    }
-
-    /// [`repair`] of this database. Returns the deleted hour rows.
-    pub fn repair_titles(&self) -> Result<usize> {
-        let mut c = self.conn();
-        let tx = c.transaction()?;
-        let (n, texts) = repair(&tx)?;
-        tx.commit()?;
-        drop(c);
-        if n + texts > 0 {
-            self.titles_changed();
-        }
-        Ok(n)
     }
 }
 
@@ -640,10 +641,10 @@ mod tests {
                  INSERT INTO TitleHourLogModels VALUES (1,2026010510,1,400),(1,2026010510,2,200),(1,2026010511,3,150),(2,2026010510,4,5);",
             )
             .unwrap();
-        assert_eq!(db.repair_titles().unwrap(), 2);
+        assert_eq!(db.repair_details().unwrap(), (2, 0));
         assert_eq!(rows(&db), ["word 05 10 a 400", "word 05 10 b 200"]);
         assert_eq!(texts(&db), ["a", "b"]);
-        assert_eq!(db.repair_titles().unwrap(), 0);
+        assert_eq!(db.repair_details().unwrap(), (0, 0));
     }
 
     #[test]

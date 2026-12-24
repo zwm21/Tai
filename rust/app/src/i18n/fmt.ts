@@ -1,5 +1,6 @@
 // Dates, clock times, numbers and the order of names. The language files say in which order the parts go (date.* clock.*
 // num.*); Intl gives only the names of months and weekdays, the thousands separator and the sorting.
+import { dayStart, usageNow } from "../lib/dayStart";
 import { intlLocale, lang, t, type Key, type Params } from "./index";
 
 export type DateKey = Extract<Key, `date.${string}`>;
@@ -56,7 +57,7 @@ export const weekdays = (w: WeekdayWidth): string[] => [1, 2, 3, 4, 5, 6, 0].map
 export type RangeStyle = "num" | "days" | "spaced" | "tiny" | "week" | "pad" | "long" | "plain" | "title" | "hyphen" | "iso";
 
 /** First to last day. Years show when one is not `thisYear`. */
-export function dateRange(from: Date | string, to: Date | string, style: RangeStyle, thisYear = new Date().getFullYear()): string {
+export function dateRange(from: Date | string, to: Date | string, style: RangeStyle, thisYear = usageNow().getFullYear()): string {
   const a = toDate(from);
   const b = toDate(to);
   const [ya, yb] = [a.getFullYear(), b.getFullYear()];
@@ -100,32 +101,73 @@ export function dateRange(from: Date | string, to: Date | string, style: RangeSt
 }
 
 // ------------------------------------------------------------------ clock times
+// Every hour here is one of a day as the records have it: counted from the hour the day starts at (lib/dayStart.ts), from
+// 24 on in the next day. These functions turn it into the hour on the clock. Nothing else writes one.
+
+/** Hours since the midnight before the day: 26 = 2 in the night after it. */
+const open = (h: number) => h + dayStart.value;
+const clock = (h: number) => open(h) % 24;
+/** A span ends at 24, not at 0. */
+const until = (h: number) => clock(h) || 24;
+
+/** An hour that is one on the clock already: 8 点. */
+export const clockText = (c: number): string => t("clock.h", { h: c });
+/** 8 点. */
+export const hourText = (h: number): string => clockText(clock(h));
+/** 8–10 点; `hoursShort` without the zeros of other languages, for bars. */
+export const hoursText = (a: number, b: number): string => t("clock.hours", { a: clock(a), b: until(b) });
+export const hoursShort = (a: number, b: number): string => t("clock.hoursShort", { a: clock(a), b: until(b) });
+/** 08:00–09:00. */
+export const hourRange = (h: number, end = h + 1, dash = "–"): string => `${pad(clock(h))}:00${dash}${pad(until(end))}:00`;
+/** 08:00 – 09:00. */
+export const hourSpan = (h: number): string => hourRange(h, h + 1, " – ");
+
+/** `at`, the text of the hour `h`, behind the date of its day: after midnight it has to say 次日. */
+export const onDay = (h: number, at: string): string => (open(h) < 24 ? at : t("clock.nextDay", { at }));
+/** 8 点 · 次日 2 点. */
+export const hourWord = (h: number): string => onDay(h, hourText(h));
+/** 08:00 · 次日 02:00. */
+export const timeWord = (h: number): string => onDay(h, `${pad(clock(h))}:00`);
+/** 12/15 8 点. */
+export const dateHour = (date: string, h: number): string => t("clock.dateHour", { date, at: hourWord(h) });
+
+/** Numbers of an axis over a day, 0 to 24. */
+export const hourNum = (h: number): number => (h === 24 ? until(h) : clock(h));
+/** The same with the unit at the end: 0 · 12 · 24 点. */
+export const dayAxis = (h: number): string => (h === 24 ? clockText(hourNum(h)) : String(hourNum(h)));
+/** Axes with the midnight in them: 18 点 · 次日 0 点 · 6 点, `short` 次日 0. */
+export const nightAxis = (h: number, short = false): string => (open(h) === 24 ? t(short ? "clock.next" : "clock.nextH") : hourText(h));
+/** 23 · 次日0 · 1. */
+export const nightNum = (h: number): string => (open(h) === 24 ? t("clock.axisNext") : String(clock(h)));
 
 type DayPart = "early" | "morning" | "forenoon" | "noon" | "afternoon" | "evening";
-const partOf = (h: number): DayPart => (h < 5 ? "early" : h < 10 ? "morning" : h < 12 ? "forenoon" : h < 13 ? "noon" : h < 18 ? "afternoon" : "evening");
+const partOf = (c: number): DayPart => (c < 5 ? "early" : c < 10 ? "morning" : c < 12 ? "forenoon" : c < 13 ? "noon" : c < 18 ? "afternoon" : "evening");
 const h12 = (h: number) => (h > 12 ? h - 12 : h);
 
-/** An hour in words: 早上 9 点. Also takes the hours after midnight as 24..29 (26 → 凌晨 2 点). */
-export function clockWord(hour: number): string {
-  const h = Math.round(hour);
-  if (h === 24) return t("clock.w.midnight");
-  if (h === 0) return t("clock.w.zero");
-  if (h > 24) return t("clock.w.early", { h: h - 24 });
-  return t(`clock.w.${partOf(h)}`, { h: h12(h) });
+/** `o` as open() gives it. A night goes on until 5. */
+function word(o: number): string {
+  if (o === 24) return t("clock.w.midnight");
+  if (o === 0) return t("clock.w.zero");
+  if (o > 24) return t(o < 30 ? "clock.w.early" : "clock.w.morning", { h: o - 24 });
+  return t(`clock.w.${partOf(o)}`, { h: h12(o) });
 }
+/** An hour in words: 早上 9 点, 凌晨 2 点. */
+export const clockWord = (hour: number): string => word(open(Math.round(hour)));
 /** 8 点前后. */
-export const aroundWord = (h: number): string => t("clock.around", { h: h > 24 ? h - 24 : h, w: clockWord(h) });
-/** Clock hours [a, b): 下午 2–4 点 inside one part of the day, else 早上 9 点到下午 1 点. */
-export function spanWord(a: number, b: number): string {
+export const aroundWord = (h: number): string => t("clock.around", { h: open(h) > 24 ? open(h) - 24 : open(h), w: clockWord(h) });
+/** Hours [from, to): 下午 2–4 点 inside one part of the day, else 早上 9 点到下午 1 点. */
+export function spanWord(from: number, to: number): string {
+  const k = open(from) < 24 ? 0 : 24;
+  const [a, b] = [open(from) - k, open(to) - k];
   const part = partOf(a);
-  if (part !== partOf(b) || b > 24 || part === "noon") return t("clock.span.cross", { a: clockWord(a), b: clockWord(b) });
+  if (part !== partOf(b) || b > 24 || part === "noon") return t("clock.span.cross", { a: word(a), b: word(b) });
   const p = { a: h12(a), b: h12(b) };
   if (a === 0) return t("clock.span.fromMidnight", p);
   if (b === 24) return t("clock.span.toMidnight", p);
   return t(`clock.span.${part}`, p);
 }
 /** The part of the day an hour is in, inside a sentence: 早上 / in the morning. */
-export const partIn = (h: number): string => t(`clock.part.${partOf(h)}`);
+export const partIn = (h: number): string => t(`clock.part.${partOf(clock(h))}`);
 
 // ------------------------------------------------------------------ numbers, names
 

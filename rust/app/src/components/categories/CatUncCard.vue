@@ -28,13 +28,14 @@ import {
   type CatalogKind,
   type UncRow,
 } from "../../lib/categories";
-import type { UncHint } from "../../lib/api";
+import type { SortHint, UncHint } from "../../lib/api";
 import { hideTip, showTip, tip, tipRow, tipTitle } from "../../lib/charts";
 import type { Sel } from "../../lib/time";
+import { askUndo, batchFacts, batches, openSort } from "../../lib/sorting";
 import { openMenu } from "../../lib/ui";
 import AppIcon from "../AppIcon.vue";
 import type { Sh } from "../appdetail/geo";
-import { Checkbox, Segmented } from "../ui";
+import { Button, Checkbox, Segmented } from "../ui";
 import CatCard from "./CatCard.vue";
 import CatPlot, { type PlotIcon } from "./CatPlot.vue";
 import VirtualList from "./VirtualList.vue";
@@ -45,7 +46,11 @@ const props = defineProps<{
   sel: Sel;
   page: CatPage | null;
   hints: UncHint[] | null;
+  /** What the category library knows; empty for somebody who has never used it. */
+  known: SortHint[];
   narrow: boolean;
+  /** Only the working hours count. */
+  work: boolean;
 }>();
 const emit = defineEmits<{
   /** move `ids` to category `to` (label = what the toast names) */
@@ -54,7 +59,7 @@ const emit = defineEmits<{
   itemMenu: [p: { ev: MouseEvent; id: number }];
 }>();
 
-const W = computed(() => catWords(props.sel));
+const W = computed(() => catWords(props.sel, props.work));
 const backlog = computed<Backlog | null>(() => (props.hints && props.page ? buildBacklog(props.kind, props.hints, props.page.items) : null));
 const unc = computed(() => props.page?.rows.find((r) => r.id === 0)?.period ?? 0);
 const total = computed(() => props.page?.period ?? 0);
@@ -111,10 +116,10 @@ function toggle(r: Row, on: boolean) {
 watch(
   () => [props.page, props.hints],
   () => {
-    // keep the selection only for rows that are still uncategorised
-    const keep = new Set([...usedRows.value, ...recentRows.value, ...allRows.value].map((r) => r.key));
-    const m = new Map([...selected.value].filter(([k]) => keep.has(k)));
-    if (m.size !== selected.value.size) selected.value = m;
+    if (!selected.value.size) return;
+    // keep only what is still uncategorised, with the times of now: they change with the working hours
+    const now = new Map([...allRows.value, ...recentRows.value, ...usedRows.value].map((r) => [r.key, r]));
+    selected.value = new Map([...selected.value.keys()].flatMap((k) => (now.has(k) ? [[k, now.get(k)!] as const] : [])));
   },
 );
 
@@ -132,8 +137,11 @@ const iconOf = (id: number) => {
   const h = hintById.value.get(id);
   return itemById.value.get(id)?.iconFile ?? h?.app?.iconFile ?? h?.site?.iconFile ?? "";
 };
+const knownById = computed(() => new Map(props.known.filter((k) => k.kind === props.kind).map((k) => [k.id, k.category])));
 function hint(r: Row): string {
   if (r.local) return tx("cats.unc.nLocal", { n: r.local, period: W.value.within });
+  const cat = r.ids.length === 1 ? knownById.value.get(r.ids[0]) : undefined;
+  if (cat) return tx("sort.hint", { cat });
   return hintWord(props.kind, r, catName, nameOf, props.narrow);
 }
 
@@ -239,7 +247,7 @@ function rowTip(ev: MouseEvent, r: Row) {
     ev,
     tip(
       tipTitle(r.name),
-      r.period > 0 && tipRow(null, W.value.pw, dur(r.period)),
+      r.period > 0 && tipRow(null, W.value.name, dur(r.period)),
       taken && tipNote(taken, "color:var(--muted-foreground)"),
       r.recent > 0 && tipRow(null, tn("period.lastDays", 30), dur(r.recent)),
       r.total > 0 && tipRow(null, tx("detail.allRecords"), dur(r.total)),
@@ -271,6 +279,10 @@ function moveSel(ev: MouseEvent) {
   if (!selIds.value.length) return;
   const label = selRows.value.length === 1 ? selRows.value[0].short : nItems(props.kind, selRows.value.length);
   moveMenu(ev, selIds.value, label);
+}
+
+function undoMenu(ev: MouseEvent) {
+  openMenu(ev, batches.value.map((b) => ({ label: `${tx(`sort.undo.${b.kind}`)} · ${batchFacts(b)}`, icon: "history", run: () => askUndo(b) })));
 }
 
 /** the user's own category for the rest, whatever language it was named in */
@@ -375,6 +387,12 @@ const desc = computed(() => tx("cats.unc.desc", { period: W.value.within, dur: d
           </div>
         </template>
       </VirtualList>
+      <div class="ufoot">
+        <Button size="sm" icon="sparkles" @click="openSort()">{{ tx("sort.title") }}</Button>
+        <span v-if="knownById.size" class="mu truncate">{{ tx("sort.known", { n: knownById.size }) }}</span>
+        <span class="sp" />
+        <button v-if="batches.length" type="button" class="lnk" @click="undoMenu">{{ tx("common.undo") }}</button>
+      </div>
       <div v-if="selRows.length" class="ufoot sbar">
         <b>{{ tx("common.nSelected", { n: selRows.length }) }}</b>
         <span class="mu">{{ dur(selSecs) }}</span>
@@ -382,10 +400,10 @@ const desc = computed(() => tx("cats.unc.desc", { period: W.value.within, dur: d
         <button type="button" class="bb" @click="moveSel">{{ tx("menu.moveTo") }} ▾</button>
         <button type="button" class="bb ghost" @click="selected = new Map()">{{ tx("common.cancel") }}</button>
       </div>
-      <div v-else class="ufoot">
+      <div v-else-if="junk.length" class="ufoot">
         <span class="mu">{{ tn(`cats.unc.junk.${kind}`, junk.length) }}</span>
         <span class="sp" />
-        <button v-if="junk.length" type="button" class="lnk" @click="moveJunk">
+        <button type="button" class="lnk" @click="moveJunk">
           {{ kind === "app" ? (other ? tx("cats.unc.moveAll", { cat: other.name }) : tx("menu.moveTo")) : tx("cats.unc.moveTogether") }}
         </button>
       </div>

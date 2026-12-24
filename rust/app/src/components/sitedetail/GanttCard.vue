@@ -1,15 +1,15 @@
 <script setup lang="ts">
 // 几点在看 (mock vA spans): one row per day (日: the day, big, + the 6 busiest days of the 30 before, dimmed; 周: the
 // week's days; 月: every day, weekends on a zone; 年 / long custom: one row per month summed per clock hour) on a
-// 6 点 → 次日 6 点 axis. Hours with >= 5 min merge into one rounded bar (shade = how full those hours were, the
+// 6 点 → 次日 6 点 axis (or from the start of the day on). Hours with >= 5 min merge into one rounded bar (shade = how full those hours were, the
 // range written inside when it fits); shorter hours are small dots. Hover = the row's spans; click a day = that day.
 import { computed } from "vue";
 import { t, th, tn } from "../../i18n";
-import { dateText } from "../../i18n/fmt";
+import { dateText, hoursShort, hourText, hourWord, nightAxis } from "../../i18n/fmt";
 import type { DetailGantt, GanttRow } from "../../lib/api";
 import { hideTip, showTip, tip, tipRow, tipSub, tipTitle } from "../../lib/charts";
 import { corner } from "../../lib/corners";
-import { dur, hourWord, md, isPeriodWindow, periodWithin, rollingDays } from "../../lib/detail";
+import { axisFirst, dur, md, isPeriodWindow, periodWithin, rollingDays } from "../../lib/detail";
 import { state } from "../../lib/store";
 import { parseYmd, type Sel } from "../../lib/time";
 import DCard from "./DCard.vue";
@@ -58,7 +58,7 @@ const foot = computed(() => {
       const hrs = g.rows[0].hours;
       let idx = hrs.map((v, i) => (v >= USE ? i : -1)).filter((i) => i >= 0);
       if (!idx.length) idx = hrs.map((v, i) => (v > 0 ? i : -1)).filter((i) => i >= 0);
-      if (idx.length) out.push(t("detail.spans.theDay", { date: md(g.rows[0].key), a: hourWord(idx[0] + 6), b: hourWord(idx[idx.length - 1] + 7) }));
+      if (idx.length) out.push(t("detail.spans.theDay", { date: md(g.rows[0].key), a: hourWord(idx[0] + axisFirst()), b: hourWord(idx[idx.length - 1] + axisFirst() + 1) }));
     }
   }
   return out.join(" · ");
@@ -104,7 +104,8 @@ function geo(pw: number, ph: number) {
   const vmax = year ? Math.max(1, ...rows.flatMap((r) => r.hours)) : 3600;
   const thr = year ? 30 : USE;
   const dark = state.dark;
-  const hour = (i: number) => (i === 18 ? t("detail.axis.nextH") : t("clock.h", { h: (6 + i) % 24 }));
+  const first = axisFirst();
+  const hour = (i: number) => nightAxis(first + i);
   const every = [0, 6, 12, 18, 24].reduce((a, i) => a + tw(hour(i), 10) + 5, 0) > plotW ? 12 : 6;
   const grid = [0, 3, 6, 9, 12, 15, 18, 21, 24].map((i) => ({
     x: xh(i),
@@ -140,9 +141,7 @@ function geo(pw: number, ph: number) {
         const op = 34 + 66 * Math.sqrt(Math.min(1, f));
         const x0 = xh(i) + 1;
         const x1 = xh(j + 1) - 1;
-        const a = (6 + i) % 24;
-        const b = (6 + j + 1) % 24 || 24;
-        const txt = j > i ? t("detail.hoursShort", { a, b }) : t("clock.h", { h: a });
+        const txt = j > i ? hoursShort(first + i, first + j + 1) : hourText(first + i);
         segs.push({ x0, x1, fill: mix(props.color, Math.round(op)), txt: x1 - x0 >= tw(txt, 10.5) + 10 && bh >= 11 ? txt : "", dk: op >= 70 && !dark });
         i = j + 1;
         continue;
@@ -180,7 +179,7 @@ function hover(e: MouseEvent, row: ReturnType<typeof geo>["rows"][number]) {
       let j = i;
       let s = 0;
       while (j < 24 && (vals[j] ?? 0) >= thr) s += vals[j++];
-      list.push(tipRow(props.color, `${hourWord(6 + i)} – ${hourWord(6 + j)}`, dur(s)));
+      list.push(tipRow(props.color, `${hourWord(axisFirst() + i)} – ${hourWord(axisFirst() + j)}`, dur(s)));
       i = j;
     } else i++;
   }

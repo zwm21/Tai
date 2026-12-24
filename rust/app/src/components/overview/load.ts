@@ -2,7 +2,7 @@
 // insights.focusBlocks. Tai stores app time per clock hour, so every intraday number here is hour precision.
 //
 // Phase 1 (loadBento, blocks the first paint): summary, apps, categories, daily totals for ~24 months (A multi-day
-// ranges, E, M 近 12 月, insight baselines), the day's hourly series + the per-hour leading apps (A strip), the 7×24
+// ranges, insight baselines), the day's hourly series + the per-hour leading apps (A strip), the 7×24
 // heat, 90-day per-app trends (N bump, insight lifecycle templates), sites (F) with a 7-day fallback.
 // Phase 2 (loadInsightExtra, after paint): baseline-day hours, baseline app totals, whole-history daily totals, per-app
 // daily series for streak candidates, cumulative per-app totals from the logs, young apps, same-elapsed-period week app
@@ -13,8 +13,10 @@ import { api, dataGen, type AppUsage, type Bucket, type CategoryTotal, type Site
 import { insights, type AppTrend, type NewApp, type SiteHourRow, type SiteTrend } from "../../lib/insights";
 import { state } from "../../lib/store";
 import { lang } from "../../i18n";
+import { usageNow } from "../../lib/dayStart";
 import { parseYmd, ymd } from "../../lib/time";
 import { dayDiff, daysBetween, hourly, lenOf, sd, soFar, sum, windowStarts, type CRange } from "./data";
+import { firstHourOf } from "./fmt";
 
 /** One clock hour holds at most 60 minutes; the per-app rows are capped in Rust but their sum is not. */
 export const HOUR_CAP = 3600;
@@ -189,7 +191,7 @@ const byDay = (b: Bucket[]) => {
 };
 
 /** First day of the month `n` months before the month of `date`. */
-export function monthsBack(date: string, n: number): string {
+function monthsBack(date: string, n: number): string {
   const d = parseYmd(date);
   return ymd(new Date(d.getFullYear(), d.getMonth() - n, 1));
 }
@@ -356,7 +358,7 @@ export interface InsightExtra {
 /** range mode: rows that need per-day hours run only up to this many days (bounded hour fan-out) */
 export const RANGE_HOUR_DAYS = 14;
 
-export async function loadInsightExtra(r: CRange, b: BData, webEnabled: boolean, firstHourOf: (d: string, h: Map<string, number[]>) => number | null): Promise<InsightExtra> {
+export async function loadInsightExtra(r: CRange, b: BData, webEnabled: boolean): Promise<InsightExtra> {
   const day = r.mode === "day";
   const past = r.refDay < r.today;
   const baseEnd = sd(r.start, -1);
@@ -412,7 +414,7 @@ export async function loadInsightExtra(r: CRange, b: BData, webEnabled: boolean,
   // week view, live: add each week's partial last day, hour by hour up to the current hour
   let weekApps: AppUsage[][] = weekFull;
   if (r.mode === "week" && r.live) {
-    const cut = new Date().getHours();
+    const cut = usageNow().getHours();
     const partDays = weekStarts.map((ws) => sd(ws, e - 1));
     const more = await hoursFor(partDays.filter((x) => !hours.has(x)), r.today);
     for (const [k, v] of more) hours.set(k, v);
@@ -430,7 +432,7 @@ export async function loadInsightExtra(r: CRange, b: BData, webEnabled: boolean,
   const usualFirst = new Map<string, AppUsage | null>();
   if (day) {
     const prev7 = daysBetween(sd(r.refDay, -7), sd(r.refDay, -1));
-    const firsts = prev7.map((d) => [d, firstHourOf(d, hours)] as const).filter((x): x is readonly [string, number] => x[1] != null);
+    const firsts = prev7.map((d) => [d, firstHourOf(hours.get(d))] as const).filter((x): x is readonly [string, number] => x[1] != null);
     const lists = await Promise.all(firsts.map(([d, h]) => hourApps(d, h % 24, r.today)));
     firsts.forEach(([d], i) => usualFirst.set(d, lists[i][0] ?? null));
   }

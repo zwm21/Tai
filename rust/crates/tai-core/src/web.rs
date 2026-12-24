@@ -11,9 +11,11 @@ use crate::db::{fmt_dt, parse_dt, Db};
 use crate::ledger::{clear_ledger, id_csv, range_sql, Items};
 use crate::models::*;
 use crate::rules::{category_for, RuleKind};
+use crate::sort_log::{self, ItemKind};
 use crate::store::{range_text, HOUR_CAP};
-use crate::timeutil::{day_floor, hour_floor, split_hours};
+use crate::timeutil::{clock_time, day_floor, hour_floor, split_hours};
 use crate::url;
+use crate::usage_days::{usage_in, usage_sql};
 
 fn ds(d: NaiveDate) -> String {
     fmt_dt(d.and_hms_opt(0, 0, 0).expect("midnight"))
@@ -22,11 +24,17 @@ fn de(d: NaiveDate) -> String {
     fmt_dt(d.and_hms_opt(23, 59, 59).expect("eod"))
 }
 
-/// Browse seconds per clock hour in `?1..=?2`, all sites together capped at one hour (`secs`). The extension counts
+/// Browse seconds per hour in `?1..=?2` (usage time, like the hours returned), all sites together capped at one hour (`secs`). The extension counts
 /// one tab at a time, so more than an hour of browsing within one clock hour only comes from bad 1.x rows (#252:
 /// "50 h of web in one day"); every total over the browse table goes through this.
-pub(crate) const WEB_HOURS_CAPPED: &str = "SELECT LogTime, MIN(SUM(COALESCE(Duration,0)), 3600) AS secs FROM WebBrowseLogModels
-     WHERE LogTime>=?1 AND LogTime<=?2 GROUP BY LogTime";
+pub(crate) fn web_hours_capped() -> String {
+    format!(
+        "SELECT {} AS LogTime, MIN(SUM(COALESCE(Duration,0)), {HOUR_CAP}) AS secs FROM WebBrowseLogModels
+         WHERE {} GROUP BY WebBrowseLogModels.LogTime",
+        usage_sql("LogTime"),
+        usage_in("LogTime")
+    )
+}
 
 pub(crate) const SITE_COLS: &str = "s.ID, s.Title, s.Domain, s.Alias, s.CategoryID, s.IconFile, s.Duration";
 
@@ -61,11 +69,9 @@ impl Db {
         let mut c = self.conn();
         let whose = Writes::Page { site: find_site(&c, &url::domain(page_url))?, url: find_url(&c, page_url)?.map(|u| u.0) };
         let parts = self.cleared.lock().keep(whose, start, seconds);
-        if parts.is_empty() {
-            return Ok(());
-        }
+        let Some(first) = parts.first().map(|p| p.0) else { return Ok(()) };
         let tx = c.transaction()?;
-        let site_id = get_or_create_site(&tx, page_url)?;
+        let site_id = self.get_or_create_site(&tx, page_url)?;
         let url_id = get_or_create_url(&tx, page_url, title)?;
         let mut added = 0;
         for (hour, secs) in parts.into_iter().flat_map(|(start, seconds)| split_hours(start, seconds)) {
@@ -95,8 +101,7 @@ impl Db {
         }
         tx.execute("UPDATE WebSiteModels SET Duration=COALESCE(Duration,0)+?2 WHERE ID=?1", params![site_id, added])?;
         tx.commit()?;
-        drop(c);
-        self.web_changed();
+        self.web_recorded(crate::site_share::is_past(first));
         Ok(())
     }
 
@@ -150,7 +155,7 @@ impl Db {
         let mut c = self.conn();
         let tx = c.transaction()?;
         for id in site_ids {
-            tx.execute("UPDATE WebSiteModels SET CategoryID=?2 WHERE ID=?1", params![id, category_id])?;
+            sort_log::site_by_hand(&tx, ItemKind::Site, *id, category_id)?;
         }
         tx.commit()?;
         drop(c);
@@ -193,9 +198,10 @@ impl Db {
             "SELECT {SITE_COLS}, t.secs FROM (
                SELECT SiteId, SUM(h) secs FROM (
                  SELECT SiteId, MIN(SUM(COALESCE(Duration,0)), {HOUR_CAP}) h FROM WebBrowseLogModels
-                 WHERE LogTime>=?1 AND LogTime<=?2 GROUP BY SiteId, LogTime)
+                 WHERE {} GROUP BY SiteId, LogTime)
                GROUP BY SiteId) t
-             JOIN WebSiteModels s ON s.ID=t.SiteId ORDER BY t.secs DESC, s.ID LIMIT ?3 OFFSET ?4"
+             JOIN WebSiteModels s ON s.ID=t.SiteId ORDER BY t.secs DESC, s.ID LIMIT ?3 OFFSET ?4",
+            usage_in("LogTime")
         ))?;
         let v = s
             .query_map(params![ds(start), de(end), take.map(|t| t as i64).unwrap_or(-1), skip as i64], |r| {
@@ -214,18 +220,21 @@ impl Db {
              JOIN WebSiteModels s ON s.ID=t.SiteId ORDER BY t.secs DESC, s.ID"
         ))?;
         let v = s
-            .query_map([fmt_dt(hour_floor(hour))], |r| Ok(SiteUsage::new(row_site(r)?, r.get(7)?)))?
+            .query_map([fmt_dt(clock_time(hour_floor(hour)))], |r| Ok(SiteUsage::new(row_site(r)?, r.get(7)?)))?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         Ok(v)
     }
 
     /// `(total seconds, site count, page count)` in a range. Seconds are capped per clock hour across all sites
-    /// ([`WEB_HOURS_CAPPED`]).
+    /// ([`web_hours_capped`]).
     pub fn web_totals(&self, start: NaiveDate, end: NaiveDate) -> Result<(i64, i64, i64)> {
-        let v = self.conn().query_row(
+        let c = self.conn();
+        let v = c.query_row(
             &format!(
-                "SELECT (SELECT COALESCE(SUM(secs),0) FROM ({WEB_HOURS_CAPPED})), COUNT(DISTINCT SiteId), COUNT(DISTINCT UrlId)
-                 FROM WebBrowseLogModels WHERE LogTime>=?1 AND LogTime<=?2"
+                "SELECT (SELECT COALESCE(SUM(secs),0) FROM ({})), COUNT(DISTINCT SiteId), COUNT(DISTINCT UrlId)
+                 FROM WebBrowseLogModels WHERE {}",
+                web_hours_capped(),
+                usage_in("LogTime")
             ),
             params![ds(start), de(end)],
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
@@ -240,8 +249,10 @@ impl Db {
         let c = self.conn();
         let mut map: HashMap<String, i64> = HashMap::new();
         let mut s = c.prepare(&format!(
-            "SELECT LogTime, MIN(SUM(COALESCE(Duration,0)), {HOUR_CAP}) FROM WebBrowseLogModels
-             WHERE LogTime>=?1 AND LogTime<=?2 AND (?3 = 0 OR SiteId = ?3) GROUP BY LogTime"
+            "SELECT {}, MIN(SUM(COALESCE(Duration,0)), {HOUR_CAP}) FROM WebBrowseLogModels
+             WHERE {} AND (?3 = 0 OR SiteId = ?3) GROUP BY LogTime",
+            usage_sql("LogTime"),
+            usage_in("LogTime")
         ))?;
         let mut rows = s.query(params![ds(start), de(end), site_id.unwrap_or(0)])?;
         while let Some(r) = rows.next()? {
@@ -277,14 +288,16 @@ impl Db {
         // Bucket by position (hour of day / day offset) instead of a formatted-string map:
         // a year of real data yields ~14k (hour, category) rows.
         let mut slots: Vec<HashMap<i64, i64>> = vec![HashMap::new(); keys.len()];
-        let mut s = c.prepare(
+        let mut s = c.prepare(&format!(
             // per (site, clock hour) capped at one hour first, like the catalogue and the category timeline
-            "SELECT h.LogTime, COALESCE(s.CategoryID,0), SUM(h.secs) FROM
-               (SELECT SiteId, LogTime, MIN(SUM(COALESCE(Duration,0)), 3600) AS secs FROM WebBrowseLogModels
-                WHERE LogTime>=?1 AND LogTime<=?2 GROUP BY SiteId, LogTime) h
+            "SELECT h.at, COALESCE(s.CategoryID,0), SUM(h.secs) FROM
+               (SELECT SiteId, {} AS at, MIN(SUM(COALESCE(Duration,0)), {HOUR_CAP}) AS secs FROM WebBrowseLogModels
+                WHERE {} GROUP BY SiteId, LogTime) h
              JOIN WebSiteModels s ON s.ID=h.SiteId
-             GROUP BY h.LogTime, s.CategoryID ORDER BY h.LogTime",
-        )?;
+             GROUP BY h.at, s.CategoryID ORDER BY h.at",
+            usage_sql("LogTime"),
+            usage_in("LogTime")
+        ))?;
         let mut rows = s.query(params![ds(start), de(end)])?;
         // Rows arrive grouped by LogTime (one per category), so parse each distinct time once.
         let mut last: Option<(String, Option<usize>)> = None;
@@ -310,14 +323,15 @@ impl Db {
 
     pub fn web_category_totals(&self, start: NaiveDate, end: NaiveDate) -> Result<Vec<CategoryTotal>> {
         let c = self.conn();
-        let mut s = c.prepare(
+        let mut s = c.prepare(&format!(
             // per (site, clock hour) capped at one hour first, like `web_category_series`
             "SELECT COALESCE(s.CategoryID,0), SUM(h.secs) FROM
-               (SELECT SiteId, MIN(SUM(COALESCE(Duration,0)), 3600) AS secs FROM WebBrowseLogModels
-                WHERE LogTime>=?1 AND LogTime<=?2 GROUP BY SiteId, LogTime) h
+               (SELECT SiteId, MIN(SUM(COALESCE(Duration,0)), {HOUR_CAP}) AS secs FROM WebBrowseLogModels
+                WHERE {} GROUP BY SiteId, LogTime) h
              JOIN WebSiteModels s ON s.ID=h.SiteId
              GROUP BY s.CategoryID ORDER BY 2 DESC, 1",
-        )?;
+            usage_in("LogTime")
+        ))?;
         let v = s
             .query_map(params![ds(start), de(end)], |r| Ok(CategoryTotal { category_id: r.get(0)?, seconds: r.get(1)? }))?
             .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -327,14 +341,17 @@ impl Db {
     /// Page visits of one site in a range, newest first.
     pub fn page_visits(&self, start: NaiveDate, end: NaiveDate, site_id: i64) -> Result<Vec<PageVisit>> {
         let c = self.conn();
-        let mut s = c.prepare(
-            "SELECT u.Url, u.Title, l.LogTime, l.Duration FROM WebBrowseLogModels l
+        let mut s = c.prepare(&format!(
+            "SELECT u.Url, u.Title, {}, l.Duration, l.ID FROM WebBrowseLogModels l
              JOIN WebUrlModels u ON u.ID=l.UrlId
-             WHERE l.SiteId=?1 AND l.LogTime>=?2 AND l.LogTime<=?3 ORDER BY l.LogTime DESC, l.Duration DESC",
-        )?;
+             WHERE l.SiteId=?3 AND {} ORDER BY l.LogTime DESC, l.Duration DESC",
+            usage_sql("l.LogTime"),
+            usage_in("l.LogTime")
+        ))?;
         let v = s
-            .query_map(params![site_id, ds(start), de(end)], |r| {
+            .query_map(params![ds(start), de(end), site_id], |r| {
                 Ok(PageVisit {
+                    id: r.get(4)?,
                     url: r.get::<_, Option<String>>(0)?.unwrap_or_default(),
                     title: r.get::<_, Option<String>>(1)?.unwrap_or_default(),
                     log_time: r.get::<_, Option<String>>(2)?.unwrap_or_default(),
@@ -388,13 +405,14 @@ impl Db {
         Ok(out)
     }
 
-    /// Rows for web export: `(log time, title, url, seconds)`.
+    /// Rows for web export: `(log time, title, url, seconds)`. The time is the one on the clock.
     pub fn web_export_rows(&self, start: NaiveDate, end: NaiveDate) -> Result<Vec<(String, String, String, i64)>> {
         let c = self.conn();
-        let mut s = c.prepare(
-            "SELECT l.LogTime, u.Title, u.Url, MIN(l.Duration, 3600) FROM WebBrowseLogModels l JOIN WebUrlModels u ON u.ID=l.UrlId
-             WHERE l.LogTime>=?1 AND l.LogTime<=?2 ORDER BY l.LogTime",
-        )?;
+        let mut s = c.prepare(&format!(
+            "SELECT l.LogTime, u.Title, u.Url, MIN(l.Duration, {HOUR_CAP}) FROM WebBrowseLogModels l JOIN WebUrlModels u ON u.ID=l.UrlId
+             WHERE {} ORDER BY l.LogTime",
+            usage_in("l.LogTime")
+        ))?;
         let v = s
             .query_map(params![ds(start), de(end)], |r| {
                 Ok((
@@ -412,10 +430,12 @@ impl Db {
     pub(crate) fn site_day_rows(&self, start: NaiveDate, end: NaiveDate) -> Result<Vec<(String, i64, i64)>> {
         let c = self.conn();
         let mut s = c.prepare(&format!(
-            "SELECT substr(LogTime,1,10) d, SiteId, SUM(h) secs FROM (
+            "SELECT substr({},1,10) d, SiteId, SUM(h) secs FROM (
                SELECT SiteId, LogTime, MIN(SUM(COALESCE(Duration,0)), {HOUR_CAP}) h FROM WebBrowseLogModels
-               WHERE LogTime>=?1 AND LogTime<=?2 GROUP BY SiteId, LogTime)
-             GROUP BY d, SiteId HAVING secs > 0 ORDER BY d, secs DESC, SiteId"
+               WHERE {} GROUP BY SiteId, LogTime)
+             GROUP BY d, SiteId HAVING secs > 0 ORDER BY d, secs DESC, SiteId",
+            usage_sql("LogTime"),
+            usage_in("LogTime")
         ))?;
         let v = s
             .query_map(params![ds(start), de(end)], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
@@ -428,6 +448,7 @@ impl Db {
 pub(crate) fn forget_web_category(tx: &Connection, id: i64) -> Result<usize> {
     let sites = tx.execute("UPDATE WebSiteModels SET CategoryID=0 WHERE CategoryID=?1", [id])?;
     tx.execute("DELETE FROM CategoryRuleModels WHERE Kind='site' AND CategoryID=?1", [id])?;
+    sort_log::forget_category(tx, RuleKind::Site, id)?;
     Ok(sites)
 }
 
@@ -480,14 +501,17 @@ fn site_clear_counts(c: &Connection, site_ids: &[i64], r: DateRange) -> Result<S
     Ok(SiteClear { seconds, site_ids: site_ids.to_vec(), subdomains })
 }
 
-fn get_or_create_site(tx: &Transaction, page_url: &str) -> Result<i64> {
-    let domain = url::domain(page_url);
-    if let Some(id) = find_site(tx, &domain)? {
-        return Ok(id);
+impl Db {
+    fn get_or_create_site(&self, tx: &Transaction, page_url: &str) -> Result<i64> {
+        let domain = url::domain(page_url);
+        if let Some(id) = find_site(tx, &domain)? {
+            return Ok(id);
+        }
+        let id = insert_site(tx, &domain, category_for(tx, RuleKind::Site, &domain, ""))?;
+        crate::site_share::inherit(tx, id, &domain)?;
+        self.sort_new_site(tx, id, &domain);
+        Ok(id)
     }
-    let id = insert_site(tx, &domain, category_for(tx, RuleKind::Site, &domain, ""))?;
-    crate::site_share::inherit(tx, id, &domain)?;
-    Ok(id)
 }
 
 pub(crate) fn insert_site(c: &Connection, domain: &str, category: i64) -> Result<i64> {

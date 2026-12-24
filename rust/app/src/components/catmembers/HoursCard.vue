@@ -5,6 +5,7 @@
 // hour_foot (start hour · peak vs all · fades after), parts dropped from the front / back until it fits.
 import { computed, ref } from "vue";
 import { t, tn } from "../../i18n";
+import { clockWord, hourNum, hourSpan, hourText } from "../../i18n/fmt";
 import type { CatalogKind, CategoryHours, MemberChange } from "../../lib/api";
 import { hourFoot, hourPeaks } from "../../lib/categories";
 import { durShort } from "../../lib/catalog";
@@ -14,7 +15,6 @@ import DCard from "../appdetail/DCard.vue";
 import Plot from "../appdetail/Plot.vue";
 import { tw, type FootPart, type Sh } from "../appdetail/geo";
 import { useSize } from "../overview/useSize";
-import { clockWord } from "./members";
 
 const props = defineProps<{
   kind: CatalogKind;
@@ -66,13 +66,13 @@ function layout(w: number, h: number): L {
     S.push({ t: "p", d: C.l, fill: "none", stroke: props.color, sw: 1.6, join: "round" });
   }
   S.push({ t: "l", x1: GL, x2: GL + pw, y1: py(0), y2: py(0), cls: "axl" });
-  for (const k of [0, 6, 12, 18, 23]) S.push({ t: "x", x: px(k), y: ch - 3, s: k === 23 ? t("clock.h", { h: k }) : String(k), a: k === 0 ? "start" : k === 23 ? "end" : "middle", cls: "ax" });
+  for (const k of [0, 6, 12, 18, 23]) S.push({ t: "x", x: px(k), y: ch - 3, s: k === 23 ? hourText(k) : String(hourNum(k)), a: k === 0 ? "start" : k === 23 ? "end" : "middle", cls: "ax" });
   const placed: { x0: number; x1: number; y: number }[] = [];
   for (const k of peaks.value) {
     const x = px(k);
     const y = py(cat.value[k]);
     S.push({ t: "c", cx: x, cy: y, r: 2.6, fill: props.color });
-    const s = `${t("clock.h", { h: k })} ${durShort(cat.value[k])}`;
+    const s = `${hourText(k)} ${durShort(cat.value[k])}`;
     const half = tw(s, 10.5) / 2;
     const cx = Math.min(w - half, Math.max(half, x));
     const ly = Math.max(10, y - 6);
@@ -97,7 +97,7 @@ function onMove(L: L, x: number, y: number, ev: MouseEvent) {
   showTip(
     ev,
     tip(
-      tipTitle(`${k}:00 – ${k + 1}:00`),
+      tipTitle(hourSpan(k)),
       tipRow(props.color, props.name, durShort(cat.value[k]), { strong: true }),
       tipRow(null, allWord.value, durShort(all.value[k]), { muted: true }),
     ),
@@ -111,17 +111,17 @@ function footOf(w: number): FootPart[] {
   const f = hourFoot(cat.value, all.value);
   if (f.peak == null) return [t("members.hours.noneFoot", { period: props.within })];
   const d = f.allPeak == null ? 0 : f.peak - f.allPeak;
-  const h = f.peak;
+  const at = hourText(f.peak);
   const parts = [
     f.start != null ? t("members.hours.start", { clock: clockWord(f.start) }) : null,
-    d ? tn(`members.hours.${d > 0 ? "later" : "earlier"}.${props.kind}`, Math.abs(d), { h }) : t(`members.hours.same.${props.kind}`, { h }),
+    d ? tn(`members.hours.${d > 0 ? "later" : "earlier"}.${props.kind}`, Math.abs(d), { at }) : t(`members.hours.same.${props.kind}`, { at }),
     f.fade != null ? t("members.hours.fade", { clock: clockWord(f.fade) }) : null,
   ];
   for (const drop of [[], [0], [0, 2]]) {
     const s = parts.filter((p, i) => p && !drop.includes(i)).join(t("common.factSep"));
     if (tw(s, 11.5) <= w) return [s];
   }
-  return [t("members.hours.top", { h })];
+  return [t("members.hours.top", { at })];
 }
 </script>
 

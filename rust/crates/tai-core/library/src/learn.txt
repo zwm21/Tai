@@ -1,0 +1,323 @@
+# 学习资料 / Learning & reference. How a line is read: README.md in the folder above.
+
+[learn.course apps]
+# Graph
+Graph | | ask
+ClassIn; EEO | ClassIn X
+# Classroom programs
+EasiNote; EasiNote5; EasiCamera; EasiCare; EasiAction; EasiUpdate_c; EasiClass; EasiRecorder; swenlauncher; HiteBoard; HiteVision; HHTWhiteboard
+ActivInspire; promethean; SMARTNotebook; NotebookSMART; OpenBoard; YuKeTang; RainClassroom; ChaoXing; StudentMain; TeacherMain; REDAgent; veyon-master
+NetSupport; LanSchool; Nearpod; ClassDojo; ClassPoint; Mentimeter; Quizizz; Wayground; Ink Canvas; InkCanvasForClass; InkClass
+ClassIsland; ClassIsland2; SecRandom
+| 希沃白板; 希沃白板5; 希沃易课堂; 希沃品课; 班级优化大师; 剪辑师_希沃; 101教育PPT; SMART Notebook; 雨课堂; 长江雨课堂; 学习通; 课堂派; 畅言智慧课堂; 讯飞畅言; 智学网; 极域电子教室; 红蜘蛛; 伽卡他卡; Classroom Assistant
+| Canvas Student; InkCanvas; Ink Canvas Annotation; 智绘教; 电子课程表
+Seewo; 101PPT; Kahoot; Kahoot!; Moodle
+ND101; Inspire; Notebook; Classroom; Slido | 鸿合; 超星; 畅言; 天喻; 极域; Veyon; 云幻; 傲梦 | need 希沃/seewo/cvte/101/nd/网龙/鸿合/hite/inspire/promethean/smart/openboard/雨课堂/学堂/超星/学习通/课堂/畅言/讯飞/iflytek/智学/天喻/极域/mythware/蜘蛛/veyon/netsupport/lanschool/云幻/傲梦/class/nearpod/kahoot/moodle/black/canvas/menti/slido/quizizz/ink/智绘/island/random/课程
+# Lessons and exams
+edu_tencent; TencentEdu; icourse; xueersi; yuanfudao; zuoyebang; genshuixue; koolearn; codemao; Hetao101; xiaomawang; xiaoetong; XueLang; CdelPlayer
+sunland; jiakaobaodian; XueXiQiangGuo; Coursera; ABCmouse
+| 腾讯课堂; 网易云课堂; 中国大学MOOC; 有道精品课; 学而思; 学而思网校; 学而思培优; 猿辅导; 猿编程; 小猿搜题; 作业帮; 作业帮直播课; 高途课堂; 跟谁学; 新东方; 新东方在线; 粉笔公考; 腾讯企鹅辅导; 企鹅辅导; 清北网校; 斑马AI课; 火花思维; 豌豆思维; 编程猫
+| 编程猫海龟编辑器; 海龟编辑器; 核桃编程; 小码王; 小码王在线; 西瓜创客; 童程童美; 小鹅通; 学浪课堂; 荔枝微课; 腾讯会议教育; 对啊网; 环球网校; 中公教育; 华图在线; 233网校; 东奥会计在线; 中华会计网校; 之了课堂; 高顿网校; 尚德机构; 金考典; 考试宝; 考无忧
+| 刷题神器; 驾考宝典; 驾校一点通; 元贝驾考; 学习强国; Khan Academy
+gaotu; fenbi; Udemy
+TXEDU; ketang; xes; Kitten; hetao; dedao; dongao; cdel; gaodun; xuexi; EdX; Brilliant; Prodigy; IXL | 高途; 粉笔; 斑马; 得到; 学浪; 千聊; 嗨学; 东奥; 正保; 高顿; 对啊; 尚德 | need 课堂/腾讯/tencent/网易/163/mooc/有道/youdao/学而思/tal/xes/猿/作业帮/高途/跟谁学/新东方/koolearn/粉笔/企鹅/清北/斑马/火花/豌豆/编程/codemao/hetao/核桃/小码/西瓜/童程/得到/小鹅/学浪/字节/千聊/荔枝/对啊/嗨学/环球/中公/华图/网校/东奥/正保/cdel/之了/高顿/尚德/考/驾/元贝/强国/udemy/coursera/edx/khan/brilliant/mouse/prodigy/ixl
+# School tools
+Scratch 3; ScratchJr; mindplus; mBlock5; Kittenblock; MakeCode; Greenfoot; MSWLogo; Minecraft.Education; GeoGebra; GeoGebraGeometry; GSP5chs
+GraphCalc; Stellarium; CrocodilePhysics; CrocodileChemistry; KAlgebra; TuxMath; GCompris
+| Scratch Desktop; Scratch 2; 慧编程; Minecraft Education; 信奥编程; NOI Linux; GeoGebra Classic; GeoGebra Graphing; 几何画板; 网络画板; 玲珑画板; 超级画板; Graphmatica
+| Algodoo; WorldWide Telescope; NB实验室; NB物理实验; NB化学实验; 仿真物理实验室; 金华科仿真; TuxPaint; gcompris-qt; Tux Typing
+mBlock; GSP5
+Snap!; Alice; BlueJ; Turtle; Logo; Kodu; Karel; GSP; NetPad; Desmos; Cabri; PhET; Phun; Celestia; NOBOOK; Kig; KStars | Scratch; Mind+; 矩道; Yenka; Marble | need scratch/mit/mind/dfrobot/慧编/mblock/makeblock/kitten/snap/makecode/microsoft/alice/green/bluej/turtle/logo/kodu/mine/karel/geo/gsp/几何/key/画板/netpad/desmos/cabri/cinder/graph/phet/colorado/algo/phun/stella/celestia/telescope/nobook/nb/实验/矩道/crocodile/yenka/kde/tux/gcompris/marble
+# Language learning
+AnkiDroid; Anki-Launcher; SuperMemo; Quizlet; Memrise; Duolingo; baicizhan; shanbay; maimemo; hujiang; Liulishuo; RosettaStone; HelloTalk; 51TalkAC
+acadsoc; TypingMaster; TypeEasy; RapidTyping; KeyBlaze
+| Mnemosyne; 多邻国; 百词斩; 扇贝单词; 墨墨背单词; 不背单词; 沪江开心词场; 沪江网校; 知米背单词; 新东方背单词; 我爱背单词; 开心词场; 流利说; 英语流利说; 每日英语听力; 每日法语听力; 每日德语听力; 每日日语听力; 每日西语听力; 每日韩语听力; 可可英语
+| 英语魔方秀; 趣配音; 英语趣配音; 薄荷阅读; 羊驼单词; Rosetta Stone; 阿卡索; 哒哒英语; typing master; 金山打字通; 金山打字; Klavaro; 打字高手; 打字侠; Qwerty Learner; 影子跟读; Language Reactor; 朗读女
+anki; CCtalk; ting_en; ting_fr; ting_de; ting_jp; ting_es; ting_kr; Babbel; Busuu; LingQ; italki; 51Talk; TIPP10; Aboboo
+sm18; sm19; Cambly; Preply; VIPKID; ACTalk; DaDa | 扇贝; 沪江; 拓词; Tandem; 达内 | need anki/memo/quizlet/mnemo/memrise/duo/多邻/百词/扇贝/墨墨/不背/沪江/hujiang/cctalk/拓词/知米/新东方/背单词/词场/流利/听力/eudic/欧路/francochinois/可可/魔方/配音/薄荷/羊驼/rosetta/babbel/busuu/lingq/hello/tandem/cambly/italki/preply/vipkid/51talk/阿卡索/哒哒/dada/typ/打字/klavaro/qwerty/跟读/aboboo/language/朗读/balabolka
+# Longer names that several products share
+Blackboard; Cinderella | | need blackboard inc/learn/geometry/course/springer
+classwidgets; veyon-configurator; mujing; geogebracalculator; geogebracas; ti-nspire cx cas student software; ti-nspire cx student software
+ti connect ce; elem2; study_xxqg
+| class widgets; 希沃视频展台; 超星学习通; 智慧树; 钉钉课堂; 学堂在线; 云班课; 蓝墨云班课; 锐捷云课堂; 云学堂; 云朵课堂; 导学号; 对啊课堂; 东奥会计; 考研帮; 有道考研; 猿题库; 小猿口算; 洋葱学园; 洋葱学院; 一起作业; 一起小学; 一起中学
+| 班级小管家; 晓黑板; 好分数; 科大讯飞学习机; 国家中小学智慧教育平台; 智慧中小学; safeexambrowser; guardian browser; digiexam; 米思齐; lego education spike; kturtle; 幕境; 有道背单词; 网易公开课
+| geogebra calculator suite; asc timetables; 课程格子; 超级课程表; 小爱课程表; wakeup课程表; 极域课堂管理系统软件V6.0; 极域课堂管理系统软件; Veyon Master; Veyon Configurator; 粉笔职教
+| TI-Nspire CX CAS Student Software; TI-Nspire CX Student Software; TI Connect CE; Vocabulary .NET
+| bluebook | ask
+
+[learn.course sites]
+chaoxing.com mooc1.chaoxing.com xueyinonline.com zhihuishu.com icourse163.org icourses.cn imooc.com study.163.com open.163.com ke.qq.com xuetangx.com
+yuketang.cn ketangpai.com cnmooc.org moocs.unipus.cn unipus.cn smartedu.cn basic.smartedu.cn higher.smartedu.cn chinaooc.com.cn chinaooc.cn eduyun.cn
+open.edu.cn ouchn.cn ouchn.edu.cn enetedu.com educoder.net xiaoe-tech.com xiaoeknow.com xiaoecloud.com cctalk.com class.hujiang.com hujiang.com
+koolearn.com xdf.cn xueersi.com yuanfudao.com zuoyebang.com zybang.com gaotu.cn genshuixue.com bjsxt.com itheima.com itcast.cn boxuegu.com
+geekbang.org time.geekbang.org dedao.cn igetget.com qianliao.net sanjieke.cn jikexueyuan.com jisuanke.com lanqiao.cn shiyanlou.com educative.io
+coursera.org edx.org udemy.com khanacademy.org skillshare.com lynda.com masterclass.com futurelearn.com udacity.com pluralsight.com codecademy.com
+brilliant.org domestika.org ocw.mit.edu open.edu alison.com canvas.net instructure.com blackboard.com moodle.org moodlecloud.com classroom.google.com
+schoology.com edmodo.com edmentum.com ted.com ed.ted.com crashcourse.com curiositystream.com academicearth.org saylor.org teachable.com thinkific.com
+kajabi.com udemy.cn greatcoursesplus.com thegreatcourses.com leetcode.cn leetcode.com nowcoder.com codeforces.com atcoder.jp hackerrank.com
+hackerearth.com codewars.com topcoder.com acwing.com luogu.com.cn luogu.org hdu.edu.cn! acm.hdu.edu.cn poj.org vjudge.net loj.ac oi-wiki.org
+codechef.com spoj.com exercism.org projecteuler.net ac.nowcoder.com pintia.cn matiji.net usaco.org noi.cn oiclass.com codeup.cn scratch.mit.edu
+code.org codemao.cn hetao101.com xiaomawang.com xiguacity.cn mblock.cc kittenbot.cn geogebra.org desmos.com phet.colorado.edu nobook.com
+wolframalpha.com symbolab.com mathway.com photomath.com ixl.com splashlearn.com prodigygame.com abcya.com starfall.com funbrain.com education.com
+readingeggs.com raz-kids.com getepic.com abcmouse.com typing.com typingclub.com keybr.com monkeytype.com 10fastfingers.com dazidazi.com dazima.cn
+qwerty.kaiyi.cool typing.io nitrotype.com zxxk.com 21cnjy.com jyeoo.com zujuan.com zujuan.xkw.com xkw.com xkw.cn dzkbw.com 1010jiajiao.com 17zuoye.com
+17zyw.cn zhixue.com changyan.com seewo.com easinote.seewo.com 101.com ppt.101.com pep.com.cn dianzikeben.com mofangge.com shijuan1.com 5ykj.com
+ks5u.com gaokao.cn gaokao.com chsi.com.cn yz.chsi.com.cn eol.cn gaokaopai.com zizzs.com youzy.cn diyifanwen.com wyzyw.com hengqian.com
+teacherspayteachers.com quizizz.com wayground.com kahoot.com kahoot.it padlet.com nearpod.com edpuzzle.com classdojo.com blooket.com gimkit.com
+mentimeter.com menti.com slido.com sli.do quizlet.com socrative.com liveworksheets.com twinkl.com commonlit.org newsela.com readworks.org turnitin.com
+gradescope.com chegg.com coursehero.com studocu.com brainly.com duolingo.com duolingo.cn shanbay.com baicizhan.com maimemo.com italki.com preply.com
+cambly.com busuu.com babbel.com memrise.com lingq.com hellotalk.com tandem.net ankiweb.net apps.ankiweb.net rosettastone.com kekenet.com putclub.com
+51talk.com vipkid.com.cn acadsoc.com.cn liulishuo.com my.eudic.net ting.eudic.net tingroom.com en8848.com.cn 24en.com 51voa.com
+learningenglish.voanews.com britishcouncil.org learnenglish.britishcouncil.org engvid.com usingenglish.com esl-lab.com breakingnewsenglish.com
+newsinlevels.com languagereactor.com ielts.org ieltsonlinetests.com ielts-simon.com toefl.org ets.org neea.edu.cn kmf.com zhan.com xiaozhan.com
+cambridgeenglish.org jlpt.jp hskonline.cn chinesetest.cn guidetojapanese.org wanikani.com bunpro.jp immersionkit.com francochinois.com chinaacc.com
+dongao.com gaodun.com kuaiji.com kjcity.com zlketang.com ztrkj.com duia.com sunlands.com 233.com hqwx.com wangxiao.cn exam8.com examw.com
+jianshe99.com med66.com xuekao123.com offcn.com huatu.com fenbi.com gwy.com scs.gov.cn chinagwy.org eoffcn.com htexam.com gwyoo.com qzzn.com
+jszg.edu.cn ntce.neea.edu.cn cpta.com.cn ruankaodaren.com rkpass.cn cnitpm.com edu.51cto.com edu.csdn.net edu.aliyun.com jxedt.com jiakaobaodian.com
+ybjk.com runjiapp.com jiazhao.com kaoyan.com kaoyan365.cn wendu.com okaoyan.com cskaoyan.com xuexi.cn 12371.cn dangjian.cn ccps.gov.cn cela.gov.cn
+cse.dhis.org study.enaea.edu.cn enaea.edu.cn gbpx.gd.gov.cn hngbzx.gov.cn nxgbjy.org.cn dsjy.org.cn pbskids.org xiaohoucode.com hjenglish.com
+nickjr.com sesamestreet.org switcheroozoo.com kids.nationalgeographic.com natgeokids.com coolkidfacts.com kiddle.co ducksters.com storylineonline.net
+uniteforliteracy.com teachyourmonster.org reading.com splashlearn.cn beva.com baby.com.cn 61ertong.com tom61.com 61baobao.com ruiwen.com yuer.com
+youban.com xiaotu.cn babybus.com abcteach.com mathplayground.com hoodamath.com math-play.com mathsisfun.com cooltmath.com multiplication.com
+arcademics.com topmarks.co.uk kidzsearch.com tynker.com codecombat.com codemonkey.com kodable.com blockly.games lightbot.com makeblock.com
+wonderworkshop.com hourofcode.com dfrobotedu.com 51cocoding.com aicode.com longgame.cn xiaomawang.cn hiknow.com jingyupeiyou.com huohua.cn wandou.cn
+banmaaike.com kaikeba.com walkclass.com hjclass.com kekenet.cn hujiang.cn jp.hjenglish.com kr.hujiang.com fr.hujiang.com de.hujiang.com de-moe.org
+goethe.de institutfrancais.cn lingohut.com clozemaster.com drops.com pimsleur.com mangolanguages.com fluentu.com yabla.com speakly.me lingoda.com
+verbling.com rype.com openenglish.com coerll.utexas.edu makecode.com makecode.microbit.org microbit.org wordwall.net clever.com classlink.com
+launchpad.classlink.com pearson.com mheducation.com connect.mheducation.com cengage.com wileyplus.com macmillanlearning.com vitalsource.com
+bookshelf.vitalsource.com powerschool.com infinitecampus.com skyward.com frontlineeducation.com parentsquare.com remind.com seesaw.me web.seesaw.me
+savvas.com savvasrealize.com login.i-ready.com i-ready.com amplify.com learning.amplify.com zearn.org dreambox.com happynumbers.com stmath.com
+edulastic.com nwea.org renaissance.com global-zone51.renaissance-go.com myon.com lexialearning.com lexiacore5.com learninga-z.com kidsa-z.com
+studyisland.com deltamath.com aleks.com webassign.net pearsonmylabandmastering.com mylab.pearson.com studysmarter.co.uk studysmarter.de brainscape.com
+knowt.com quizgecko.com cram.com scholastic.com brainpop.com readtheory.org membean.com noredink.com quill.org freerice.com flocabulary.com everfi.com
+generationgenius.com mysteryscience.com collegeboard.org apclassroom.collegeboard.org satsuite.collegeboard.org act.org commonapp.org
+apply.commonapp.org niche.com collegevine.com petersons.com princetonreview.com magoosh.com kaptest.com mometrix.com mba.com gmac.com lsac.org
+aamc.org prepscholar.com applytexas.org ucas.com aqa.org.uk ocr.org.uk qualifications.pearson.com savemyexams.com physicsandmathstutor.com
+senecalearning.com tes.com sparxmaths.com satchelone.com kerboodle.com drfrost.org librus.pl synergia.librus.pl portal.librus.pl vulcan.edu.pl
+uonetplus.vulcan.net.pl eduvulcan.pl brainly.pl brainly.com.br brainly.in brainly.co.id brainly.lat brainly.ro nosdevoirs.fr znanija.com uchi.ru
+sdamgia.ru gdz.ru dnevnik.ru school.mos.ru yaklass.ru foxford.ru stepik.org skyeng.ru puzzle-english.com lingualeo.com skillbox.ru netology.ru
+practicum.yandex.ru studfile.net infourok.ru multiurok.ru kopilkaurokov.ru naurok.com.ua vseosvita.ua osvita.ua nz.ua human.ua index-education.com
+ecoledirecte.com monlycee.net kartable.fr lumni.fr schoolmouv.fr maxicours.com superprof.fr superprof.com openclassrooms.com studyrama.com
+letudiant.fr onisep.fr digischool.fr nathan.fr schulmanager-online.de webuntis.com itslearning.com iserv.eu bettermarks.com anton.app sofatutor.com
+studyflix.de studydrive.net knowunity.de serlo.org simpleclub.com mathegym.de learningapps.org magister.net somtoday.nl studygo.com gynzy.com squla.nl
+smartschool.be bingel.be classeviva.spaggiari.eu web.spaggiari.eu spaggiari.eu argosoft.it portaleargo.it axioscloud.it registroelettronico.com
+nuvola.madisoft.it skuola.net studenti.it almalaurea.it orizzontescuola.it hubscuola.it mondadorieducation.it zanichelli.it my.zanichelli.it
+educaplay.com smartick.es aulaplaneta.com educacion.gob.es unir.net uned.es alexiaedu.com educamos.com wlingua.com abaenglish.com eba.gov.tr
+ogmmateryal.eba.gov.tr okulistik.com morpakampus.com egitimhane.com osym.gov.tr ais.osym.gov.tr anadolu.edu.tr yokatlas.yok.gov.tr yok.gov.tr
+byjus.com vedantu.com unacademy.com pw.live physicswallah.live testbook.com adda247.com toppr.com shiksha.com collegedunia.com careers360.com
+aakash.ac.in allen.in jagranjosh.com sarkariresult.com sarkariresult.com.cm doubtnut.com nptel.ac.in swayam.gov.in diksha.gov.in ncert.nic.in
+cbse.gov.in cbseacademic.nic.in cbseresults.nic.in ugc.gov.in nta.ac.in jeemain.nta.nic.in neet.nta.nic.in ssc.gov.in ssc.nic.in upsc.gov.in
+upsconline.nic.in ignou.ac.in teachmint.com learncbse.in gateoverflow.in 10minuteschool.com ruangguru.com zenius.net quipper.com hocmai.vn olm.vn
+vietjack.com loigiaihay.com hoc247.net violet.vn azota.vn k12online.vn shub.edu.vn vndoc.com tuyensinh247.com dek-d.com trueplookpanya.com
+megastudy.net etoos.com ebsi.co.kr ebs.co.kr mimacstudy.com hackers.com champstudy.com gong.conects.com classting.com riroschool.kr inflearn.com
+fastcampus.co.kr class101.net programmers.co.kr acmicpc.net solved.ac codeup.kr studysapuri.jp learn.studysapuri.jp classi.jp benesse.ne.jp
+benesse.co.jp passnavi.obunsha.co.jp obunsha.co.jp eiken.or.jp toeic.or.jp iibc-global.org kawai-juku.ac.jp toshin.com yozemi.ac.jp zkai.co.jp
+schoo.jp progate.com dotinstall.com paiza.jp udemy.benesse.co.jp loilo.tv n.loilo.tv rarejob.com nativecamp.net eikaiwa.dmm.com iknow.jp
+junyiacademy.org hahow.in pressplay.cc tkb.com.tw learnmode.net cool.ntu.edu.tw adl.edu.tw ceec.edu.tw lttc.ntu.edu.tw hkeaa.edu.hk edb.gov.hk
+hkedcity.net classin.com eeo.cn umu.cn umu.com ulearning.cn zjooc.cn i.chaoxing.com passport2.chaoxing.com mooc2-ans.chaoxing.com
+mooc1-api.chaoxing.com course.zhihuishu.com onlineexamh5new.zhihuishu.com u.unipus.cn ucontent.unipus.cn welearn.sflep.com sflep.com itest.unipus.cn
+iwrite.unipus.cn pigai.org fifedu.com icve.com.cn mooc.icve.com.cn zjy2.icve.com.cn wqxuetang.com cqooc.com ttcdw.cn teacher.vocational.smartedu.cn
+vocational.smartedu.cn yanxiu.com i.yanxiu.com jste.net.cn tup.com.cn cmpedu.com ryjiaoyu.com jseea.cn bjeea.cn eeagd.edu.cn zjzs.net sdzk.cn hneeb.cn
+hebeea.edu.cn haeea.cn sceea.cn gxeea.cn shmeea.edu.cn ahzsks.cn eeafj.cn sneac.com sneea.cn lnzsks.com lzk.hl.cn cqksy.cn cltt.org cet.neea.edu.cn
+cet-bm.neea.edu.cn cjcx.neea.edu.cn passport.neea.edu.cn my.chsi.com.cn account.chsi.com.cn xz.chsi.com.cn gaokao.chsi.com.cn cscse.edu.cn
+zwfw.cscse.edu.cn csc.edu.cn ielts.neea.cn ielts.neea.edu.cn toefl.neea.cn toefl.neea.edu.cn gre.neea.cn bbdc.cn eudic.net chazidian.com zuowen.com
+51test.net manfen5.com yuwenmi.com edu.cn? edu.tw? edu.hk? edu.mo? edu.sg? edu.my? edu.vn? edu.ph? edu.au? edu.in? edu.pk? edu.bd? edu.np? edu.lk?
+edu.tr? edu.sa? edu.eg? edu.br? edu.mx? edu.co? edu.ar? edu.pe? edu.ec? edu.pl? edu.ua? edu.kz? edu.ru? edu.it? edu.es? edu.gr? edu.ng? edu.gh? ac.uk?
+ac.jp? ac.kr? ac.in? ac.id? ac.th? ac.nz? ac.za? ac.il? ac.ir? ac.bd? ac.ke? ac.at? ac.cn? k12.ca.us? my.medu.ir shad.ir kanoon.ir gama.ir biomaze.ir
+shkolo.bg app.shkolo.bg lectio.dk tamo.lt dienynas.tamo.lt eddirasa.com dzexams.com reshak.ru timestables.com typingtest.com vhlcentral.com
+tecconcursos.com.br shaalaa.com studying.jp member.studying.jp onlinetestpad.com loilonote.app n.loilonote.app illuminateed.com bilimclass.kz
+emaktab.uz schools.emaktab.uz login.emaktab.uz ruankao.org.cn qingshuxuetang.com orbi.kr schoolsoft.se sms.schoolsoft.se myapps.classlink.com
+studio.code.org play.blooket.com e-okul.meb.gov.tr mebbis.meb.gov.tr idictation.cn codefun2000.com qoj.ac applyweb.com compassedu.hk danword.com
+schools.madrasati.sa pearson-intl.com
+
+[learn.ref apps]
+YoudaoDict; YoudaoDictHelper; YoudaoTranslate | 有道词典; 网易有道翻译; 网易有道词典
+# Dictionaries and translators
+frhelper; dehelper; eshelper; ruhelper; PowerWord; Lingoes; Lingoes64; GoldenDict; MdxDict; BabelPad; StarDict; Longman; WordWeb; WordNet
+Merriam-Webster; TheSage; mojidict; BingDict; 百度翻译; BaiduTranslate; baidufanyi; baidu-translate-client; DeepL.WPF; SogouTranslate; ColorfulClouds
+QTranslate; CopyTranslator; STranslate; Translatium; LunaTranslator; LunaTranslator_admin; ScreenTranslator; gscreentranslator; Capture2Text
+kiwix-desktop; Wikipedia
+| 欧路词典; 欧路词典 eudic; 法语助手; 德语助手; 西语助手; 俄语助手; 日语助手; 韩语助手; 金山词霸; Kingsoft PowerWord; 灵格斯; GoldenDict-ng; 牛津高阶; MOJi辞書; 沪江小D; 小D词典; 海词词典; 必应词典; 搜狗翻译; 腾讯翻译君
+| 腾讯交互翻译; 彩云小译; 小牛翻译; 火山翻译; 沉浸式翻译; Crow Translate; Saladict; Mate Translate; 划词翻译; 知云文献翻译; 天若翻译; Luna Translator; Textractor; Visual Novel Reader; 团子翻译器
+| 御坂翻译器; Misaka Hooker; Screen Translator; Ultimate Vocal; 百度汉语; 纯纯看英文
+eudic; LDOCE5; LDOCE6; oald8; oald9; OALD10; wweb32; HJDict; DeepL
+XDict; MDict; bilingual; OALD; Collins; Lexico; Encarta; MOJi; Pot; pot-app; TTime; Bob; crow; Translate; ZhiYun; MTool; VNR; XUnity | 海词; Kiwix; 汉典 | need 有道/youdao/163/网易/eudic/欧路/助手/francochinois/helper/power/金山/kingsoft/词霸/lingoes/灵格/golden/dict/babel/babylon/star/longman/ldoce/oxford/oald/牛津/collins/wordweb/webster/sage/encarta/moji/沪江/海词/必应/bing/microsoft/百度/baidu/deepl/搜狗/sogou/翻译/译/caiyun/彩云/translat/pot/ttime/crow/salad/知云/luna/mtool/textractor/visual novel/xunity/capture/kiwix/wiki/汉典/辞/词
+# Longer names that several products share
+Babylon; Dictionary | | need babylon ltd/babylon software/translat/词典/dictionaries/oxford/webster/collins/longman
+biyi; beyondtranslate; ciyue; copy-translator; fanhuaji; googletranslateipcheck; pyglossarytk; spacetrans-tray; transmart; translumo; ciba
+| dictionary .net; tencent transmart; 有道翻译; 欧陆词典; goldendict++; PyGlossary; 灵格斯词霸
+| Kiwix Desktop
+ludwig | | ask
+
+[learn.ref sites]
+fanyi.baidu.com fanyi.youdao.com dict.youdao.com translate.google.com translate.google.com.hk translate.google.cn deepl.com linguee.com linguee.cn
+reverso.net context.reverso.net translate.yandex.com fanyi.sogou.com fanyi.qq.com transmart.qq.com fanyi.caiyunapp.com niutrans.com
+translate.volcengine.com immersivetranslate.com papago.naver.com dict.cn iciba.com dict.eudic.net ichacha.net dict.hjenglish.com zdic.net
+hanyu.baidu.com hanyuguoxue.com guoxuedashi.com guoxuedashi.net shuowen.org cihai.com.cn youglish.com wordreference.com thesaurus.com dictionary.com
+merriam-webster.com dictionary.cambridge.org oxfordlearnersdictionaries.com lexico.com collinsdictionary.com ldoceonline.com macmillandictionary.com
+vocabulary.com thefreedictionary.com urbandictionary.com etymonline.com wiktionary.org ozdic.com freecollocation.com netspeak.org ludwig.guru
+dict.leo.org pons.com dict.cc jisho.org weblio.jp kotobank.jp mojidict.com dict.asia dict.naver.com termonline.cn unterm.un.org iate.europa.eu
+shuyuzhixiang.com wikipedia.org zh.wikipedia.org wikimedia.org wikidata.org wikibooks.org wikiversity.org wikisource.org britannica.com
+baike.baidu.com baike.sogou.com baike.so.com baike.com baike.com.cn mbalib.com wiki.mbalib.com encyclopedia.com infoplease.com howstuffworks.com
+wikihow.com jingyan.baidu.com zhidao.baidu.com? moegirl.org.cn? numbeo.com timeanddate.com ctext.org gushiwen.cn gushiwen.org shicimingju.com
+guoxue.com zgbk.com archive.org web.archive.org wikiquote.org archive.ph archive.is mzh.moegirl.org.cn zh.moegirl.org.cn mobile.moegirl.org.cn
+namu.wiki en.namu.wiki thewiki.kr ko.dict.naver.com en.dict.naver.com terms.naver.com dic.daum.net dic.nicovideo.jp dic.pixiv.net ja.wikipedia.org
+en.wikipedia.org ejje.weblio.jp eow.alc.co.jp alc.co.jp dictionary.goo.ne.jp imidas.jp kanjipedia.jp tangorin.com hinative.com lang-8.com duden.de
+dwds.de woxikon.de openthesaurus.de korrekturen.de larousse.fr lerobert.com cnrtl.fr linternaute.com linternaute.fr rae.es dle.rae.es spanishdict.com
+treccani.it dizionario-italiano.it sjp.pl sjp.pwn.pl pwn.pl diki.pl bab.la en.bab.la glosbe.com tureng.com seslisozluk.net sozluk.gov.tr tdk.gov.tr
+priberam.org dicio.com.br infopedia.pt significados.com.br gramota.ru kartaslov.ru multitran.com ru.wikipedia.org academic.ru dic.academic.ru
+ruwiki.ru woordenlijst.org vandale.nl encyclo.nl synonymer.se svenska.se ordbokene.no ordnet.dk sproget.dk dexonline.ro dict.laban.vn vtudien.com
+kbbi.web.id kbbi.kemdikbud.go.id shabdkosh.com wordhippo.com yourdictionary.com powerthesaurus.org onelook.com rhymezone.com acronymfinder.com
+abbreviations.com biography.com worldatlas.com worldometers.info citypopulation.de tvtropes.org answers.com reference.com factmonster.com
+sparknotes.com cliffsnotes.com shmoop.com litcharts.com gradesaver.com enotes.com poetryfoundation.org poets.org allpoetry.com brainyquote.com
+azquotes.com quotefancy.com geonames.org archive.li archive.today archive.vn archive.md archive.fo ghostarchive.org perma.cc hathitrust.org
+babel.hathitrust.org europeana.eu gallica.bnf.fr dl.ndl.go.jp ndl.go.jp nlc.cn read.nlc.cn nlc.gov.cn dpm.org.cn digicol.dpm.org.cn sou-yun.cn
+cnkgraph.com shidianguji.com cidianwang.com hwxnet.com xh.5156edu.com 5156edu.com qianp.com cngwzj.com mdbg.net archchinese.com pleco.com
+purpleculture.net writtenchinese.com moedict.tw dict.revised.moe.edu.tw dict.concised.moe.edu.tw zi.tools miraitranslate.com translate.weblio.jp
+systransoft.com youdao.com bkrs.info marxists.org famousbirthdays.com wordunscrambler.me mijnwoordenboek.nl abadis.ir word.tips manualslib.com
+buchstaben.com
+
+[learn.paper apps]
+# Reference managers
+mendeleydesktop; Mendeley Reference Manager; EndNote; EndNoteWeb; NoteExpress; BibDesk; CNKI_Study; cnkiestudy; ReadCube; Zettelkasten; XiaoLvJing
+SciHubEVA
+| Mendeley; Mendeley Desktop; EndNote X9; EndNote 20; EndNote 21; Citavi 6; ReadPaper; 知网研学; CNKI E-Study; 学术志; ReadCube Papers; Paperpile
+| Connected Papers; 小绿鲸; 小绿鲸英文文献阅读器; 青泥学术; 斯科特学术; 文献鸟; Research Rabbit
+zotero; Citavi; JabRef; Docear; Qiqqa
+Cnki; Scite | Papers | need zotero/mendeley/elsevier/endnote/clarivate/thomson/note/aegean/citavi/swiss/jabref/bib/paper/知网/cnki/学术/read/connected/绿鲸/青泥/文献/docear/qiqqa/sci/scite/rabbit
+CAJViewer; CAJVieweru; CAJCloud | CAJViewer 7.3; CAJViewer 8.0
+# LaTeX and formulas
+texstudio; texmaker; TeXworks; LyX; LyX2.3; LyX2.4; Texifier; TexPad; miktex-console; tlshell; MathType; mathpix-snipping-tool; InlineX; BaKoMa
+Overleaf; TikzEdt; KLatexFormula; Bibtex
+| WinEdt; WinEdt 11; TeXnicCenter; Kile; MiKTeX Console; AxMath; AxGlyph; Mathpix Snipping Tool; mathpix; SimpleTex
+# Scientific plots
+Origin64; Origin96_64; Origin94_64; Origin95_64; OriginPro; Origin2*; Origin9*; GraphPad; SigmaPlot; KaleidaGraph; gnuplot; wgnuplot; QtiPlot
+SciDAVis; LabPlot; PlotDigitizer; GetData; Engauge; WebPlotDigitizer; TableCurve; CurveExpert; PeakFit
+| GraphPad Prism; Prism 10; Igor Pro; labplot2; GetData Graph Digitizer
+Origin; prism; Spw; Igor64; Igor; Grapher; Veusz; Fityk; ggplot | Prism 8; Prism 9 | need origin/graphpad/prism/sigma/systat/igor/wavemetrics/kaleida/graph/golden/gnuplot/qti/sci/lab/veusz/plot/get/engauge/curve/peak/fit/originlab
+# Research methods
+Atlas.ti; MAXQDA2022; MAXQDA2024; Transana; f4transkript; f4analyse; Covidence; EStudio; E-Studio; OpenSesame; AnyLogic; Vensim_PLE; FlexSim
+lingo64_18; gamside
+| NVivo 12; NVivo 14; QDA Miner; Review Manager; PsychoPy; Inquisit; Presentation NBS; Tobii Pro Lab; NetLogo; netlogo 6; Plant Simulation
+nvivo; MAXQDA; Praat; RevMan; CPLEX; Gurobi
+atlasti; QCAmap; CMA; Rayyan; E-Prime; Vensim; venple; Stella; Arena; Simio; Lingo; GAMS; oplide; STAR | ELAN | need nvivo/qsr/lumivero/atlas/max/verbi/qda/elan/planck/praat/transana/f4/review/cochrane/meta/rayyan/covid/prime/pst/psycho/inquisit/neuro/sesame/tobii/logo/anylogic/vensim/ventana/isee/arena/rockwell/flexsim/siemens/simio/lingo/lindo/gams/ibm/cplex/gurobi
+# Laboratory programs
+ChemDraw; ChemOffice; ChemBioDraw; ChemSketch; MarvinSketch; KingDraw; Avogadro; avogadro2; Gaussian; GaussView; MatStudio; PyMOLWin; ChimeraX
+DiscoveryStudio; Schrodinger; AutoDock; CrystalMaker; FullProf; CasaXPS; Omnic32; MestReNova; ChemStation
+MassHunter; Xcalibur; Empower3; ZSimpWin; chi660e; DigitalMicrograph; Gwyddion; ImageJ-win64; fiji-windows-x64; ImagePro; ImageLab; CellProfiler
+ZenLite; NIS-Elements; CaseViewer; SlideViewer; ImageScope; NDP.view2; NDPView2; FlowJo10; SnapGene; Geneious; Benchling; VectorNTI; DNASTAR; MegAlign
+Lasergene; BioEdit; primer5; ugeneui; Jalview; FinchTV; TBtools; TBtools-II; CFXManager; QuantStudio; LightCycler; NanoDrop; BioRender
+| ChemDraw Professional; ChemDoodle; Materials Studio; Discovery Studio; Diamond Crystal; HighScore Plus; MDI Jade; NanoScope Analysis; Image-Pro Plus
+| Image Lab; Ilastik; ZEN blue; FCS Express; SnapGene Viewer; Geneious Prime; Vector NTI; Primer Premier 5; Unipro UGENE; IGV-Web Desktop
+| Bio-Rad CFX Manager; CFX Maestro
+g16w; g09w; Olex2; EC-Lab; ImageJ; QuPath; Imaris; SeqMan; DNAMAN; MEGA11; MEGA7; MEGAX | PyMOL; FlowJo
+Chem3D; chemsk; ACD; Marvin; InDraw; gview; VESTA; VMD; Chimera; ds; adt; Vina; Moe; Coot; Mercury; Jade; X'Pert; TOPAS; GSAS; OMNIC; Delta; Empower; eclab; NOVA; ZView; CHI; LandDT; Gatan; ipp; ZEN; LASX; nis_ar; NIS; OlyVIA; EditSeq; MEGA; primer; Oligo; oligo7; ApE; Cn3D; 7500 | Jmol; Fiji; LAS X; Aperio; ugene; IGV | need chem/revvity/perkin/cambridge/acd/marvin/chemaxon/king/in draw/鹰谷/avogadro/gauss/materials/biovia/accelrys/dassault/vesta/vmd/illinois/pymol/schr/chimera/ucsf/discovery/maestro/dock/scripps/moe/ccg/coot/mol/crystal/mercury/ccdc/olex/jade/mdi/score/panalytical/bruker/gsas/prof/xps/casa/thermo/nicolet/mestre/topspin/delta/jeol/agilent/hunter/waters/empower/ec-lab/bio-logic/metrohm/zview/zsimp/chi/land/蓝电/gatan/nano/gwy/imagej/fiji/image/bio-rad/qupath/cell/ilastik/imaris/oxford/zen/zeiss/leica/las/nikon/nis/oly/3dhistech/aperio/hamamatsu/ndp/flow/fcs/snap/geneious/bench/nti/invitrogen/dna/seq/gene/mega/bio/primer/premier/oligo/ape/ugene/unipro/igv/broad/jalview/chromas/techne/finch/tbtools/cn3d/cfx/quant/applied/cycler/roche/drop/perkinelmer
+# Longer names that several products share
+Maestro | | need schr
+HighScore; TopSpin; Avantage; Chromas | | need panalytical/xrd/bruker/nmr/thermo/xps/technelysium
+bkchem; boincmgr; boinc; fahclient; clustalx; coqide; equalx; freedv; hdfview; jaspdesktop
+jbrowse-desktop; katvan; latexsnipper; librevna-gui; llr; manggo; mzmine; openfaceoffline; openfacedemo; paperlib; pdraw32; reshiki; satdump-ui
+serialcloner; steascree; tikzit; tl-tray-menu
+| folding@home; manifold9; mega12; texlive manager; quirkos; dedoose; endnote 2025; phd2; ravenpro; raven lite; BOINC Manager; Protégé
+| Clustal X; HDFView; MZmine; SatDump; SerialCloner; TikZiT
+| N.I.N.A. - Nighttime Imaging 'N' Astronomy
+archi | Archi | need archimate
+pipp; protege; siril; tellico | PIPP; Siril; Tellico | ask
+texmacs
+
+[learn.paper sites]
+cnki.net cnki.com.cn wanfangdata.com.cn wanfangdata.com cqvip.com vip.com.cn? nssd.cn nssd.org ncpssd.org ncpssd.cn sciengine.com chinaxiv.org
+las.ac.cn cas.cn cssn.cn cass.cn duxiu.com chinesecitation.com cnki.com scidb.cn xueshu.baidu.com xueshu.com xueshu.lanfanshu.cn letpub.com.cn
+letpub.com muchong.com emuch.net sciencenet.cn blog.sciencenet.cn jcr.clarivate.com scholarscope.cn fenqubiao.com nsfc.gov.cn most.gov.cn? keyan.com
+tougao.com ablesci.com scipaper.net readpaper.com aminer.cn aminer.org paperswithcode.com semanticscholar.org scholar.google.com scholar.google.com.hk
+connectedpapers.com researchrabbit.ai elicit.com elicit.org consensus.app scite.ai scispace.com typeset.io paperpass.com paperyy.com gocheck.cn
+check.cnki.net arxiv.org biorxiv.org medrxiv.org chemrxiv.org ssrn.com researchgate.net academia.edu nature.com science.org sciencemag.org
+sciencedirect.com elsevier.com springer.com link.springer.com springeropen.com biomedcentral.com wiley.com onlinelibrary.wiley.com tandfonline.com
+sagepub.com journals.sagepub.com oup.com academic.oup.com cambridge.org jstor.org ieee.org ieeexplore.ieee.org acm.org dl.acm.org aps.org
+journals.aps.org aip.org iop.org iopscience.iop.org acs.org pubs.acs.org rsc.org pubs.rsc.org cell.com pnas.org plos.org journals.plos.org mdpi.com
+frontiersin.org hindawi.com degruyter.com emerald.com annualreviews.org nber.org repec.org philpapers.org projecteuclid.org ams.org siam.org
+epubs.siam.org aeaweb.org webofscience.com webofknowledge.com clarivate.com scopus.com pubmed.ncbi.nlm.nih.gov ncbi.nlm.nih.gov nlm.nih.gov
+europepmc.org doi.org dx.doi.org orcid.org crossref.org dblp.org dblp.uni-trier.de openreview.net scirp.org proquest.com ebsco.com ebscohost.com
+worldcat.org base-search.net core.ac.uk zenodo.org figshare.com osf.io dataverse.org eric.ed.gov ethos.bl.uk hal.science cyberleninka.ru
+jstage.jst.go.jp cinii.ac.jp ci.nii.ac.jp kci.go.kr dbpia.co.kr zotero.org mendeley.com endnote.com citavi.com jabref.org overleaf.com cn.overleaf.com
+latex-project.org ctan.org texpage.com latexstudio.net tex.stackexchange.com mathpix.com simpletex.cn latexlive.com originlab.com graphpad.com
+snapgene.com benchling.com biorender.com uniprot.org rcsb.org ensembl.org genecards.org string-db.org kegg.jp genome.jp ebi.ac.uk addgene.org
+omicshare.com bioconductor.org protocols.io chemicalbook.com chemspider.com pubchem.ncbi.nlm.nih.gov scifinder.cas.org scifinder-n.cas.org reaxys.com
+ccdc.cam.ac.uk materialsproject.org keyanke.com bioart.com.cn x-mol.com x-mol.net springernature.com editorialmanager.com manuscriptcentral.com
+ejmanager.com scholarone.com aries-systems.com alphaxiv.org thecvf.com openaccess.thecvf.com cvpr.thecvf.com neurips.cc proceedings.neurips.cc icml.cc
+iclr.cc aclanthology.org aaai.org ojs.aaai.org easychair.org cmt3.research.microsoft.com usenix.org conf.researchr.org ccf.org.cn dl.ccf.org.cn
+ccfddl.com ccfddl.github.io jmlr.org ijcai.org ar5iv.org ar5iv.labs.arxiv.org export.arxiv.org scholar.archive.org philarchive.org plato.stanford.edu
+iep.utm.edu scholarpedia.org ncatlab.org mathoverflow.net zbmath.org mathscinet.ams.org oeis.org mathworld.wolfram.com encyclopediaofmath.org
+proofwiki.org stacks.math.columbia.edu cern.ch home.cern inspirehep.net adsabs.harvard.edu ui.adsabs.harvard.edu optica.org opg.optica.org
+spiedigitallibrary.org asme.org ascelibrary.org aiaa.org arc.aiaa.org iwaponline.com karger.com thieme.com thieme-connect.com thieme-connect.de
+liebertpub.com lww.com journals.lww.com ovid.com ovidsp.ovid.com oaepublish.com maxapress.com peerj.com elifesciences.org embopress.org rupress.org
+jbc.org asm.org journals.asm.org microbiologyresearch.org physiology.org journals.physiology.org cshlpress.com genome.cshlp.org genome.ucsc.edu
+blast.ncbi.nlm.nih.gov geneontology.org reactome.org alphafold.ebi.ac.uk alphafoldserver.com swissmodel.expasy.org expasy.org web.expasy.org
+phytozome-next.jgi.doe.gov jgi.doe.gov arabidopsis.org flybase.org jax.org informatics.jax.org neb.com neb.cn thermofisher.com thermofisher.cn
+sigmaaldrich.com sigmaaldrich.cn abcam.com abcam.cn cellsignal.com cellsignal.cn bio-rad.com medchemexpress.com medchemexpress.cn selleck.cn
+selleckchem.com aladdin-e.com macklin.cn bidepharm.com chemsrc.com guidechem.com webbook.nist.gov nist.gov rdkit.org cas.org commonchemistry.cas.org
+webelements.com ptable.com data.mendeley.com icpsr.umich.edu gesis.org pewresearch.org gallup.com rand.org brookings.edu csis.org cfr.org
+chathamhouse.org carnegieendowment.org piie.com iza.org cepr.org ideas.repec.org econpapers.repec.org journals.uchicago.edu press.uchicago.edu
+mitpress.mit.edu direct.mit.edu muse.jhu.edu brill.com igi-global.com intechopen.com scielo.br scielo.org scielo.org.mx redalyc.org
+dialnet.unirioja.es researchmap.jp nii.ac.jp jst.go.jp kaken.nii.ac.jp airitilibrary.com ndltd.ncl.edu.tw riss.kr kiss.kstudy.com
+scholar.kyobobook.co.kr earticle.net elibrary.ru dissercat.com garuda.kemdikbud.go.id sinta.kemdikbud.go.id sinta.kemdiktisaintek.go.id tdx.cat
+hrcak.srce.hr dergipark.org.tr tez.yok.gov.tr theses.fr cairn.info shs.cairn.info persee.fr journals.openedition.org openedition.org diva-portal.org
+ora.ox.ac.uk scholar.lanfanshu.cn scholarmate.com paperpile.com readcube.com papersapp.com litmaps.com scholarcy.com explainpaper.com undermind.ai
+jenni.ai paperpal.com trinka.ai writefull.com aje.com aje.cn enago.com editage.com editage.cn pubpeer.com retractionwatch.com scimagojr.com
+calis.edu.cn cashl.edu.cn nstl.gov.cn sslibrary.com ucdrs.superlib.net superlib.net kns.cnki.net navi.cnki.net oversea.cnki.net x.cnki.net
+epub.cnki.net fsso.cnki.net d.wanfangdata.com.cn s.wanfangdata.com.cn geodata.cn resdc.cn ngdc.cncb.ac.cn cncb.ac.cn tpdc.ac.cn kd.nsfc.cn
+grants.nsfc.gov.cn isisn.nsfc.gov.cn output.nsfc.gov.cn service.most.gov.cn scholar.google.com.sg scholar.google.co.id researchsquare.com ebird.org
+inaturalist.org app.covidence.org covidence.org iplant.cn majorbio.com analysis.majorbio.com softconf.com scicloudcenter.com shiyanjia.com
+precisionconference.com
+
+[learn.pro apps]
+# Medical programs
+SlicerApp-real; RadiAntViewer; MicroDicom; mDicomViewer; ITK-SNAP; santeviewer; InVesalius; invesalius3; MRIcron; MRIcroGL; FreeSurfer; BrainVoyager
+eClinicalWorks; Dentrix; EndoVis
+| 3D Slicer; RadiAnt DICOM Viewer; ITKSnap; Materialise Mimics; Philips DICOM Viewer; Sante DICOM Viewer; Sante DICOM Viewer Pro; Ginkgo CADx; 用药助手
+| 临床指南; 丁香园; 医脉通; Vesta PACS; 东软HIS; 卫宁健康; 电子病历; 创业慧康; 中医处方
+mDicom; OsiriX; Weasis
+Slicer; Horos; Mimics; 3-matic; SPM; Epic; Cerner; PACS; HIS; EMR; LIS; EHR | | need slicer/dicom/horos/pixmeo/osirix/weasis/itk/mimics/materialise/matic/philips/sante/ginkgo/invesalius/cron/crogl/surfer/spm/brain/药/临床/丁香/医/epic/cerner/oracle/clinical/dentrix/pacs/his/emr/lis/东软/卫宁/病历/慧康/health/slicer community/3d slicer/kitware/nema
+# Legal programs
+Westlaw; LexisNexis; PracticePanther; Casetext; iManage; Worldox | 北大法宝; 威科先行
+Alpha; Clio | 法信; 无讼; Lexis | need 法/pkulaw/威科/wolters/alpha/icourt/无讼/west/thomson/lexis/clio/panther/relativity/case/manage/worldox
+# Longer names that several products share
+Hyperspace; Hyperdrive | | need epic systems/ehr/hospital
+Relativity | | need kcura/ediscovery/relativity oda
+PowerChart | | need cerner/oracle
+dicomizer | MicroDicom DICOM viewer
+
+[learn.pro sites]
+pkulaw.com pkulaw.cn faxin.cn wenshu.court.gov.cn court.gov.cn chinacourt.org chinacourt.gov.cn wkinfo.com.cn lawxp.com itslaw.com alphalawyer.cn
+icourt.cc jufaanli.com openlaw.cn lawinfochina.com flk.npc.gov.cn findlaw.cn 66law.cn 64365.com lawtime.cn 110.com chinalawinfo.com lawyers.org.cn
+acla.org.cn zxgk.court.gov.cn splcgk.court.gov.cn rmfyalk.court.gov.cn ssfw.court.gov.cn tingshen.court.gov.cn westlaw.com next.westlaw.com
+lexisnexis.com lexis.com advance.lexis.com law.cornell.edu justia.com findlaw.com courtlistener.com casetext.com oyez.org heinonline.org law360.com
+bloomberglaw.com practicallaw.com scotusblog.com eur-lex.europa.eu legislation.gov.uk bailii.org clio.com avvo.com pacer.gov uscourts.gov
+legalzoom.com rocketlawyer.com qcc.com tianyancha.com aiqicha.baidu.com qixin.com qichamao.com xcc.cn xinchacha.com x315.com gsxt.gov.cn cnipa.gov.cn
+pss-system.cponline.cnipa.gov.cn cponline.cnipa.gov.cn sbj.cnipa.gov.cn soopat.com patentics.com zhihuiya.com incopat.com patenthub.cn
+patents.google.com wipo.int patentscope.wipo.int uspto.gov espacenet.com epo.org innojoy.com cnipr.com zhichanli.com iprdaily.cn tmsearch.uspto.gov
+biaotianxia.com quandashi.com opencorporates.com uptodate.com uptodate.cn dxy.cn medsci.cn medlive.cn guide.medlive.cn drugs.medlive.cn haoyisheng.com
+cmechina.net 91huayi.com cma.org.cn cmda.net medscape.com emedicine.medscape.com mayoclinic.org msdmanuals.com msdmanuals.cn merckmanuals.com
+clinicalkey.com clinicalkey.com.cn cochranelibrary.com cochrane.org clinicaltrials.gov chictr.org.cn nejm.org thelancet.com bmj.com jamanetwork.com
+ahajournals.org who.int cdc.gov fda.gov ema.europa.eu nice.org.uk nccn.org drugs.com rxlist.com epocrates.com dynamed.com amboss.com radiopaedia.org
+osmosis.org kenhub.com geekymedics.com teachmeanatomy.info figure1.com nmpa.gov.cn cde.org.cn nhc.gov.cn chinacdc.cn zysj.com.cn zhongyoo.com cmkx.com
+iiyi.com xsyx.com bimt.com yxj.org.cn cardiothoracicsurgery.org yaozh.com db.yaozh.com menet.com.cn yaozs.com std.samr.gov.cn openstd.samr.gov.cn
+gb688.cn csres.com bzfxw.com iso.org astm.org ansi.org ul.com spc.net.cn anquan.com.cn safehoo.com cnca.gov.cn findbiz.nat.gov.tw law.moj.gov.tw
+elegislation.gov.hk find-and-update.company-information.service.gov.uk j-platpat.inpit.go.jp elaws.e-gov.go.jp ccopyright.com.cn
+register.ccopyright.com.cn patents.justia.com freepatentsonline.com law.justia.com supreme.justia.com casemine.com lawinsider.com nolo.com
+lawdepot.com indiankanoon.org livelaw.in barandbench.com sci.gov.in main.sci.gov.in ecourts.gov.in services.ecourts.gov.in legifrance.gouv.fr
+dalloz.fr doctrine.fr village-justice.com lexbase.fr societe.com pappers.fr infogreffe.fr annuaire-entreprises.data.gouv.fr verif.com
+gesetze-im-internet.de dejure.org juris.de beck-online.beck.de northdata.de unternehmensregister.de handelsregister.de boe.es noticias.juridicas.com
+vlex.es vlex.com iberley.es einforma.com normattiva.it gazzettaufficiale.it altalex.com brocardi.it giustizia.it pst.giustizia.it registroimprese.it
+isap.sejm.gov.pl arslege.pl lexlege.pl rejestr.io aleo.com krs-pobierz.pl ekrs.ms.gov.pl zakonyprolidi.cz justice.cz or.justice.cz slov-lex.sk
+net.jogtar.hu njt.hu legislatie.just.ro portal.just.ro lege5.ro lawspot.gr retsinformation.dk finlex.fi lovdata.no lagen.nu riksdagen.se allabolag.se
+proff.no proff.dk asiakastieto.fi wetten.overheid.nl uitspraken.rechtspraak.nl rechtspraak.nl jusbrasil.com.br planalto.gov.br stf.jus.br stj.jus.br
+migalhas.com.br conjur.com.br cnpj.biz econodata.com.br consultant.ru garant.ru base.garant.ru sudact.ru kad.arbitr.ru rusprofile.ru list-org.com
+zakon.rada.gov.ua reyestr.court.gov.ua opendatabot.ua youcontrol.com.ua mevzuat.gov.tr resmigazete.gov.tr lexpera.com.tr karararama.yargitay.gov.tr
+law.go.kr casenote.kr bigcase.ai lawtalk.co.kr courts.go.jp houjin-bangou.nta.go.jp law.e-gov.go.jp laws.e-gov.go.jp bengo4.com legislation.gov.au
+austlii.edu.au abr.business.gov.au abr.gov.au canlii.org laws-lois.justice.gc.ca companieshouse.gov.uk endole.co.uk dnb.com zoominfo.com apollo.io
+rocketreach.co lusha.com kompass.com europages.com europages.fr europages.de standards.ieee.org din.de beuth.de bsigroup.com knowledge.bsigroup.com
+iec.ch webstore.iec.ch itu.int sae.org api.org nfpa.org iccsafe.org codes.iccsafe.org osha.gov medscape.org reference.medscape.com
+pathologyoutlines.com wikem.org statpearls.com lecturio.com usmle.org uworld.com dailymed.nlm.nih.gov medicines.org.uk bnf.nice.org.uk cks.nice.org.uk
+pmda.go.jp info.pmda.go.jp m3.com carenet.com medical.nikkeibp.co.jp merckvetmanual.com vin.com health.kr druginfo.co.kr dermnetnz.org ecdc.europa.eu
+rki.de springermedizin.de aerzteblatt.de aifa.gov.it dottnet.it cima.aemps.es vademecum.es has-sante.fr ansm.sante.fr mp.pl indeks.mp.pl

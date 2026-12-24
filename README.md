@@ -1,7 +1,7 @@
 > [!IMPORTANT]
 > **Vote: which logo for Tai?** Someone proposed a new one. Pick your favourite in [discussion #439](https://github.com/woijfwefw/Tai/discussions/439).
 >
-> **The simple layout is here.** Too much on one page? Get the pages of Tai 1.x back, see [Simple layout](#simple-layout). Tell us what is missing in [#432](https://github.com/woijfwefw/Tai/issues/432), in English or Chinese.
+> **The 1.x style is here.** Too much on one page? Get the pages of Tai 1.x back, see [1.x style](#1x-style). Tell us what is missing in [#432](https://github.com/woijfwefw/Tai/issues/432), in English or Chinese.
 
 <div align="center">
     <p>English | <a href="README.zh-CN.md">简体中文</a></p>
@@ -15,7 +15,7 @@
 
 <table>
   <tr>
-    <td align="center" colspan="2"><b>Overview</b>: screen time, insights, hours, categories, websites, top apps and trends on one screen</td>
+    <td align="center" colspan="2"><b>Overview</b>: screen time, insights, hours, categories, websites, top apps, trends and the day as a timeline on one screen</td>
   </tr>
   <tr>
     <td colspan="2" align="center"><img src="docs/screenshots/en/overview.png" alt="Overview" width="800"/></td>
@@ -62,9 +62,9 @@
   </tr>
 </table>
 
-## Simple layout
+## 1.x style
 
-If you do not want that many charts on one screen, use “Simple”. It has the pages of Tai 1.x with the same content and arrangement, in the flat style of today.
+If you do not want that many charts on one screen, use “1.x style” (called “Simple” in 2.7.0). It is modelled on Tai 1.x: the same pages, arrangement, colors and controls, on top of the new tracking and data.
 
 <table>
   <tr>
@@ -72,30 +72,30 @@ If you do not want that many charts on one screen, use “Simple”. It has the 
     <td align="center"><b>Statistics</b></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/en/simple_overview.png" alt="Simple layout, overview" width="400"/></td>
-    <td><img src="docs/screenshots/en/simple_stats.png" alt="Simple layout, statistics" width="400"/></td>
+    <td><img src="docs/screenshots/en/simple_overview.png" alt="1.x style, overview" width="400"/></td>
+    <td><img src="docs/screenshots/en/simple_stats.png" alt="1.x style, statistics" width="400"/></td>
   </tr>
   <tr>
     <td align="center"><b>Details</b></td>
     <td align="center"><b>App details</b></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/en/simple_data.png" alt="Simple layout, details" width="400"/></td>
-    <td><img src="docs/screenshots/en/simple_app.png" alt="Simple layout, app details" width="400"/></td>
+    <td><img src="docs/screenshots/en/simple_data.png" alt="1.x style, details" width="400"/></td>
+    <td><img src="docs/screenshots/en/simple_app.png" alt="1.x style, app details" width="400"/></td>
   </tr>
 </table>
 
 | Page | What is on it |
 | --- | --- |
-| Overview | The apps and websites you used most, and more of them below. Settings → Overview sets how many |
+| Overview | The apps and websites you used most, and more of them below. Settings → General → Overview page sets how many |
 | Statistics | Total time, number of apps and the longest used one. The bars have three views: stacked by category, in total, and the categories side by side. Click a bar to list what you used then. Below are the categories and what you used most |
 | Details | Every app or website you used in the period, with a search |
-| Categories | A card for each category. Click it to see its members, and tick what belongs to it with “Choose apps” |
+| Categories | A card for each category. Click it to see its members, and tick what belongs to it with “Choose” |
 | App and website details | The time as bars and a calendar of the month. For a website also every page you viewed |
 
-**How to switch**: Tai asks once whether you want “Simple” or “Full”, when you first open version 2.7.0 or later. Change it at any time in Settings → Appearance → Layout. Both use the same data, so nothing gets lost.
+**How to switch**: Tai asks once whether you want “1.x style” or “Full”, when you first open version 2.7.0 or later. Change it at any time: in “Full” under Settings → Appearance → Layout, in “1.x style” under Settings → More → Layout. Both use the same data, so nothing gets lost.
 
-**What only “Full” has**: insights, the hours heat map and the windows of an app. Tracking, reminders, backups, color themes and dark mode are the same in both.
+**What only “Full” has**: insights, the hours heat map, the timeline, counting only your working hours, the windows of an app and the color themes. “1.x style” lets you pick one accent color, as Tai 1.x did. Tracking, reminders, backups and dark mode are in both. Settings that Tai 1.x did not have are under Settings → More in “1.x style”.
 
 ## Features
 
@@ -104,9 +104,10 @@ If you do not want that many charts on one screen, use “Simple”. It has the 
 | App time | Records how long each window is in front, added up by hour. It pauses when you leave the PC (you can turn this off or choose after how many minutes). A gamepad counts as using the PC |
 | Website time | With the browser extension (Chrome / Edge / Firefox) it records the time and title of each page |
 | Windows of an app | Shows how long you used each document, mini program or emulator window of an app. Windows can count in another category by their title |
-| Periods | Every page can show a day, week, month, year or your own range, compared with the period before |
+| Periods | Every page can show a day, week, month, year or your own range, compared with the period before. A day can start as late as 6 AM, so a late night counts for the day before |
 | Insights | Says in plain words what is different today, such as “1.5 hours more than usual” |
-| Categories | Group apps and websites. Rules sort them automatically by name, folder or address. A website can count in an app category, its time is then taken out of the browser. Categorize many at once or by dragging, with undo |
+| Categories | Group apps and websites. Rules sort them automatically by name, folder or address. A website can count in an app category, its time is then taken out of the browser. Categorize many at once or by dragging, with undo. Can count only your working hours, from and to the hours you set |
+| Automatic sorting | A built-in library knows common programs and websites and can sort them for you: only what has no category yet, new ones as they show up, or everything again. You see the list before anything changes, and you can undo it later. Off by default: Settings → Sorting |
 | Merge apps | When a renamed program shows up twice, right-click to merge the two. Time under the old name counts there from then on. A backup is saved first |
 | Ignore list and allowlist | Leave out apps and websites by process name, address or regular expression, or track only the apps or websites on the allowlist |
 | Linked apps | For work on several screens: a group of apps counts time together |
@@ -115,7 +116,7 @@ If you do not want that many charts on one screen, use “Simple”. It has the 
 | Backup and merging | Saves a copy to a folder of your choice automatically, a cloud folder works too. Records of another computer can be merged in without counting anything twice |
 | Export | Saves any period as CSV (UTF-8 with BOM, opens in Excel), or copies it as a table to paste |
 | Languages | English and Simplified Chinese. New installs follow Windows, and you can change it in Settings → General |
-| Two layouts | “Full” shows many charts on one screen, “[Simple](#simple-layout)” has the pages of Tai 1.x. Both use the same data |
+| Two layouts | “Full” shows many charts on one screen, “[1.x style](#1x-style)” has the pages of Tai 1.x. Both use the same data |
 | Appearance | Light, dark or like Windows, with several color themes. Chart colors come from the icons of your apps and websites. Zoom, font and corners can be changed |
 
 ## Getting started
@@ -126,9 +127,11 @@ If you do not want that many charts on one screen, use “Simple”. It has the 
 
 1. Open the releases page: https://github.com/woijfwefw/Tai/releases
 2. Pick one file under `Assets` of the latest version:
-   - `Tai_x.y.z_x64-setup.exe`: installer. It installs for your user only and needs no administrator rights. To update, install over the old version, your data is kept
+   - `Tai_x.y.z_x64-setup.exe`: installer. It installs for your user only and needs no administrator rights. To update by hand, install over the old version, your data is kept
    - `Tai_x.y.z_x64_portable.zip`: portable. Unzip it anywhere and run `tai-app.exe`. The data is saved next to the exe
 3. Tai starts and shows an icon in the system tray
+
+Later versions come from Tai itself: Settings → About → Check for updates shows what is new, and “Download and update” gets it, installs it and opens Tai again. This works from the version after 2.7.0; from 2.7.0 or older, install the new version over the old one once. If you use Scoop, see below.
 
 #### Scoop
 
@@ -196,7 +199,7 @@ Settings → Data → Categories exports the categories, their rules and what is
 - [Rust](https://www.rust-lang.org/tools/install): the version is set in `rust/rust-toolchain.toml`, rustup installs it by itself
 - [Node.js](https://nodejs.org/) 20.19+ or 22.12+
 - Microsoft C++ Build Tools and WebView2, see the [Tauri prerequisites](https://tauri.app/start/prerequisites/)
-- Tauri CLI (optional): `cargo install tauri-cli --version "^2" --locked`. Without it, use `npm run tauri` in place of `cargo tauri` below
+- Tauri CLI (optional): `cargo install tauri-cli --version 2.13.1 --locked` (older versions do not know all settings of the installer). Without it, use `npm run tauri` in place of `cargo tauri` below
 
 ### Get the code
 
@@ -278,8 +281,10 @@ The installer is `rust/target/release/bundle/nsis/Tai_<version>_x64-setup.exe`, 
 
 - Everything is stored in the program folder on your PC, in `Data\data.db` (SQLite, not encrypted) and `Data\AppConfig.json`
 - Window titles (such as document or chat names) are stored only on this PC. You can turn this off in Settings or exclude single apps. Browsers and password managers are left out by default. Automatic backups contain no window titles; exported CSV and category files may
-- Tai goes online in two cases only: to download website icons when website tracking is on, and to ask GitHub for the latest version and its release notes when you click “Check for updates” or turn on “Check on start” (off by default)
-- Tai does not collect or upload anything about you
+- The timeline (from when to when each app was in front) is stored only on this PC. You can turn it off in Settings. Automatic backups and exported CSV files contain it
+- Sorting into categories happens on your PC, with a library that is part of Tai. Nothing is sent or downloaded for it. It is off by default and does nothing until you use it
+- Tai goes online in three cases only: to download website icons when website tracking is on (from the website; if that fails from DuckDuckGo, which then learns the name of the website, but not the page); to ask GitHub for the latest version and its release notes when you click “Check for updates” or turn on “Check on start” (off by default); and to download the new version from GitHub when you click “Download and update”
+- Apart from that, Tai does not collect or upload anything about you
 - The browser extension talks only to Tai on the same PC
 
 ## Disclaimer

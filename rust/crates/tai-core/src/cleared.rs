@@ -7,9 +7,10 @@
 
 use std::collections::HashSet;
 
-use chrono::{Duration, NaiveDate, NaiveDateTime};
+use chrono::{Duration, NaiveDateTime};
 
 use crate::models::DateRange;
+use crate::timeutil::clock_bounds;
 
 /// What a clear was about.
 #[derive(Debug, Clone, PartialEq)]
@@ -18,6 +19,8 @@ pub(crate) enum Cleared {
     Apps(HashSet<i64>),
     /// The window titles of one app, or all of them (None). The time of the app stays.
     Titles(Option<i64>),
+    /// From when to when the apps were used. Their time stays.
+    Timeline,
     Sites(HashSet<i64>),
     Urls(HashSet<i64>),
 }
@@ -28,6 +31,8 @@ pub(crate) enum Writes {
     App(i64),
     /// Window titles of an app.
     Titles(i64),
+    /// The timeline of an app.
+    Timeline(i64),
     Page { site: Option<i64>, url: Option<i64> },
 }
 
@@ -43,7 +48,8 @@ impl Mark {
     fn covers(&self, w: Writes) -> bool {
         match (&self.what, w) {
             (Cleared::All, _) => true,
-            (Cleared::Apps(ids), Writes::App(id) | Writes::Titles(id)) => ids.contains(&id),
+            (Cleared::Apps(ids), Writes::App(id) | Writes::Titles(id) | Writes::Timeline(id)) => ids.contains(&id),
+            (Cleared::Timeline, Writes::Timeline(_)) => true,
             (Cleared::Titles(app), Writes::Titles(id)) => app.is_none_or(|a| a == id),
             (Cleared::Sites(ids), Writes::Page { site: Some(id), .. }) => ids.contains(&id),
             (Cleared::Urls(ids), Writes::Page { url: Some(id), .. }) => ids.contains(&id),
@@ -61,10 +67,9 @@ pub(crate) struct Marks(Vec<Mark>);
 impl Marks {
     /// `what` was cleared in `r` at `now`.
     pub fn add(&mut self, what: Cleared, r: DateRange, now: NaiveDateTime) {
-        let midnight = |d: NaiveDate| d.and_hms_opt(0, 0, 0).expect("midnight");
-        let (lo, hi) = match r {
+        let (lo, hi) = match r.map(|(a, b)| clock_bounds(a, b)) {
             None => (NaiveDateTime::MIN, now),
-            Some((a, b)) => (midnight(a), b.succ_opt().map_or(now, |d| midnight(d).min(now))),
+            Some((lo, last)) => (lo, now.min(last + Duration::seconds(1))),
         };
         if lo >= hi {
             return;
@@ -111,6 +116,7 @@ mod tests {
     use crate::db::{parse_dt, Db};
     use crate::filter::Filter;
     use crate::models::{AppClear, ClearScope};
+    use chrono::NaiveDate;
 
     fn at(s: &str) -> NaiveDateTime {
         parse_dt(&format!("2026-01-{s}")).unwrap()
@@ -155,6 +161,11 @@ mod tests {
         assert_eq!(m.keep(Writes::Titles(3), at("06 10:00:00"), 60).len(), 1);
         m.add(Cleared::Titles(None), None, at("20 09:00:00"));
         assert!(m.keep(Writes::Titles(3), at("06 10:00:00"), 60).is_empty());
+        // the same for the timeline
+        assert_eq!(m.keep(Writes::Timeline(3), at("06 10:00:00"), 60).len(), 1);
+        assert!(m.keep(Writes::Timeline(1), at("05 10:00:00"), 60).is_empty());
+        m.add(Cleared::Timeline, None, at("20 09:00:00"));
+        assert!(m.keep(Writes::Timeline(3), at("06 10:00:00"), 60).is_empty() && m.keep(Writes::App(3), at("06 10:00:00"), 60).len() == 1);
         // a range after now marks nothing
         let mut m = Marks::default();
         m.add(Cleared::All, one(6), at("05 10:00:00"));
@@ -173,13 +184,14 @@ mod tests {
         db.record_app_duration("code", 600, at("05 10:00:00")).unwrap();
         db.record_app_duration("code", 300, at("06 10:00:00")).unwrap();
         db.record_link_duration("code", 120, at("05 11:00:00")).unwrap();
-        let want = AppClear { seconds: 2400, link_seconds: 120, days: 1 };
+        db.record_background_duration("code", 900, at("05 11:00:00")).unwrap();
+        let want = AppClear { seconds: 2400, link_seconds: 120, background_seconds: 900, days: 1 };
         assert_eq!(db.app_clear_preview(1, one(5)).unwrap(), want);
         assert_eq!(db.clear_app(1, one(5)).unwrap(), want);
         assert_eq!((day_secs(&db, 4), day_secs(&db, 5), day_secs(&db, 6)), (1800, 0, 300));
         assert_eq!(q(&db, "SELECT TotalTime FROM AppModels"), 2100);
         assert_eq!(db.clear_app(1, one(5)).unwrap(), AppClear::default());
-        assert_eq!(db.app_clear_preview(1, None).unwrap(), AppClear { seconds: 2100, link_seconds: 0, days: 2 });
+        assert_eq!(db.app_clear_preview(1, None).unwrap(), AppClear { seconds: 2100, days: 2, ..Default::default() });
     }
 
     /// 1.x left duplicate day rows: the dialog says what the page says, and all of them go.
@@ -201,9 +213,11 @@ mod tests {
         db.clear_app_at(1, one(5), at("05 10:05:00")).unwrap();
         assert!(db.record_app_duration("code", 60, at("05 10:04:20")).unwrap());
         db.record_link_duration("code", 60, at("05 10:04:20")).unwrap();
+        db.record_background_duration("code", 60, at("05 10:04:20")).unwrap();
         assert_eq!(day_secs(&db, 5), 20);
         assert_eq!(q(&db, "SELECT SUM(Time) FROM HoursLogModels"), 20);
         assert_eq!(q(&db, "SELECT SUM(Time) FROM LinkLogModels"), 20);
+        assert_eq!(q(&db, "SELECT SUM(Time) FROM BackgroundLogModels"), 20);
         assert_eq!(q(&db, "SELECT TotalTime FROM AppModels"), 20);
     }
 

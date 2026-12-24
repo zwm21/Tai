@@ -3,7 +3,10 @@ import { t, tn } from "../i18n";
 import { dateText } from "../i18n/fmt";
 import type { BackupStatus, Config } from "./api";
 import { codeText } from "./err";
-import { addDays, today, ymd } from "./time";
+import { addDays, parseYmd, ymd } from "./time";
+
+/** By the clock: a file is not part of the day it counts the use of. */
+const today = () => parseYmd(ymd(new Date()));
 
 /** 231 MB / 3.4 MB / 120 KB */
 export function fileSize(b: number): string {

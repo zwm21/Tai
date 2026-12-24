@@ -1,0 +1,4 @@
+# The built file is part of the program and compared byte by byte.
+*.txt text eol=lf
+*.py text eol=lf
+*.md text eol=lf

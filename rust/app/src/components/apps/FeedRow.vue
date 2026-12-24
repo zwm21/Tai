@@ -8,7 +8,7 @@ import AppIcon from "../AppIcon.vue";
 import Icon from "../Icon.vue";
 import { cellName, type CatLook } from "./listCols";
 
-defineProps<{
+const props = defineProps<{
   icon: string;
   /** Letter fallback for the icon. */
   iconName: string;
@@ -20,8 +20,10 @@ defineProps<{
   look?: CatLook | null;
   secs: number;
   tip: string;
-  selected: boolean;
-  selMode: boolean;
+  selected?: boolean;
+  selMode?: boolean;
+  /** Only open and menu: no checkbox, no category dropdown. */
+  fixed?: boolean;
   focused: boolean;
   catOpen?: boolean;
   ctxOpen?: boolean;
@@ -31,22 +33,28 @@ defineProps<{
 const emit = defineEmits<{ open: [e: MouseEvent]; toggle: [e: MouseEvent]; menu: [e: MouseEvent]; cat: [el: HTMLElement] }>();
 
 function onClick(e: MouseEvent) {
-  if (e.ctrlKey || e.metaKey || e.shiftKey) emit("toggle", e);
+  if (!props.fixed && (e.ctrlKey || e.metaKey || e.shiftKey)) emit("toggle", e);
   else emit("open", e);
+}
+function onCat(e: MouseEvent) {
+  if (props.fixed) return; // the row opens
+  e.stopPropagation();
+  emit("cat", e.currentTarget as HTMLElement);
 }
 </script>
 
 <template>
   <div
     class="frow"
-    :class="{ sel: selected, selmode: selMode, kf: focused, copen: catOpen, hov: ctxOpen, ign: muted }"
+    :class="{ sel: selected, selmode: selMode, kf: focused, copen: catOpen, hov: ctxOpen, ign: muted, fixed }"
     role="row"
     :aria-selected="selected"
     :title="tip"
     @click="onClick"
     @contextmenu.prevent="emit('menu', $event)"
   >
-    <span class="cb" @click.stop="emit('toggle', $event)" @mousedown.prevent>
+    <span v-if="fixed" class="cb" />
+    <span v-else class="cb" @click.stop="emit('toggle', $event)" @mousedown.prevent>
       <span class="box" :class="{ on: selected }"><Icon v-if="selected" name="check" :size="10" :stroke="2.6" /></span>
     </span>
     <Icon v-if="globe" name="globe" :size="15" class="noic" />
@@ -54,7 +62,7 @@ function onClick(e: MouseEvent) {
     <span class="tt">{{ title }}</span>
     <span v-if="sub" class="sub">{{ sub }}</span>
     <span class="sp" />
-    <span v-if="look" class="cat" :title="t('menu.list.category')" @click.stop="emit('cat', $event.currentTarget as HTMLElement)">
+    <span v-if="look" class="cat" :title="fixed ? undefined : t('menu.list.category')" @click="onCat">
       <i class="dot" :class="{ none: look.color === null }" :style="look.color ? { background: look.color } : undefined" />
       <span class="cn" :class="{ unc: look.id === 0 }">{{ cellName(look) }}</span>
     </span>

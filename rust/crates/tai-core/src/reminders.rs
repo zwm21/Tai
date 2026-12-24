@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
-use chrono::{Local, NaiveDate};
+use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 
 use crate::categories::{app_display, site_display};
@@ -18,7 +18,7 @@ use crate::db::Db;
 use crate::i18n::{trf, trn};
 use crate::models::CategoryTotal;
 use crate::pending::hits_all;
-use crate::timeutil::dur_text;
+use crate::timeutil::{dur_text, usage_today};
 use crate::tracker::Shared;
 
 pub const STATE_FILE: &str = "reminders-state.json";
@@ -247,7 +247,7 @@ impl Shared {
 
     /// Fire the reminders whose target reached its limit today. Called after every write of usage time.
     pub fn check_reminders(&self) {
-        self.check_reminders_on(Local::now().date_naive());
+        self.check_reminders_on(usage_today());
     }
 
     fn check_reminders_on(&self, today: NaiveDate) {
@@ -294,7 +294,7 @@ impl Shared {
 
     /// Name, icon and today's state of each rule's target.
     pub fn reminder_infos(&self, rules: &[Reminder]) -> Result<Vec<ReminderInfo>> {
-        let today = Local::now().date_naive();
+        let today = usage_today();
         let fired = self.reminders_fired.lock().get_or_insert_with(|| Fired::load(&self.reminders_path())).clone();
         let mut totals = Totals::new(&self.db, today);
         rules
@@ -558,6 +558,22 @@ mod tests {
         assert_eq!(f.seen.lock().iter().map(|n| n.title.as_str()).collect::<Vec<_>>(), ["chat 今天已经用了 50分钟"]);
         again.check_reminders_on(day(6));
         assert_eq!(f.seen.lock().len(), 1, "nothing used the next day");
+    }
+
+    /// Use after midnight counts for the evening before, and the reminder of that day does not come twice.
+    #[test]
+    fn a_day_that_starts_later() {
+        crate::timeutil::with_day_start(0, || {
+            let f = fixture(vec![rule(1, ReminderKind::App, 2, 50)]);
+            f.shared.db.set_day_start(5).unwrap();
+            f.shared.db.record_app_duration("chat", 30 * 60, at(6, 1)).unwrap();
+            f.shared.check_reminders_on(day(5));
+            f.shared.check_reminders_on(day(5));
+            assert_eq!(f.seen.lock().iter().map(|n| n.title.as_str()).collect::<Vec<_>>(), ["chat 今天已经用了 50分钟"]);
+            f.shared.db.record_app_duration("chat", 40 * 60, at(6, 5)).unwrap();
+            f.shared.check_reminders_on(day(6));
+            assert_eq!(f.seen.lock().len(), 1);
+        });
     }
 
     /// Another program has the database: one question tells, the others would each wait ten seconds as well.

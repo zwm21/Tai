@@ -4,6 +4,7 @@
 use super::*;
 use crate::db::{copy_content, parse_dt, Db};
 use crate::models::{App, Category};
+use crate::timeline::Stretch;
 use chrono::{NaiveDate, NaiveDateTime};
 
 fn day(d: u32) -> NaiveDate {
@@ -19,6 +20,7 @@ fn pc(host: &str) -> Db {
     let db = Db::open_in_memory().unwrap();
     db.set_host(host);
     db.ensure_segment(day(1), false).unwrap();
+    db.set_timeline(true);
     db
 }
 
@@ -38,6 +40,7 @@ fn start_from(db: &Db, host: &str, d: u32) -> Db {
     let out = copy(db);
     out.set_host(host);
     out.ensure_segment(day(d), true).unwrap();
+    out.set_timeline(true);
     out
 }
 
@@ -89,6 +92,7 @@ fn slots(db: &Db, table: &str) -> String {
 /// Merge, with what must be true after every one.
 fn merge(here: &Db, src: &Db) -> MergeReport {
     let before = (total(here), q(here, "SELECT SUM(Duration) FROM WebBrowseLogModels"));
+    let (had, hours) = (here.timeline_rows(day(1), day(31)).unwrap(), app_hours(here));
     let rep = merge_into(&mut here.conn(), &src.conn()).unwrap();
     assert_eq!(total(here) - before.0, rep.added_seconds);
     assert_eq!(q(here, "SELECT SUM(Duration) FROM WebBrowseLogModels") - before.1, rep.added_web_seconds);
@@ -98,7 +102,54 @@ fn merge(here: &Db, src: &Db) -> MergeReport {
     let titles = q(here, "SELECT SUM(Time) FROM TitleHourLogModels");
     assert_eq!(crate::title_store::repair(&here.conn()).unwrap(), (0, 0), "more titles than time, or texts without time");
     assert_eq!(q(here, "SELECT SUM(Time) FROM TitleHourLogModels"), titles);
+    // apps that became one take their rows with them (`app_merge_tests.rs`)
+    if rep.joined == 0 {
+        check_new_times(here, &had, &hours);
+    }
     rep
+}
+
+/// (app, clock hour as seconds since 1970) -> its time.
+fn app_hours(db: &Db) -> BTreeMap<(i64, i64), i64> {
+    let c = db.conn();
+    let mut s = c.prepare("SELECT AppModelID, CAST(strftime('%s',DataTime) AS INT), SUM(Time) FROM HoursLogModels WHERE DataTime<>'' GROUP BY 1, 2").unwrap();
+    s.query_map([], |r| Ok(((r.get(0)?, r.get(1)?), r.get(2)?))).unwrap().map(Result::unwrap).collect()
+}
+
+/// A merge changes no row of the timeline that was here. What it adds to an hour is at most what the hour gained and
+/// lies where the app had no row. (Most tests record every time from the full hour on, as if the clock was set back
+/// again and again: rows recorded here can overlap.)
+fn check_new_times(here: &Db, had: &[Stretch], before: &BTreeMap<(i64, i64), i64>) {
+    let rows = here.timeline_rows(day(1), day(31)).unwrap();
+    assert_eq!(q(here, "SELECT COUNT(*) FROM SessionLogModels") as usize, rows.len());
+    assert!(had.iter().all(|r| rows.contains(r)), "a row was changed");
+    let after = app_hours(here);
+    let mut added: BTreeMap<(i64, i64), i64> = BTreeMap::new();
+    for r in rows.iter().filter(|r| !had.contains(r)) {
+        assert!(0 < r.used && r.used <= r.end - r.start && r.start / 3600 == (r.end - 1) / 3600, "{r:?}");
+        let over = rows.iter().filter(|o| *o != r && o.app == r.app && o.start < r.end && r.start < o.end);
+        assert_eq!(over.count(), 0, "{r:?} overlaps");
+        *added.entry((r.app, r.start / 3600 * 3600)).or_default() += r.used;
+    }
+    for (hour, used) in added {
+        let gain = after.get(&hour).unwrap_or(&0) - before.get(&hour).unwrap_or(&0);
+        assert!(used <= gain, "{hour:?}: {used} s in the timeline, but {gain} s of time");
+    }
+}
+
+/// `day app hh:mm:ss-hh:mm:ss used`, by start.
+fn times(db: &Db) -> String {
+    text(
+        db,
+        "SELECT group_concat(x, ', ') FROM (SELECT CAST(strftime('%d',s.Start,'unixepoch') AS INT)||' '||a.Name||' '||time(s.Start,'unixepoch')||'-'||time(s.Start+s.Seconds,'unixepoch')||' '||s.Used x
+         FROM SessionLogModels s JOIN AppModels a ON a.ID=s.AppModelID ORDER BY s.Start, a.Name)",
+    )
+}
+
+/// Use from a minute of the hour on.
+fn from(db: &Db, app: &str, d: u32, h: u32, minute: u32, secs: i64) {
+    db.ensure_app(app, "", "", "").unwrap();
+    assert!(db.record_app_duration(app, secs, day(d).and_hms_opt(h, minute, 0).unwrap()).unwrap());
 }
 
 /// Time with a window title; "" = other windows.
@@ -156,11 +207,32 @@ fn first_pair() -> (Db, Db) {
     (here, src)
 }
 
+/// Background time alone is a gain too, and is told apart from the screen time.
+#[test]
+fn background_time_is_added_up() {
+    let (here, src) = (pc("a"), old());
+    add(&here, "code", 5, 10, 1200);
+    here.record_background_duration("code", 3000, at(5, 10)).unwrap();
+    for (app, h) in [("code", 10), ("code", 11), ("music", 11)] {
+        src.ensure_app(app, "", "", "").unwrap();
+        src.record_background_duration(app, 1000, at(5, h)).unwrap();
+    }
+    let r = merge(&here, &src);
+    assert_eq!((r.added_seconds, r.added_side_seconds, r.added_days, r.changed), (0, 2600, 0, true), "600 to the full hour");
+    assert_eq!(slots(&here, "BackgroundLogModels"), "5.10 code 3600, 5.11 code 1000, 5.11 music 1000");
+    let r = merge(&here, &src);
+    assert_eq!((r.added_side_seconds, r.changed), (0, false));
+    // cleared here: it does not come back
+    here.clear_app(id(&here, "music"), None).unwrap();
+    settled(&here, &src);
+    assert_eq!(slots(&here, "BackgroundLogModels"), "5.10 code 3600, 5.11 code 1000");
+}
+
 #[test]
 fn time_is_added_up() {
     let (here, src) = first_pair();
     let r = merge(&here, &src);
-    assert_eq!((r.added_seconds, r.added_web_seconds, r.added_days), (2350, 290, 2));
+    assert_eq!((r.added_seconds, r.added_side_seconds, r.added_web_seconds, r.added_days), (2350, 3100, 290, 2));
     assert_eq!((r.new_apps, r.new_sites, r.skipped_rows), (1, 1, 5));
     assert_eq!((r.seen_before, r.own_backup, r.same_until), (false, false, None));
     assert_eq!(slots(&here, "HoursLogModels"), "5.10 chrome 750, 5.10 code 2100, 5.11 code 3600, 6.9 game 700");
@@ -940,6 +1012,84 @@ fn titles_never_exceed_the_time() {
             }
         }
     }
+}
+
+#[test]
+fn the_timeline_comes_with_the_time() {
+    let (here, src) = (pc("a"), pc("b"));
+    from(&here, "word", 5, 9, 0, 600);
+    from(&src, "chat", 5, 9, 5, 60);
+    from(&src, "word", 5, 9, 30, 300);
+    from(&src, "word", 6, 23, 50, 1200);
+    merge(&here, &src);
+    let all = "5 word 09:00:00-09:10:00 600, 5 chat 09:05:00-09:06:00 60, 5 word 09:30:00-09:35:00 300, 6 word 23:50:00-00:00:00 600, 7 word 00:00:00-00:10:00 600";
+    assert_eq!(times(&here), all);
+    settled(&here, &src);
+    assert_eq!(times(&here), all);
+
+    // An hour that is nearly full gets only what fits, the end of it.
+    let (here, src) = (pc("a"), pc("b"));
+    add(&here, "word", 5, 10, 3000);
+    from(&src, "word", 5, 10, 40, 1200);
+    assert_eq!(gain(&here, &src), 600);
+    assert_eq!(times(&here), "5 word 10:00:00-10:50:00 3000, 5 word 10:50:00-11:00:00 600");
+
+    // The same app on two computers at the same time: one row, though the hour has the time of both.
+    let (here, src) = (pc("a"), pc("b"));
+    from(&here, "word", 5, 10, 0, 1800);
+    from(&src, "word", 5, 10, 1, 1800);
+    assert_eq!(gain(&here, &src), 1800);
+    assert_eq!(times(&here), "5 word 10:00:00-10:30:00 1800, 5 word 10:30:00-10:31:00 60");
+
+    // 1.x has none, and it is no reason to lose what is here.
+    let (here, src) = (pc("a"), old());
+    from(&here, "word", 5, 10, 0, 60);
+    from(&src, "word", 5, 11, 0, 60);
+    assert_eq!(gain(&here, &src), 60);
+    assert_eq!(times(&here), "5 word 10:00:00-10:01:00 60");
+}
+
+/// Merged at 10:30, cleared here, and merged again at 11:00 from a computer that went on.
+#[test]
+fn a_cleared_timeline_stays_away() {
+    let (here, src) = (pc("a"), pc("b"));
+    from(&src, "word", 5, 10, 0, 1800);
+    merge(&here, &src);
+    here.clear_range_at(day(5), day(5), at(5, 11)).unwrap();
+    settled(&here, &src);
+    assert_eq!(times(&here), "");
+    from(&src, "word", 5, 10, 30, 1800);
+    assert_eq!(times(&src), "5 word 10:00:00-11:00:00 3600");
+    assert_eq!(gain(&here, &src), 1800);
+    assert_eq!(times(&here), "5 word 10:30:00-11:00:00 1800");
+    // only the timeline was deleted: the time was not, so nothing brings it back
+    here.clear_timeline().unwrap();
+    settled(&here, &src);
+    assert_eq!(times(&here), "");
+    // an own backup brings it back together with the time
+    let (here, backup) = (pc("a"), old());
+    from(&here, "word", 5, 10, 0, 1800);
+    copy_content(&here.conn(), &mut backup.conn()).unwrap();
+    here.clear_range_at(day(5), day(5), at(5, 11)).unwrap();
+    assert!(merge(&here, &backup).own_backup);
+    assert_eq!(times(&here), "5 word 10:00:00-10:30:00 1800");
+}
+
+/// Two apps there that are one here, and the other way round.
+#[test]
+fn the_timeline_of_merged_apps() {
+    let (here, src) = (pc("a"), pc("b"));
+    from(&here, "Telegram", 4, 9, 0, 60);
+    from(&here, "tg", 4, 10, 0, 60);
+    merge_apps(&here, "tg", "Telegram");
+    from(&src, "tg", 5, 10, 0, 1200);
+    from(&src, "Telegram", 5, 10, 10, 1200);
+    assert_eq!(gain(&here, &src), 2400);
+    assert_eq!(
+        times(&here),
+        "4 Telegram 09:00:00-09:01:00 60, 4 Telegram 10:00:00-10:01:00 60, 5 Telegram 10:00:00-10:10:00 600, 5 Telegram 10:10:00-10:30:00 1200"
+    );
+    settled(&here, &src);
 }
 
 // ------------------------------------------------------------------ merged apps (`app_merge.rs`)

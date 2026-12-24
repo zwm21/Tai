@@ -1,6 +1,7 @@
 // Overview bento (design/12-dense-varied.md §5): date windows + small series helpers (the data bundle is load.ts).
 // No focus data, no rings, no insight rules.
 import type { Bucket } from "../../lib/api";
+import { usageNow } from "../../lib/dayStart";
 import { addDays, parseYmd, today, weekStart, ymd } from "../../lib/time";
 
 /** day / week, or "range" = a custom range (§9.8.5 E: treated like the week view, generalised to `days.length` days) */
@@ -96,12 +97,12 @@ export function hourly(b: Bucket[]): number[] {
   return out;
 }
 /** Sum of hourly values before "now" (the current hour scaled by the minutes elapsed). */
-export function soFar(hours: number[], now = new Date()): number {
+export function soFar(hours: number[], now = usageNow()): number {
   const H = now.getHours();
   return sum(hours.slice(0, H)) + (hours[H] ?? 0) * (now.getMinutes() / 60);
 }
 /** Share of a usual day already behind us (live day), from a 24h profile; 1 when not live. */
-export function dayFraction(profile: number[], live: boolean, now = new Date()): number {
+export function dayFraction(profile: number[], live: boolean, now = usageNow()): number {
   if (!live) return 1;
   const all = sum(profile);
   if (!(all > 0)) return Math.min(1, (now.getHours() + now.getMinutes() / 60) / 24);

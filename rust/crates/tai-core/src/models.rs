@@ -131,8 +131,12 @@ impl AppUsage {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct IgnoredData {
+    /// With time in front or in the background.
     pub apps: usize,
+    /// Time in front.
     pub app_seconds: i64,
+    /// Background time: never added to the one above.
+    pub background_seconds: i64,
     pub sites: usize,
     pub site_seconds: i64,
     /// The URL ignore list has usable rules (sites are part of the clear).
@@ -167,7 +171,9 @@ pub struct AppClear {
     pub seconds: i64,
     /// Time credited through a 关联 group.
     pub link_seconds: i64,
-    /// Days with time.
+    /// Background time, see [`crate::background`].
+    pub background_seconds: i64,
+    /// Days with time in front.
     pub days: i64,
 }
 
@@ -228,6 +234,7 @@ pub struct CategoryTotal {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PageVisit {
+    pub id: i64,
     pub url: String,
     pub title: String,
     pub log_time: String,

@@ -1,0 +1,208 @@
+# 影音阅读 / Video, music & books. How a line is read: README.md in the folder above.
+
+[media.video apps]
+QQLive; QQLiveBrowser | 腾讯视频
+QyClient; QyPlayer; QiyiClient | iQIYI; 爱奇艺
+YoukuDesktop; YoukuClient; YoukuMediaCenter; youku | 优酷
+哔哩哔哩; bilibili; bilibili-desktop; PiliPlus | 哔哩哔哩漫游
+# Chinese video programs
+MgtvClient; 芒果TV; SHPlayer; SohuPlayer; Funshion; Kuaishou; MiguVideo; LetvClient; yangshipin
+| 搜狐影音; PPTV聚力; 1905电影网; 西瓜视频; 抖音; 好看视频; 咪咕视频; 乐视视频; 韩剧TV; 人人视频; 埋堆堆; 央视影音; 央视频; 云视听; 电视家; 双子星; 斗鱼视频; 全民K歌_video
+imgotv; SohuVA; PPLive; PPTV; ixigua; douyin
+kwai; CBox; TVBox | mgtv; 风行; 快手; 咪咕; acfun | need 芒果/mgtv/hunan/搜狐/sohu/pptv/pplive/风行/fun/1905/西瓜/ixigua/抖音/douyin/bytedance/字节/快手/kuaishou/好看/baidu/咪咕/migu/乐视/letv/韩剧/人人/埋堆/央视/cctv/cntv/电视/tvbox/youku/acfun/弹幕/双子
+PotPlayer; PotPlayerMini64; PotPlayerMini; PotPlayer64; PotPlayerMini64_*
+SkyboxVR; Whirligig | SKYBOX VR Player
+# Players and streaming services
+mpc-hc64; mpc-be64; mplayerc; KMPlayer; KMPlayer64; SMPlayer; 5KPlayer; BSPlayer; UMPlayer; MPlayer; PowerDVD; PowerDVD20; PowerDVD21; PowerDVD22
+PowerDVD23; TotalMedia; PlexMediaPlayer; Plex Media Server; JellyfinMediaPlayer; jellyfin; Emby.Theater; EmbyServer; Stremio; StormPlayer; BaoFeng
+xfplayer; splayer; QQPlayer; StellarPlayer; dandanplay; dandanplayw; Animeko; zyplayer; ZY Player; Netflix; YouTube; FreeTube; PrimeVideo; DisneyPlus
+Crunchyroll; Microsoft.Media.Player; Video.UI; wmplayer; QuickTimePlayer; realplay; RealTimes; zplayer; MediaPlayerClassic; ehshell
+MediaPortal; MediaMonkey_video; VidAngel; IPTVnator; DVBViewer
+| GOMPlayer; CyberLink Media Suite; PureCodec; Plex HTPC; Plex Media Player; Jellyfin Media Player; Emby Theater; Screenbox; 暴风影音; 迅雷影音; 迅雷看看; 影音先锋
+| 射手影音; QQ影音; 完美解码; 恒星播放器; 弹弹play; 小幻影视; YouTube TV; Prime Video; Amazon Prime Video; 动画疯; Movies & TV; Windows Media Player; Media Player
+| QuickTime Player; RealPlayer; DivX Player; Zoom Player; Light Alloy; ALLPlayer; Media Center; MyIPTV Player; ProgDVB; 影视大全; 泰捷视频
+vlc; mpv; mpvnet; mpc-hc; mpc-be; WinDVD; Kodi | mpv.net; Emby
+GOM; GOM64; Plex; Infuse; IINA; Storm; XMP; xfplay; Stellar; DAUM; ani; Kazumi; ZYFun; Hills; Disney+; Disney; Hulu; ABEMA; TVer; U-NEXT; Viki; WeTV; DivX; TVTest; EDCB | ImPlay; HBO Max; Max; Kodi TV; ProgTV; 云播 | need player/vlc/videolan/mpv/mpc/kmp/gom/smp/bs/power/cyberlink/dvd/total/plex/jelly/emby/stremio/kodi/infuse/implay/screenbox/iina/暴风/storm/迅雷/xunlei/先锋/xfplay/射手/splayer/qq/解码/恒星/stellar/dandan/弹弹/kikoplay/anime/ani/kazumi/zy/影视/hills/netflix/youtube/google/freetube/prime/amazon/disney/hulu/hbo/max/crunchy/abema/tver/next/動畫/动画/viki/tencent/microsoft/windows/quicktime/apple/real/divx/light/media/iptv/dvb/tv/云播/泰捷/plex, inc/plex inc/firecore/walt disney/tving
+# Short videos and short series
+hongguo-short-drama-desktop; ReelShort; DramaBox; TikTok
+| 红果免费短剧; 红果短剧; 河马剧场; 河马短剧; 星芽短剧; 星芽免费短剧; 繁花剧场; 快手极速版; 喜番; 喜番短剧; 九州短剧; 抖音极速版; 西瓜视频PC; 抖音火山版; 皮皮虾; 微视; 腾讯微视; 小影; 最右
+# Longer names that several products share
+Bahamut | | need 巴哈姆特/動畫/anime
+anich; animeflow; anymex; avbox; bilineo; baka mplayer; cattv; dartotsu; fluentfin; fladder; freebox; gridplayer; guoapp; hongguo-desktop
+hongguotv-desktop; hongguo-drama; hongguo-manju-desktop; hongguo-open-player; hongguo-player; hongguo-shortdramabox; hongguo-tv
+hongguo-desktop-companion; kawaii_player; kikoplay; madamiru; marco_movie; mpv-easy player; mpveasyadmin; mpvconfigurator; mpc-qt; mydouyin; nipaplay
+oneanime; open_tv; peekpro; pilinara; plezy; qmplay2; skytv; srcbox; switchfin; syncplay; terminusplayer; tsukimi; vacuumtube; vidzer; vision-desktop
+webhtv_pc; wiliwili; yaffplayer; 一个橙子pro工具箱
+| plexmediaserver; jellyfin server; hdhomerun; leawo blu-ray player; sky go; 小红书视频; 搜狐视频; 风行视频; 韩小圈; 人人影视; GridPlayer; BomiPlayer; NipaPlay; KikoPlay
+| Fred TV; WebHTV; VisionMPV; Syncplay; VacuumTube; 红果桌面; 番果; Fladder; Plezy; MPC-QT
+bomi; haruna; hayase; miru; guava; shiru; taiga | Haruna; Hayase; Miru; Shiru; Taiga | ask
+
+[media.video sites]
+youtube.com youtu.be youtube-nocookie.com youtubekids.com bilibili.com b23.tv acfun.cn iqiyi.com iq.com v.qq.com m.v.qq.com youku.com tudou.com
+mgtv.com le.com tv.sohu.com film.sohu.com pptv.com fun.tv 1905.com vip.1905.com ixigua.com haokan.baidu.com v.baidu.com miguvideo.com yangshipin.cn
+cctv.com tv.cctv.com cntv.cn cbox.cntv.cn cctv.cn kankan.com kankanews.com dianying.com douyin.com kuaishou.com tiktok.com vimeo.com dailymotion.com
+netflix.com disneyplus.com hotstar.com hulu.com max.com hbomax.com hbo.com primevideo.com tv.apple.com paramountplus.com peacocktv.com crunchyroll.com
+funimation.com viki.com viu.com wetv.vip pluto.tv tubi.tv plex.tv app.plex.tv jellyfin.org emby.media stremio.com roku.com sling.com fubo.tv dazn.com
+itv.com channel4.com abema.tv ani.gamer.com.tw nicovideo.jp unext.jp video.unext.jp tver.jp niconico.com fod.fujitv.co.jp rumble.com odysee.com
+bitchute.com streamable.com veoh.com rutube.ru ivi.ru kinopoisk.ru hd.kinopoisk.ru mubi.com criterionchannel.com nebula.tv curiositystream.tv
+movie.douban.com imdb.com themoviedb.org rottentomatoes.com letterboxd.com trakt.tv maoyan.com mtime.com justwatch.com thetvdb.com bangumi.tv bgm.tv
+chii.in anidb.net myanimelist.net anilist.co animate.tv dandanplay.com ddplay.com starwars.fandom.com harrypotter.fandom.com
+marvelcinematicuniverse.fandom.com memory-alpha.fandom.com gameofthrones.fandom.com south-park.fandom.com southpark.fandom.com disney.fandom.com
+spongebob.fandom.com avatar.fandom.com thehungergames.fandom.com miraculousladybug.fandom.com hazbinhotel.fandom.com doraemon.fandom.com
+kamenrider.fandom.com gundam.fandom.com kamenrider.huijiwiki.com luoxiaohei.huijiwiki.com zimuku.org zimuku.pub subhd.tv subhd.la opensubtitles.org
+opensubtitles.com subtitlecat.com search.bilibili.com space.bilibili.com t.bilibili.com bangumi.bilibili.com account.bilibili.com
+passport.bilibili.com so.youku.com v.youku.com so.iqiyi.com list.iqiyi.com m.douyin.com v.douyin.com iesdouyin.com v.kuaishou.com v.ixigua.com
+film.qq.com so.tv.sohu.com m.youtube.com accounts.youtube.com raiplay.it mediasetinfinity.mediaset.it nowtv.it nowtv.com atresplayer.com mitele.es
+movistarplus.es filmin.es filmaffinity.com france.tv tf1.fr 6play.fr m6.fr canalplus.com molotov.tv arte.tv allocine.fr senscritique.com
+programme-tv.net telerama.fr ardmediathek.de zdf.de joyn.de plus.rtl.de tvnow.de waipu.tv zattoo.com magenta.tv filmstarts.de moviepilot.de
+fernsehserien.de werstreamt.es tvspielfilm.de tvinfo.de hoerzu.de npo.nl npostart.nl npo3.nl kijk.nl videoland.com vtm.be streamz.be svtplay.se
+tv4play.se tv4.se viaplay.com viaplay.se viaplay.no viaplay.dk discoveryplus.com tv.nrk.no play.tv2.no play.tv2.dk areena.yle.fi ruutu.fi mtv.fi
+katsomo.fi player.pl vod.tvp.pl tvp.pl polsatboxgo.pl cda.pl filmweb.pl telemagazyn.pl ceskatelevize.cz iprima.cz nova.cz voyo.nova.cz csfd.cz csfd.sk
+mediaklikk.hu rtl.hu tv2play.hu port.hu mafab.hu antenaplay.ro protvplus.ro voyo.si voyo.rtl.hr hrti.hrt.hr hrt.hr ertflix.gr megatv.com alphatv.gr
+athinorama.gr blutv.com exxen.com puhutv.com gain.tv tabii.com beinconnect.com.tr showtv.com.tr atv.com.tr kanald.com.tr startv.com.tr beyazperde.com
+sinemalar.com start.ru okko.tv more.tv wink.ru premier.one kion.ru smotrim.ru tvigle.ru megogo.net sweet.tv kinoafisha.info film.ru afisha.ru
+vkvideo.ru globoplay.globo.com looke.com.br clarotvmais.com.br adorocinema.com vix.com cinepolis.com cinemex.com sensacine.com caracoltv.com
+canalrcn.com jiocinema.com jiohotstar.com zee5.com sonyliv.com mxplayer.in sunnxt.com aha.video tataplay.com airtelxstream.in erosnow.com hoichoi.tv
+toffeelive.com shahid.mbc.net shahid.net osn.com watchit.com starzplay.com aparat.com filimo.com namava.ir telewebion.com irib.ir namasha.com
+fptplay.vn vieon.vn galaxyplay.vn tv360.vn vtvgo.vn vidio.com mola.tv rctiplus.com visionplus.id trueid.net ch7.com one31.net iwanttfc.com
+astro.com.my sooka.my mewatch.sg toggle.sg mytvsuper.com viu.tv nowplayer.now.com now.com friday.tw video.friday.tw catchplay.com litv.tv
+hamivideo.hinet.net myvideo.net.tw kktv.me linetv.tw ofiii.com 4gtv.tv atmovies.com.tw movies.yahoo.com.tw vscinemas.com.tw showtimes.com.tw
+hkmovie6.com wmoov.com tving.com wavve.com watcha.com coupangplay.com serieson.naver.com tv.naver.com tv.kakao.com imbc.com sbs.co.kr kbs.co.kr
+jtbc.co.kr tvn.cjenm.com laftel.net cgv.co.kr megabox.co.kr lottecinema.co.kr hulu.jp video.dmm.com tv.dmm.com videomarket.jp lemino.docomo.ne.jp
+telasa.jp paravi.jp plus.nhk.jp nhk-ondemand.jp wowow.co.jp jcom.co.jp myjcom.jp skyperfectv.co.jp animestore.docomo.ne.jp b-ch.com anime.dmkt-sp.jp
+animatetimes.com annict.com anikore.jp filmarks.com eiga.com cinematoday.jp movie.walkerplus.com thetv.jp bangumi.org tv.yahoo.co.jp dimora.jp
+tv-tokyo.co.jp tv-asahi.co.jp ntv.co.jp tbs.co.jp fujitv.co.jp nhk.jp animationdigitalnetwork.com animationdigitalnetwork.fr hidive.com
+animenewsnetwork.com anime-planet.com livechart.me anichart.net kitsu.io kitsu.app shikimori.one shikimori.io cal.syoboi.jp retrocrush.tv tubitv.com
+therokuchannel.roku.com xumo.com play.xumo.com crackle.com popcornflix.com kanopy.com britbox.com acorn.tv amcplus.com starz.com showtime.com
+mgmplus.com philo.com directv.com stream.directv.com dish.com tv.youtube.com abc.com nbc.com cbs.com fox.com cwtv.com cc.com mtv.com bet.com vh1.com
+amc.com aetv.com syfy.com usanetwork.com bravotv.com tntdrama.com tbs.com hgtv.com tlc.com go.discovery.com discovery.com go.com! shudder.com vudu.com
+athome.fandango.com moviesanywhere.com redbox.com vevo.com funnyordie.com dropout.tv floatplane.com bilibili.tv triller.co likee.video kwai.com
+snackvideo.com sharechat.com coub.com 9now.com.au 7plus.com.au 10play.com.au 10.com.au iview.abc.net.au sbs.com.au stan.com.au binge.com.au
+foxtel.com.au kayosports.com.au tvnz.co.nz threenow.co.nz neontv.co.nz gem.cbc.ca crave.ca ctv.ca tou.tv ici.tou.tv noovo.ca citytv.com channel5.com
+my5.tv uktvplay.uktv.co.uk radiotimes.com tvguide.com tvguide.co.uk tvinsider.com tvmaze.com episodate.com simkl.com serializd.com reelgood.com
+tastedive.com flixpatrol.com boxofficemojo.com the-numbers.com rogerebert.com icheckmovies.com cinemagia.ro cinobo.com dramabox.com reelshort.com
+goodshort.com hongguoduanju.com novelquickapp.com mydramalist.com asianwiki.com kocowa.com ondemandkorea.com tvbanywhere.com tvb.com w.mgtv.com
+so.mgtv.com app.cctv.com cztv.com hunantv.com btime.com jstv.com gdtv.cn cbg.cn fjtv.net ahtv.cn sctv.com hebtv.com tvsou.com tvmao.com
+ help.netflix.com tvguia.es staseraintv.com tvazteca.com elcinema.com kino-teatr.ru tohotheater.jp unitedcinemas.jp mydramawave.com
+shortdramas.com videa.hu kino.mail.ru
+
+[media.live apps]
+# Live streams
+DouyuPC; DouyuLive; NeteaseCC; Chatterino; Streamlink; LiveBot; simple_live_app; AllLive; StreamKeeper
+| 斗鱼直播; HuyaClient; 虎牙直播; 企鹅电竞; 龙珠直播; 触手直播; cc直播; 网易CC; Streamlink Twitch GUI; Pure Live; Simple Live
+Huya | douyu
+YYLive; CC; CCMini; Twitch; DTV | 斗鱼; 虎牙; 战旗; Kick | need 斗鱼/douyu/虎牙/huya/yy/企鹅/龙珠/战旗/触手/cc/netease/网易/twitch/chatterino/streamlink/kick/live/直播
+
+[media.live sites]
+live.bilibili.com douyu.com huya.com yy.com live.douyin.com live.kuaishou.com cc.163.com egame.qq.com twitch.tv kick.com live.youtube.com trovo.live
+nimo.tv bigo.tv chzzk.naver.com sooplive.co.kr afreecatv.com sooplive.com showroom-live.com twitcasting.tv openrec.tv mildom.com zhibo8.com zhibo8.cc
+zhibo.tv live.acfun.cn inke.cn huajiao.com live.vhall.com vzan.com live.polyv.cn live.photoplus.cn yizhibo.com live.qq.com live.xiaohongshu.com
+v.douyu.com yuba.douyu.com yubam.douyu.com mgame.douyu.com wan.douyu.com v.huya.com blog.huya.com clips.twitch.tv player.twitch.tv m.twitch.tv
+dlive.tv caffeine.tv play.sooplive.co.kr live.nicovideo.jp whowatch.tv 17.live mirrativ.com live.line.me goodgame.ru live.vkvideo.ru vkplay.live
+live.vkplay.ru booyah.live rooter.gg look.163.com live.baidu.com pandalive.co.kr flextv.co.kr popkontv.com multitwitch.tv betterttv.com
+frankerfacez.com 7tv.app holodex.net vtbs.moe hololive.hololivepro.com hololivepro.com nijisanji.jp vspo.jp danmakus.com tango.me
+
+[media.music apps]
+cloudmusic; netease-cloud-music | 网易云音乐
+# Music and radio
+QQMusic; kwmusic; MiguMusic; SodaMusic; TTPlayer; Spotify; SpotifyWidgetProvider; spotube; AppleMusic; YouTube Music; youtube-music-desktop-app
+SoundCloud; Bandcamp; JioSaavn; foobar2000; foobar2000-x64; MusicBee; MediaMonkeyEngine; RoonServer; Audirvana; HQPlayer
+HQPlayer4Desktop; quodlibet; Rhythmbox; deadbeef; Museeks; Harmonoid; Feishin; Tauon Music Box; lx-music-desktop; MusicFree; Listen1
+YesPlayMusic; SPlayer_music; MusicPlayer2; Music.UI; Microsoft.ZuneMusic; 喜马拉雅; ximalaya; XimalayaPC; qingting; Audible; gPodder
+RadioBOSS; Radiolla; RadioSure; lyricify; LyricsX; BetterLyrics; BetterLyrics.WinUI3; Brain.fm
+| QQ音乐; 酷狗音乐; 酷我音乐; Migu Music; 咪咕音乐; 汽水音乐; Soda Music; 千千音乐; 千千静听; 虾米音乐; Apple Music; Amazon Music; YouTube Music Desktop App; youtube-music
+| ytmdesktop; LINE MUSIC; Yandex Music; MediaMonkey; Dopamine 3; Audirvana Studio; Media Center 31; Media Center 32; Media Center 33; Quod Libet
+| HyPlayer; 洛雪音乐助手; lx-music; 音乐标签; 全民K歌; 蜻蜓FM; 小宇宙; 懒人听书; 企鹅FM; 猫耳FM; Podcast Addict; Pocket Casts; Grover Podcast; TapinRadio; Screamer Radio
+| Last.fm Scrobbler; Lyricify Lite; Lyricify 4
+KuGou; KuGou8; kuwo; XiaMi; iTunes; KKBOX; JOOX; AIMP; aimp4; aimp3; XMPlay; WeSing | Qobuz; Deezer; winamp; WACUP
+soda; Tidal; Pandora; AWA; Gaana; Dopamine; JRiver; mc33; Neutron; Resonic; 1by1; Sonixd; Groove; Zune; lizhi; lrts; Radio; last.fm; Endel; Noisli; myNoise | 酷我; Яндекс Музыка; Roon; Amarok; Nuclear; Tauon; 唱吧; 荔枝; TuneIn; 潮汐 | need qq/tencent/腾讯/kugou/酷狗/kuwo/酷我/migu/咪咕/soda/汽水/千千/tt/xiami/虾米/spotify/spotube/apple/itunes/tidal/qobuz/deezer/amazon/youtube/pandora/sound/kkbox/joox/line/awa/yandex/яндекс/bandcamp/gaana/saavn/foobar/aimp/winamp/wacup/musicbee/mediamonkey/clementine/strawberry/dopamine/roon/audirvana/hq/jriver/media center/neutron/resonic/xmplay/quod/amarok/rhythm/dead/museeks/nuclear/harmonoid/feishin/sonixd/supersonic/tauon/music/音乐/歌/listen/groove/microsoft/zune/唱/喜马/ximalaya/荔枝/蜻蜓/宇宙/听书/fm/audible/podcast/pocket/overcast/radio/tune/last/lyric/潮汐/endel/noisli/brain/noise/pandora media/tidal music/aspiro/汽水音乐/bytedance/字节
+# Longer names that several products share
+Clementine; Strawberry; Supersonic; Overcast; Podcasts | | need music/clementine-player/audio/subsonic/dweymouth/apple/podcast/jonas
+algermusicplayer; anhe-player; any-listen; aonsoku; apprhyme; cyrene_music; easymusic; exfalso; fooyin; hydrogen music; jetaudio; jetcast
+kugouavaloniaplayer; listenmoeclient; litomusic; lynmusic; lyricify search; mellowplayer; melox-desktop; moekoe music; moosync; mstream
+music-dl-desktop; music-you; musicfox; musiclyricapp; musicpod; musikcube; mygo music; mygocloudmusic; navidrome; ncrust; netradio
+nuclear-music-player; onthespot; pano-scrobbler; pianobar; psysonic; qmmp; qplayer; qtunblockneteasemusic; r3play; r3playx; simpmusic; soundnode
+songloft_flutter; spotify-qt; spotiflac; spotify downloader; spytify; splayer-next; streamwriter; unblockneteasemusic; vuplayer; vutronmusic; winyl
+xc-music; xmusicdownloader; ytplayer; zxtune-qt
+| cyrenemusic; moekoemusic; nonsplayer; roonbridge; plexamp; pear desktop; musicfreedesktop; Hydrogen Music; JRiver Media Center; 酷狗概念版; SPlayer Next
+| Navidrome
+audacious; biu; elisa; exaile; kasts; kopuz; melodia; mra; musique; namida; noctis; nons; opal; psst | | ask
+
+[media.music sites]
+music.163.com y.qq.com kugou.com kuwo.cn music.migu.cn music.taihe.com qishui.douyin.com music.douyin.com? changba.com kg.qq.com ximalaya.com lizhi.fm
+qingting.fm xiaoyuzhoufm.com lrts.me missevan.com maoercn.com fm.missevan.com himalaya.com spotify.com open.spotify.com music.apple.com
+podcasts.apple.com music.youtube.com music.amazon.com tidal.com listen.tidal.com qobuz.com deezer.com pandora.com soundcloud.com bandcamp.com last.fm
+rateyourmusic.com genius.com azlyrics.com musixmatch.com discogs.com allmusic.com kkbox.com joox.com music.line.me awa.fm jiosaavn.com gaana.com
+boomplay.com anghami.com audiomack.com mixcloud.com tunein.com radio.garden iheart.com radio.net somafm.com di.fm pocketcasts.com podchaser.com
+listennotes.com overcast.fm castbox.fm audible.com audible.co.uk audible.co.jp librivox.org mynoise.net noisli.com lofi.cafe lofi.co
+musicforprogramming.net kuaiche.com radio.cn monster-siren.hypergryph.com kpop.fandom.com jpop.fandom.com vocaloid.fandom.com charts.spotify.com
+community.spotify.com support.spotify.com listen.moe spotify.link accounts.spotify.com music.yandex.ru music.yandex.com zvuk.com shazam.com
+soundhound.com songkick.com bandsintown.com setlist.fm whosampled.com songfacts.com letras.mus.br letras.com vagalume.com.br cifraclub.com.br
+cifraclub.com lyrics.com lyricstranslate.com lyricsmode.com metrolyrics.com paroles.net paroles-musique.com songtexte.com uta-net.com utamap.com
+j-lyric.net utaten.com petitlyrics.com mojim.com billboard-japan.com recochoku.jp mora.jp music.dmkt-sp.jp melon.com genie.co.kr bugs.co.kr
+music.bugs.co.kr vibe.naver.com music-flo.com circlechart.kr stationhead.com nhaccuatui.com zingmp3.vn resso.com wynk.in hungama.com raaga.com
+smule.com starmakerstudios.com weverse.io radio.de radio.fr radio.it radio.es radio.pl radio.at radioplayer.co.uk globalplayer.com radiko.jp
+streema.com onlineradiobox.com mytuner-radio.com live365.com siriusxm.com accuradio.com jango.com antenne.de ffn.de bigfm.de swr3.de rockantenne.de
+energy.de radiobob.de laut.fm nrj.fr skyrock.fm radiofrance.fr funradio.fr nostalgie.fr cheriefm.fr rtl2.fr los40.com cadena100.es cadenaser.com
+ivoox.com rtl.it deejay.it rds.it virginradio.it radioitalia.it rmf.fm rmfon.pl radiozet.pl eska.pl podbean.com spreaker.com anchor.fm buzzsprout.com
+transistor.fm simplecast.com acast.com player.fm podcastaddict.com stitcher.com audacy.com audible.de audible.fr audible.com.au audible.ca audible.in
+audible.it audible.es audiobooks.com nextory.com bookbeat.com libro.fm downpour.com hdtracks.com i.y.qq.com c.y.qq.com i2.y.qq.com y.music.163.com
+st.music.163.com m.music.migu.cn 5nd.com 9ku.com yinyuetai.com xiami.com indievox.com streetvoice.com streetvoice.cn douban.fm fm.douban.com
+music.douban.com erji.net headphoneclub.com albumoftheyear.org metal-archives.com radios.com.br
+
+[media.read apps]
+WeRead; WeChatReading; WXRead | 微信读书
+# E-book readers
+KindleForPC; calibre; ebook-viewer; Koodo Reader; NeatReader; EDRLab.ThoriumReader; Readest; Foliate; ereader; DigitalEditions; FBReader
+CoolReader; Bibliovore; Starrea; iReader; QDReader; fanqienovel; QQReader; zhuishushenqi; ReadCat; SodaReader; SSReader
+| Kindle for PC; calibre-ebook-viewer; koodo-reader; Neat Reader; Thorium Reader; Aquile Reader; Icecream Ebook Reader; Adobe Digital Editions
+| Google Play Books; Apple Books; 京东读书; 掌阅精选; 起点读书; 番茄小说; 七猫小说; 七猫免费小说; 书旗小说; 搜书吧; QQ阅读; 咪咕阅读; 网易蜗牛读书; 当当云阅读; 晋江小说阅读; 追书神器; 静读天下; Moon+ Reader; 开源阅读
+| 爱阅书香; 小说下载阅读器; 小说阅读器; 绿色小说阅读器; 飞卢小说; 长佩阅读; 蜘蛛阅读; 纵横小说; 微博读书; 有兔阅读; 藏书馆; 超星阅览器; 小黑阅读
+Kindle; cr3; JDRead
+Thorium; Freda; Nook; Librum; qidian; Fanqie; shuqi; legado; Reeden | Kobo; 掌阅; 多看; 得间; 阅读; 厚墨; 安读; 汇读 | need read/kindle/amazon/calibre/koodo/neat/thorium/edrlab/foliate/alexandria/aquile/freda/icecream/adobe/kobo/rakuten/nook/barnes/google/books/fb/librum/starrea/京东/jd/掌阅/起点/yuewen/阅/番茄/fanqie/七猫/书旗/搜书/咪咕/蜗牛/当当/多看/得间/晋江/追书/静读/legado/厚墨/安读/书香/小说/飞卢/长佩/蜘蛛/纵横/书/超星/ssreader/汇读/barnes & noble/起点读书/阅文/readium
+# Comic readers
+Tachidesk; Suwayomi-Launcher; Suwayomi; ComicRack; ComicRackCE; CDisplay; YACReader; YACReaderLibrary; HoneyView; Honeyview32; NeeView; MangaMeeya
+Mangayomi; Houdoku; Hakuneko; LANraragi; Tachiyomi; Pixeval; PixivBiu
+hydrus_client; GrabberX; imgbrd-grabber
+| Tachidesk-Sorayomi; CDisplayEx; BandiView; hakuneko-desktop; 哔哩哔哩漫画; 快看漫画; 腾讯动漫; 有妖气
+Mihon; Kavita; MComix; pixez | Komga
+Panels; Karen; Venera; Pixiv; Hydrus | Grabber | need mihon/tachi/suwayomi/komga/kavita/comic/cdisplay/yac/honey/bandi/neeview/manga/houdoku/haku/panels/lanraragi/漫/妖气/venera/pix/hydrus/grab
+# Longer names that several products share
+Alexandria | | need book/reader
+anx_reader; book searcher; bookxnotepro; calibre-portable; calibre-server; calibre-parallel; lrfviewer; cbconvert-gui; colortxt; comicenhancerpro
+comicsviewer; comigo-desktop; comigo-tray; fmd; fanqie-desktop; jane reader; k2pdfopt; kcc; kc2; kindle create; kotatsu-dl; kototoro; minimal-ereader
+pageedit; pipixiv; pagebypage; readaware; read-aware-desktop; startreader; suwayomi-jui; tanoshi; 哔哩哔哩漫画下载器; 阅竹
+| bookxnote; free manga downloader; kindle comic converter; kindle previewer; suwayomi-server; comicrack community edition; 当当读书; 番茄免费小说; 晋江文学城; 多看阅读
+| 樊登读书; 漫画人; 布卡漫画; 动漫之家; 熊猫看书; 百度阅读; BookxNote Pro; ReadAware; Anx Reader; ComicEnhancer Pro; Amazon Kindle; Kindle Comic Creator; Kindle Create; 彩读
+pansy | | ask
+
+[media.read sites]
+qidian.com jjwxc.net fanqienovel.com zongheng.com 17k.com qimao.com shuqi.com hongxiu.com xxsy.net yunqi.qq.com readnovel.com book.qq.com faloo.com
+ciweimao.com sfacg.com gongzicp.com linovel.net popo.tw penana.com weread.qq.com read.douban.com book.douban.com? read.amazon.com read.amazon.cn
+kindle.amazon.com ireader.com.cn zhangyue.com jdread.jd.com e.jd.com yuedu.163.com du.163.com snail.163.com wattpad.com archiveofourown.org
+fanfiction.net royalroad.com webnovel.com scribblehub.com wuxiaworld.com goodreads.com gutenberg.org standardebooks.org overdrive.com libbyapp.com
+hoopladigital.com kobo.com bookwalker.jp kakuyomu.jp syosetu.com ncode.syosetu.com aozora.gr.jp honto.jp alphapolis.co.jp estar.jp storytel.com
+everand.com inkitt.com tapas.io webtoons.com manga.bilibili.com ac.qq.com kuaikanmanhua.com u17.com manhuatai.com mkzhan.com zymk.cn
+mangaplus.shueisha.co.jp shonenjump.com viz.com comic-walker.com shonenjumpplus.com comic.naver.com page.kakao.com webtoon.kakao.com pixiv.net
+pixivision.net pixivcomic.net comic.pixiv.net ebook.hep.com.cn ssreader.com naruto.fandom.com onepiece.fandom.com dc.fandom.com marvel.fandom.com
+bleach.fandom.com dragonball.fandom.com jojo.fandom.com kimetsu-no-yaiba.fandom.com jujutsu-kaisen.fandom.com myheroacademia.fandom.com
+attackontitan.fandom.com hunterxhunter.fandom.com blackclover.fandom.com rezero.fandom.com mushokutensei.fandom.com lotr.fandom.com
+lordofthemysteries.fandom.com riordan.fandom.com toaru.huijiwiki.com asoiaf.huijiwiki.com lotr.huijiwiki.com santi.huijiwiki.com lgqm.huijiwiki.com
+jojo.huijiwiki.com yomou.syosetu.com mypage.syosetu.com zerochan.net safebooru.org e-shuushuu.net ridibooks.com piccoma.com mechacomic.jp cmoa.jp
+booklive.jp ebookjapan.yahoo.co.jp renta.papy.co.jp lezhin.com toptoon.com bomtoon.com toomics.com manta.net coolmic.me tappytoon.com series.naver.com
+novel.naver.com munpia.com novelpia.com joara.com millie.co.kr waka.vn mangatoon.mobi noveltoon.mobi babelnovel.com dreame.com goodnovel.com
+litnet.com author.today litres.ru mybook.ru bookmate.com books.yandex.ru ficbook.net fanfics.me livelib.ru labirint.ru fantlab.ru samlib.ru proza.ru
+stihi.ru remanga.org spiritfanfiction.com asianfanfics.com quotev.com fictionpress.com fimfiction.net spacebattles.com forums.spacebattles.com
+forums.sufficientvelocity.com sufficientvelocity.com questionablequesting.com mangaupdates.com comicvine.gamespot.com comics.org
+leagueofcomicgeeks.com marvel.com dc.com darkhorse.com imagecomics.com comixology.com globalcomix.com gocomics.com xkcd.com dilbert.com
+smbc-comics.com theoatmeal.com explainxkcd.com manga-news.com nautiljon.com glenat.com izneo.com bdgest.com bedetheque.com babelio.com lovelybooks.de
+mytolino.de skoobe.de onleihe.de legimi.pl legimi.com lubimyczytac.pl woblink.com thestorygraph.com app.thestorygraph.com librarything.com bookbub.com
+smashwords.com draft2digital.com leanpub.com manning.com oreilly.com learning.oreilly.com packtpub.com books.google.com books.google.com.hk
+bookwalker.com.tw bookwalker.com readmoo.com read.readmoo.com hyread.com.tw mojoin.com tongli.com.tw comico.jp comic-days.com
+pocket.shonenmagazine.com shonenmagazine.com sunday-webry.com ganganonline.com manga-one.com urasunday.com tonarinoyj.jp ynjn.jp yanmaga.jp
+bigcomicbros.net comic-action.com comic-gardo.com comic-fuz.com zebrack-comic.com zebrack-comic.shueisha.co.jp corocoro.jp seiga.nicovideo.jp
+manga.nicovideo.jp mangazenkan.com comicomi-studio.com bookmeter.com booklog.jp novelup.plus maho.jp berrys-cafe.jp no-ichigo.jp syosetu.org
+chuangshi.qq.com yuewen.com ihuaben.com tadu.com hongshu.com zhuishushenqi.com kujiang.com ciyuanji.com motie.com heiyan.com book.sfacg.com
+mm.sfacg.com m.sfacg.com boodo.qq.com manmanapp.com dongmanmanhua.cn kanman.com book.zongheng.com read.zongheng.com read.qidian.com book.qidian.com
+vipreader.qidian.com my.qidian.com m.qidian.com litmarket.ru ddnavi.com comic.k-manga.jp k-manga.jp bookpass.auone.jp postype.com avidreaders.ru
+book.dmm.com otwstatus.org

@@ -6,10 +6,11 @@
 // browser; right click = copy the link.
 import { computed, ref, watch } from "vue";
 import { t, tn } from "../../i18n";
+import { hourText, timeWord } from "../../i18n/fmt";
 import type { PageRow, PageSection } from "../../lib/api";
 import { api } from "../../lib/api";
 import { hideTip, showTip, tip, tipRow, tipSub, tipTitle } from "../../lib/charts";
-import { dur, md, ymdShort } from "../../lib/detail";
+import { dur, md, splitHour, ymdShort } from "../../lib/detail";
 import { fail, toast } from "../../lib/store";
 import { copyText, openMenu } from "../../lib/ui";
 import type { Sel } from "../../lib/time";
@@ -91,7 +92,7 @@ function visible(h: number) {
   return out;
 }
 const lastText = (p: PageRow, old: boolean) =>
-  props.sel.period === "day" && !old ? t("clock.h", { h: Number(p.last.slice(11, 13)) }) : ymdShort(p.last.slice(0, 10));
+  props.sel.period === "day" && !old ? hourText(splitHour(p.last).hour) : ymdShort(p.last.slice(0, 10));
 const tag = (p: PageRow) => (p.section.startsWith("@") ? labelOf(p.section) || p.section.slice(1) : "");
 
 const foot = computed(() => {
@@ -109,7 +110,7 @@ function hover(e: MouseEvent, p: PageRow, old: boolean) {
       tipTitle(p.title || p.url),
       tipRow(null, t(old ? "detail.pages.usedAll" : "detail.used.site"), dur(p.secs), { strong: true }),
       tipRow(null, t("detail.pages.hours"), t("detail.count", { n: p.hours })),
-      tipRow(null, t("detail.pages.last"), t("detail.pages.lastAt", { date: md(p.last.slice(0, 10)), time: p.last.slice(11, 16) })),
+      tipRow(null, t("detail.pages.last"), t("detail.pages.lastAt", { date: md(p.last.slice(0, 10)), time: timeWord(splitHour(p.last).hour) })),
       tipSub(p.url.length > 70 ? p.url.slice(0, 69) + "…" : p.url),
     ),
   );

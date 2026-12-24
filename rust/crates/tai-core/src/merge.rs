@@ -11,19 +11,22 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use anyhow::Result;
-use rusqlite::{params, params_from_iter, Connection};
+use rusqlite::{params, params_from_iter, Connection, OptionalExtension};
 use serde::Serialize;
 
 use crate::app_names::{find_app, Names};
 use crate::cat_add::{folders_of, Adder, NewCategory};
 use crate::ledger::{day_text, read_slots_as, slot_text, SlotItem, SlotKind, Slots, DAILY, SLOT_KINDS};
 use crate::rules::RuleKind;
+use crate::sort_log::{self, ItemKind};
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MergeReport {
-    /// App time without linked time.
+    /// App time without linked and background time.
     pub added_seconds: i64,
+    /// Those two.
+    pub added_side_seconds: i64,
     pub added_web_seconds: i64,
     /// Days with added app or website time.
     pub added_days: i64,
@@ -32,6 +35,8 @@ pub struct MergeReport {
     pub new_categories: i64,
     /// Rules and folders another category here has already.
     pub skipped_rules: i64,
+    /// Apps and websites Tai had sorted here that went to the category the user has chosen there.
+    pub replaced: i64,
     /// A backup of this very database.
     pub own_backup: bool,
     /// It was imported before.
@@ -80,12 +85,12 @@ pub(crate) fn merge_into(work: &mut Connection, src: &Connection) -> Result<Merg
     let mut rep = MergeReport::default();
     let before = tx.total_changes();
     let ids = Ids::match_up(&tx, src, &mut rep)?;
-    add_categories(&tx, src, &ids, &mut rep)?;
+    let own_backup = own_key(&tx)?.is_some_and(|k| own_key(src).is_ok_and(|s| s.as_ref() == Some(&k)));
+    add_categories(&tx, src, &ids, own_backup, &mut rep)?;
     rep.changed = tx.total_changes() > before;
 
     let theirs = Side::read(src, Some(&ids), &mut rep.skipped_rows)?;
     let here = Side::read(&tx, None, &mut 0)?;
-    let own_backup = matches!((here.current(), theirs.current()), (Some(a), Some(b)) if a.key == b.key);
     let mut m = Merge { tx: &tx, here, gains: vec![Slots::new(); SLOT_KINDS.len()] };
     if own_backup {
         rep.own_backup = true;
@@ -95,6 +100,7 @@ pub(crate) fn merge_into(work: &mut Connection, src: &Connection) -> Result<Merg
     }
     m.write_gains(&ids, &mut rep)?;
     crate::title_store::merge_titles(&tx, src, &ids.apps, &m.gains[hours()])?;
+    crate::timeline::merge_rows(&tx, src, &ids.apps, &m.gains[hours()])?;
     rep.written = tx.total_changes() > before;
     tx.commit()?;
     Ok(rep)
@@ -271,23 +277,40 @@ fn match_items(tx: &Connection, src: &Connection, table: &str, key: &str, fill: 
     Ok((map, new))
 }
 
-fn add_categories(tx: &Connection, src: &Connection, ids: &Ids, rep: &mut MergeReport) -> Result<()> {
+/// The key of the own stretch recording goes on in. Two databases with the same one are two states of one.
+fn own_key(c: &Connection) -> Result<Option<String>> {
+    Ok(c.query_row("SELECT Key FROM ImportSourceModels WHERE SinceDay IS NOT NULL ORDER BY ID DESC LIMIT 1", [], |r| r.get(0)).optional()?)
+}
+
+fn add_categories(tx: &Connection, src: &Connection, ids: &Ids, own_backup: bool, rep: &mut MergeReport) -> Result<()> {
     let mut to = Adder::new(tx)?;
+    to.keep_sorted = own_backup;
     let read = |kind: RuleKind| -> Result<HashMap<i64, NewCategory>> {
+        let mut classes = sort_log::made_classes(src, kind)?;
         let mut s = src.prepare(&format!("SELECT ID, COALESCE(Name,''), COALESCE(Color,''), COALESCE(IconFile,'') FROM {}", kind.categories()))?;
         let v = s
-            .query_map([], |r| Ok((r.get(0)?, NewCategory { name: r.get(1)?, color: r.get(2)?, icon_file: r.get(3)? })))?
+            .query_map([], |r| {
+                let (class, untouched) = classes.remove(&r.get(0)?).unwrap_or_default();
+                Ok((r.get(0)?, NewCategory { name: r.get(1)?, color: r.get(2)?, icon_file: r.get(3)?, class, untouched }))
+            })?
             .collect::<rusqlite::Result<_>>()?;
         Ok(v)
     };
     let app_cats = read(RuleKind::App)?;
     let site_cats = read(RuleKind::Site)?;
+    let sort = |to: &mut Adder, kind: ItemKind, there: i64, here: i64, cat: &NewCategory| -> Result<()> {
+        match sort_log::origin(src, kind, there)?.filter(|o| !o.by_hand) {
+            Some(o) => to.sort_as_there(kind, here, cat, &o).map(|_| ()),
+            None => to.sort(kind, here, cat).map(|_| ()),
+        }
+    };
     for (kind, cats, items) in [(RuleKind::App, &app_cats, &ids.apps), (RuleKind::Site, &site_cats, &ids.sites)] {
+        let item_kind = if kind == RuleKind::App { ItemKind::App } else { ItemKind::Site };
         let mut s = src.prepare(&format!("SELECT ID, CategoryID FROM {} WHERE COALESCE(CategoryID,0)<>0 ORDER BY ID", kind.items()))?;
         let mut rows = s.query([])?;
         while let Some(r) = rows.next()? {
             if let (Some(item), Some(cat)) = (items.get(&r.get(0)?), cats.get(&r.get(1)?)) {
-                to.sort(kind, *item, cat)?;
+                sort(&mut to, item_kind, r.get(0)?, *item, cat)?;
             }
         }
         let mut s = src.prepare("SELECT CategoryID, Pattern FROM CategoryRuleModels WHERE Kind=?1 ORDER BY ID")?;
@@ -319,10 +342,11 @@ fn add_categories(tx: &Connection, src: &Connection, ids: &Ids, rep: &mut MergeR
     let mut rows = s.query([])?;
     while let Some(r) = rows.next()? {
         if let (Some(site), Some(cat)) = (ids.sites.get(&r.get(0)?), app_cats.get(&r.get(1)?)) {
-            to.count_site_in(*site, cat)?;
+            sort(&mut to, ItemKind::Share, r.get(0)?, *site, cat)?;
         }
     }
-    (rep.new_categories, rep.skipped_rules) = (to.created as i64, to.skipped as i64);
+    to.finish()?;
+    (rep.new_categories, rep.skipped_rules, rep.replaced) = (to.created as i64, to.skipped as i64, to.replaced.len() as i64);
     Ok(())
 }
 
@@ -389,11 +413,6 @@ impl Side {
 
     fn own(&self, k: usize, slot: &Slot) -> i64 {
         (self.now(k, slot) - self.given(k, slot)).max(0)
-    }
-
-    /// The own stretch recording goes on in.
-    fn current(&self) -> Option<&SourceRow> {
-        self.sources.iter().rev().find(|s| s.since.is_some())
     }
 
     /// The own stretch a day belongs to.
@@ -763,6 +782,8 @@ impl Merge<'_> {
                 rep.added_seconds = added;
             } else if kind.of == SlotItem::Url {
                 rep.added_web_seconds = added;
+            } else if kind.id != 1 {
+                rep.added_side_seconds += added;
             }
             if kind.id == DAILY || kind.of == SlotItem::Url {
                 days.extend(gains.keys().map(day_of));

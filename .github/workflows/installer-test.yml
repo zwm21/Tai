@@ -1,0 +1,477 @@
+name: Installer test
+
+# The setup and the uninstaller with the real name Tai, on a machine that is thrown away afterwards. Started by hand.
+# Publishes nothing and needs no secrets; pictures of the windows and the logs are uploaded as an artifact.
+# The update from inside Tai is not tested here.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: installer-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  setup:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: rust/app/package-lock.json
+
+      - name: Install pinned toolchain
+        working-directory: rust
+        run: rustup toolchain install
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: 'rust -> target'
+
+      # The lockfile's resolved URLs point at a mirror; fetch from npmjs (same integrity hashes).
+      - name: Install frontend dependencies
+        working-directory: rust/app
+        env:
+          npm_config_registry: https://registry.npmjs.org/
+          npm_config_replace_registry_host: always
+        run: npm ci
+
+      # new.exe is above every published version. older.exe holds the same program in a setup with a lower version.
+      - name: Build two setups, get the published ones
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $in = "$env:RUNNER_TEMP/in"
+          New-Item -ItemType Directory -Force $in | Out-Null
+          foreach ($two in @(@('2.99.0', 'build', 'new'), @('2.6.5', 'bundle', 'older'))) {
+            $v, $what, $name = $two
+            node rust/scripts/set-version.mjs $v
+            Push-Location rust/app
+            npx tauri $what
+            Pop-Location
+            Copy-Item "rust/target/release/bundle/nsis/Tai_${v}_x64-setup.exe" "$in/$name.exe"
+          }
+          foreach ($v in '2.0.0', '2.1.0', '2.5.0', '2.7.0') {
+            Invoke-WebRequest "https://github.com/woijfwefw/Tai/releases/download/v$v/Tai_${v}_x64-setup.exe" -OutFile "$in/$v.exe"
+          }
+          Get-ChildItem $in | Format-Table Name, Length
+
+      - name: Test
+        shell: pwsh
+        timeout-minutes: 45
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (-not $env:GITHUB_ACTIONS) { throw 'Only on a GitHub machine: this installs, closes and removes Tai and deletes its records' }
+          $Name = 'Tai'
+          $Dir = "$env:LOCALAPPDATA\Tai"
+          $In = "$env:RUNNER_TEMP\in"
+          $Out = "$env:RUNNER_TEMP\out"
+          $New = '2.99.0'
+          $Older = '2.6.5'
+          $Published = '2.0.0', '2.1.0', '2.5.0', '2.7.0'
+          $Entry = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\$Name"
+          $RunKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+          $Folders = 'Data', 'AppIcons', 'WebFavicons', 'Log'
+          $Desktop = Join-Path ([Environment]::GetFolderPath('Desktop')) "$Name.lnk"
+          $StartMenu = Join-Path ([Environment]::GetFolderPath('Programs')) "$Name.lnk"
+          $script:Bad = 0
+          New-Item -ItemType Directory -Force $Out | Out-Null
+
+          Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing, System.Windows.Forms
+          Add-Type 'using System; using System.Runtime.InteropServices; public static class Win {
+            public struct Rect { public int L, T, R, B; }
+            [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out Rect r);
+            [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr dc, uint flags);
+            [DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr h, uint message, IntPtr w, IntPtr l);
+            [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+            [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+            [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out int id);
+            [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowTextW(IntPtr h, System.Text.StringBuilder s, int size);
+            [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowExW(IntPtr parent, IntPtr after, string c, string title); }'
+
+          function Is($what, $got, $want) {
+            if ("$got" -eq "$want") { "ok   ${what}: $got" } else { $script:Bad++; "BAD  ${what}: $got   wanted: $want" }
+          }
+          function Until($what, [scriptblock]$test, $seconds = 60) {
+            $end = (Get-Date).AddSeconds($seconds)
+            while (-not (& $test)) {
+              if ((Get-Date) -gt $end) { throw "not within $seconds s: $what" }
+              Start-Sleep -Milliseconds 250
+            }
+          }
+          function Go($exe, $arguments) { Start-Process $exe $arguments -PassThru }
+          function Code($process) {
+            if (-not $process.WaitForExit(120000)) { throw "still running: $($process.ProcessName)" }
+            $process.ExitCode
+          }
+          function Silent($exe, $arguments) { Code (Go $exe $arguments) }
+
+          # ---- Tai
+          function Tais { @(Get-Process | Where-Object Path -eq "$Dir\tai-app.exe") }
+          function Version { (Get-Item "$Dir\tai-app.exe").VersionInfo.FileVersion -replace '^(\d+\.\d+\.\d+).*', '$1' }
+          function Listed { (Get-ItemProperty $Entry -ErrorAction SilentlyContinue).DisplayVersion }
+          function Autostart { (Get-ItemProperty $RunKey -ErrorAction SilentlyContinue).$Name }
+          function Log { (Get-ChildItem "$Dir\Log\*.log" -ErrorAction SilentlyContinue | Get-Content) -join "`n" }
+          function Stop-Tai {
+            Tais | Stop-Process -Force
+            Until 'Tai has ended' { (Tais).Count -eq 0 }
+          }
+          function Start-Tai {
+            Go "$Dir\tai-app.exe" '--selfStart' | Out-Null
+            Until 'Tai has started' { (Test-Path "$Dir\Data\data.db") -and (Log) -match 'Tai \S+ starting' }
+            Start-Sleep 5
+          }
+          function Sql($query) { python -I -c "import sqlite3, sys; c = sqlite3.connect(sys.argv[1]); print(*(r[0] for r in c.execute(sys.argv[2]))); c.commit()" "$Dir\Data\data.db" $query }
+          $Record = "SELECT sum(d.Time) FROM DailyLogModels d JOIN AppModels a ON a.ID = d.AppModelID WHERE a.Name = 'setup-test'"
+
+          function Wipe {
+            Stop-Tai
+            if (Test-Path "$Dir\uninstall.exe") {
+              Go "$Dir\uninstall.exe" '/S /DELETEAPPDATA' | Out-Null
+              Until 'uninstalled' { -not (Test-Path $Entry) -and -not (Test-Path "$Dir\uninstall.exe") }
+              Start-Sleep 1
+            }
+            Remove-Item $Dir -Recurse -Force -ErrorAction SilentlyContinue
+            Remove-ItemProperty $RunKey $Name -ErrorAction SilentlyContinue
+            Remove-Item $Desktop -ErrorAction SilentlyContinue
+          }
+          # A Tai that has been in use: settings, a database with a record, a file of the test in every folder
+          function Prepare($setup) {
+            Wipe
+            foreach ($f in $Folders) { New-Item -ItemType Directory -Force "$Dir\$f" | Out-Null }
+            '{"General":{"Language":"en","CheckUpdateOnStart":false,"IsStartupShowMainWindow":false,"IsStartatboot":true},"Behavior":{"IsTitleNoticeShown":true}}' | Set-Content "$Dir\Data\AppConfig.json"
+            '{"state":"dismissed"}' | Set-Content "$Dir\Data\legacy-import.json"
+            Is 'installed before' (Silent "$In\$setup.exe" '/S') 0
+            Start-Tai
+            Stop-Tai
+            Remove-Item "$Dir\Log\*", "$Dir\Data\running.flag" -ErrorAction SilentlyContinue
+            Sql "INSERT INTO AppModels (Name, File) VALUES ('setup-test', 'C:\setup-test.exe')" | Out-Null
+            Sql "INSERT INTO DailyLogModels (Date, Time, AppModelID) SELECT '2026-12-01 00:00:00', 3600, ID FROM AppModels WHERE Name = 'setup-test'" | Out-Null
+            foreach ($f in $Folders) { "keep $f" | Set-Content "$Dir\$f\keep.txt" }
+            'not from Tai' | Set-Content "$Dir\mine.txt"
+            Remove-Item $Desktop -ErrorAction SilentlyContinue
+            Set-ItemProperty $RunKey $Name "`"$Dir\tai-app.exe`" --selfStart"
+          }
+          function Kept {
+            Is 'files kept' (($Folders | Where-Object { (Get-Content "$Dir\$_\keep.txt" -ErrorAction SilentlyContinue) -eq "keep $_" }) -join ' ') ($Folders -join ' ')
+            Is 'record kept' (Sql $Record) 3600
+          }
+          function Shortcut($file) { (New-Object -ComObject WScript.Shell).CreateShortcut($file) }
+          function Installed($version) {
+            Is 'Windows lists' (Listed) $version
+            Is 'nothing left over' (@(Get-ChildItem $Dir -Filter '*.new.exe').Name -join ' ') ''
+          }
+
+          # ---- the window. Buttons are found by their names through UI Automation, like a screen reader does
+          function Theme($light) { Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize' AppsUseLightTheme $light -Type DWord }
+          # Not by MainWindowTitle of the process: that can be a window of the input method
+          function Window($title) {
+            $h = [IntPtr]::Zero
+            while (($h = [Win]::FindWindowExW([IntPtr]::Zero, $h, '#32770', [NullString]::Value)) -ne [IntPtr]::Zero) {
+              $text = New-Object Text.StringBuilder 200
+              [Win]::GetWindowTextW($h, $text, 200) | Out-Null
+              if ([Win]::IsWindowVisible($h) -and "$text" -like $title) { return $h }
+            }
+          }
+          function Shot($h, $file) {
+            $r = New-Object Win+Rect
+            [Win]::GetWindowRect($h, [ref]$r) | Out-Null
+            $b = New-Object Drawing.Bitmap ($r.R - $r.L), ($r.B - $r.T)
+            $g = [Drawing.Graphics]::FromImage($b)
+            $dc = $g.GetHdc()
+            [Win]::PrintWindow($h, $dc, 2) | Out-Null
+            $g.ReleaseHdc($dc)
+            $b.Save("$Out\$file.png")
+          }
+          function Screen($file) {
+            $s = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $b = New-Object Drawing.Bitmap $s.Width, $s.Height
+            [Drawing.Graphics]::FromImage($b).CopyFromScreen(0, 0, 0, 0, $b.Size)
+            $b.Save("$Out\$file.png")
+          }
+          # Wait for the page with this button, take a picture, press the button. The X of the title bar is a "Close" too, but
+          # of no window class.
+          function Press($button, $file, $window = 'Setup', [switch]$stays) { # stays: a tick box, the page does not change
+            $script:Found = $null
+            Until "button '$button'" {
+              $script:Hwnd = Window "$Name $window*"
+              if (-not $script:Hwnd) { return $false }
+              try {
+                $all = [Windows.Automation.AutomationElement]::FromHandle($script:Hwnd).FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition)
+                $script:Found = $all | Where-Object { $_.Current.ClassName -eq 'Button' -and $_.Current.Name -eq $button -and $_.Current.IsEnabled } | Select-Object -First 1
+              } catch { return $false } # the page changes just now
+              [bool]$script:Found
+            }
+            Start-Sleep -Milliseconds 300
+            if ($file) { Shot $script:Hwnd $file }
+            # BM_CLICK: PowerShell 7 has no Invoke pattern for the buttons of Windows. It can get lost when the window is not the
+            # active one (Microsoft says so; a mouse activates the window first). Then the button is still there: once more.
+            $h = [IntPtr]$script:Found.Current.NativeWindowHandle
+            foreach ($try in 1..3) {
+              $front = [Win]::GetForegroundWindow() -eq $script:Hwnd
+              [Win]::PostMessageW($h, 0xF5, 0, 0) | Out-Null
+              if ($stays) { return }
+              $end = (Get-Date).AddSeconds(5)
+              while ([Win]::IsWindowVisible($h) -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 100 }
+              if (-not [Win]::IsWindowVisible($h)) { return }
+              "note: '$button' did nothing, window in front: $front"
+            }
+          }
+
+          function Case($title, [scriptblock]$body) {
+            "::group::$title"
+            $before = $script:Bad
+            try { & $body } catch {
+              $script:Bad++
+              "BAD  $_"
+              $_.ScriptStackTrace
+              try { Screen "stuck_$($title -replace '\W+', '_')" } catch { "no picture: $_" }
+              if ($h = Window "$Name *") {
+                $id = 0
+                [Win]::GetWindowThreadProcessId($h, [ref]$id) | Out-Null
+                Stop-Process -Id $id -Force
+              }
+            }
+            if ($script:Bad -gt $before) { Copy-Item "$Dir\Log" "$Out\log_$($title -replace '\W+', '_')" -Recurse -ErrorAction SilentlyContinue }
+            '::endgroup::'
+            "$(if ($script:Bad -gt $before) { 'BAD' } else { 'ok ' })  $title"
+          }
+
+          # ---- over every published version
+          foreach ($from in $Published) {
+            foreach ($running in $true, $false) {
+              foreach ($how in 'silent', 'passive', 'window') {
+                $state = if ($running) { 'running' } else { 'closed' }
+                Case "$from to new, $how, Tai $state" {
+                  Prepare $from
+                  Is 'version before' (Version) $from
+                  if ($running) { Start-Tai }
+                  $file = "update_${from}_$state"
+                  if ($how -eq 'silent') {
+                    Is 'exit code' (Silent "$In\new.exe" '/S') 0
+                    $want = [int]$running
+                  } elseif ($how -eq 'passive') {
+                    New-Item -ItemType Directory "$Dir\Data\update-tmp" | Out-Null
+                    $p = Go "$In\new.exe" '/P /UPDATE /R'
+                    Until 'setup-started' { Test-Path "$Dir\Data\update-tmp\setup-started" } 15
+                    Is 'exit code' (Code $p) 0
+                    $want = 1
+                  } else {
+                    Theme ([int]$running)
+                    $p = Go "$In\new.exe" '/NCRC'
+                    Press 'Update' "${file}_1"
+                    if ($running) { Press 'Close' "${file}_2" } else { Press "Open $Name" "${file}_2" }
+                    Is 'exit code' (Code $p) 0
+                    $want = 1
+                  }
+                  if ($want) { Until 'the new Tai runs' { (Log) -match "Tai $([regex]::Escape($New)) starting" } }
+                  Start-Sleep 3
+                  Is 'Tai runs' (Tais).Count $want
+                  Is 'version' (Version) $New
+                  Installed $New
+                  Kept
+                  Is 'starts with Windows' (Autostart) "`"$Dir\tai-app.exe`" --selfStart"
+                  Is 'deleted shortcut stays away' (Test-Path $Desktop) $false
+                  if ($running) { Is 'the old Tai ended by itself' ((Log) -match 'Tai exited') $true }
+                  Is 'no unclean end' ((Log) -match 'did not exit cleanly') $false
+                }
+              }
+            }
+          }
+
+          # ---- the rest, once
+          $last = $Published[-1]
+          Case 'first installation, silent' {
+            Wipe
+            Is 'exit code' (Silent "$In\new.exe" '/S') 0
+            Installed $New
+            Is 'start menu' (Shortcut $StartMenu).TargetPath "$Dir\tai-app.exe"
+            Is 'Tai runs' (Tais).Count 0
+            Start-Tai
+            Is 'Tai starts' (Tais).Count 1
+          }
+          Case 'first installation, window' {
+            Wipe
+            Theme 1
+            $p = Go "$In\new.exe" '/NCRC'
+            Until 'the window' { Window "$Name Setup*" }
+            Start-Sleep 1
+            Screen 'screen_first'
+            Press 'Install' 'first_1'
+            Press 'Close' 'first_2'
+            Is 'exit code' (Code $p) 0
+            Installed $New
+            Is 'shortcut on the desktop' (Test-Path $Desktop) $true
+          }
+          Case 'same version' {
+            Prepare 'new'
+            $p = Go "$In\new.exe" '/NCRC'
+            Press 'Reinstall' 'same'
+            Press 'Close'
+            Is 'exit code' (Code $p) 0
+            Installed $New
+            Kept
+          }
+          Case 'older setup' {
+            Prepare 'new'
+            $p = Go "$In\older.exe" '/NCRC'
+            Press 'Cancel' 'older_1'
+            Is 'exit code after Cancel' (Code $p) 1
+            Installed $New
+            $p = Go "$In\older.exe" '/NCRC'
+            Press 'Install the older one anyway'
+            Press 'Close' 'older_2'
+            Is 'exit code' (Code $p) 0
+            Installed $Older
+            Kept
+          }
+          Case 'program in use by another one' {
+            Prepare $last
+            $lock = [IO.File]::Open("$Dir\tai-app.exe", 'Open', 'Read', 'Read')
+            try {
+              Is 'exit code, silent' (Silent "$In\new.exe" '/S') 2
+              $p = Go "$In\new.exe" '/NCRC'
+              Press 'Update'
+              Press 'Close' 'failed'
+              Is 'exit code, window' (Code $p) 2
+            } finally { $lock.Close() }
+            Is 'version' (Version) $last
+            Installed $last
+            Kept
+            Start-Tai
+            Is 'the old Tai starts' (Tais).Count 1
+          }
+          Case 'program read by another one while Tai runs' {
+            Prepare $last
+            $reader = Go 'powershell' "-NoProfile -Command `"`$f = [IO.File]::Open('$Dir\tai-app.exe', 'Open', 'Read', 'Read'); Start-Sleep 900`""
+            try {
+              Until 'the other program has the file' { try { [IO.File]::Open("$Dir\tai-app.exe", 'Open', 'Write', 'ReadWrite').Close(); $false } catch { $true } }
+              Start-Tai
+              Is 'exit code, silent' (Silent "$In\new.exe" '/S') 2
+              Is 'the other program runs on' (-not $reader.HasExited) $true
+              Is 'the old Tai ended by itself' ((Log) -match 'Tai exited') $true
+              Until 'the old Tai runs again' { (Tais).Count -eq 1 }
+              Start-Sleep 5
+              $p = Go "$In\new.exe" '/NCRC'
+              Press 'Update'
+              Press 'Close' 'read_by_another'
+              Is 'exit code, window' (Code $p) 2
+              Is 'the other program runs on' (-not $reader.HasExited) $true
+              Until 'the old Tai runs again' { (Tais).Count -eq 1 }
+            } finally { if (-not $reader.HasExited) { $reader.Kill() } }
+            Is 'version' (Version) $last
+            Installed $last
+            Kept
+            Is 'no unclean end' ((Log) -match 'did not exit cleanly') $false
+            Is 'exit code afterwards' (Silent "$In\new.exe" '/S') 0
+            Installed $New
+          }
+          Case 'uninstall, keep the records, install again' {
+            Prepare 'new'
+            $link = Shortcut $Desktop
+            $link.TargetPath = "$Dir\tai-app.exe"
+            $link.Save()
+            Is 'shortcut on the desktop' (Test-Path $Desktop) $true
+            Start-Tai
+            Go "$Dir\uninstall.exe" '/NCRC' | Out-Null
+            Press 'Uninstall' 'uninstall_1' 'Uninstall'
+            Press 'Close' 'uninstall_2' 'Uninstall'
+            Is 'Tai runs' (Tais).Count 0
+            Is 'program' (Test-Path "$Dir\tai-app.exe") $false
+            Is 'Windows lists' (Listed) ''
+            Is 'starts with Windows' (Autostart) ''
+            Is 'start menu' (Test-Path $StartMenu) $false
+            Is 'shortcut on the desktop' (Test-Path $Desktop) $false
+            Kept
+            Is 'installed again' (Silent "$In\new.exe" '/S') 0
+            Installed $New
+            Kept
+          }
+          Case 'uninstall, delete the records' {
+            Prepare 'new'
+            Go "$Dir\uninstall.exe" '/NCRC' | Out-Null
+            Press 'Also delete my records, settings and backups in this folder' '' 'Uninstall' -stays
+            Press 'Uninstall' 'uninstall_3' 'Uninstall'
+            Press 'Close' 'uninstall_4' 'Uninstall'
+            Is 'only the foreign file stays' (@(Get-ChildItem $Dir -Force -ErrorAction SilentlyContinue).Name -join ' ') 'mine.txt'
+            Is 'start menu' (Test-Path $StartMenu) $false
+          }
+          Case 'the folder is a link to another one' {
+            Wipe
+            $real = "$Dir-real"
+            New-Item -ItemType Directory $real | Out-Null
+            New-Item -ItemType Junction $Dir -Target $real | Out-Null
+            Is 'exit code' (Silent "$In\new.exe" '/S') 0
+            New-Item -ItemType Directory "$Dir\Data" | Out-Null
+            'records' | Set-Content "$Dir\Data\data.db"
+            Go "$Dir\uninstall.exe" '/S' | Out-Null
+            Until 'uninstalled' { -not (Test-Path $Entry) -and -not (Test-Path "$real\uninstall.exe") }
+            Start-Sleep 2
+            Is 'the link stays' (Get-Item $Dir -ErrorAction SilentlyContinue).LinkType 'Junction'
+            Is 'installed again' (Silent "$In\new.exe" '/S') 0
+            Is 'beside the records' ((Test-Path "$real\tai-app.exe") -and (Get-Content "$real\Data\data.db") -eq 'records') $true
+            Wipe
+            Remove-Item $real -Recurse -Force
+          }
+          Case 'Tai 1.x is in the default folder' {
+            Wipe
+            New-Item -ItemType Directory "$Dir\Data" | Out-Null
+            'program' | Set-Content "$Dir\$Name.exe"
+            'records' | Set-Content "$Dir\Data\data.db"
+            Is 'exit code' (Silent "$In\new.exe" '/S') 0
+            Is 'in a folder of its own' (Test-Path "$Dir\$Name\tai-app.exe") $true
+            Is 'the folder of 1.x' ((Get-ChildItem $Dir | Sort-Object Name).Name -join ' ') "Data $Name $Name.exe"
+            $old = $Dir
+            $script:Dir = "$Dir\$Name"
+            try { Wipe } finally { $script:Dir = $old }
+            Is 'records of 1.x' (Get-Content "$Dir\Data\data.db") 'records'
+            Wipe
+          }
+          Case 'full disk' {
+            Wipe
+            $home1 = $Dir
+            $disk = "$env:RUNNER_TEMP\small.vhdx"
+            "create vdisk file=`"$disk`" maximum=100 type=expandable", 'attach vdisk', 'create partition primary', 'format fs=ntfs quick', 'assign letter=V' | Set-Content "$env:RUNNER_TEMP\disk.txt"
+            diskpart /s "$env:RUNNER_TEMP\disk.txt" | Out-Null
+            Until 'the small disk' { Test-Path 'V:\' }
+            Is 'installed before' (Silent "$In\$last.exe" '/S /D=V:\Tai') 0
+            $script:Dir = 'V:\Tai'
+            try {
+              fsutil file createnew V:\fill ([IO.DriveInfo]::new('V').AvailableFreeSpace - 10MB) | Out-Null
+              Is 'exit code, silent' (Silent "$In\new.exe" '/S') 2
+              $p = Go "$In\new.exe" '/NCRC'
+              Press 'Update'
+              Press 'Close' 'full'
+              Is 'exit code, window' (Code $p) 2
+              Is 'version' (Version) $last
+              Installed $last
+              # The program is gone, by an antivirus for example, and cannot be put back: Tai can still be uninstalled
+              Remove-Item V:\Tai\tai-app.exe
+              fsutil file createnew V:\fill2 ([IO.DriveInfo]::new('V').AvailableFreeSpace - 10MB) | Out-Null
+              Is 'exit code without a program' (Silent "$In\new.exe" '/S') 2
+              Is 'uninstaller' (Test-Path V:\Tai\uninstall.exe) $true
+              Installed $last
+              Remove-Item V:\fill, V:\fill2
+              Is 'exit code with room' (Silent "$In\new.exe" '/S') 0
+              Installed $New
+              Wipe
+            } finally { $script:Dir = $home1 }
+          }
+          Wipe
+
+          if ($script:Bad) { "$script:Bad BAD"; exit 1 }
+          'all ok'
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: installer-test
+          path: ${{ runner.temp }}/out
+          if-no-files-found: ignore

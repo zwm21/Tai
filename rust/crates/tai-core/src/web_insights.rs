@@ -13,6 +13,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::db::{fmt_dt, parse_dt, Db};
 use crate::models::*;
+use crate::store::HOUR_CAP;
+use crate::usage_days::{usage_in, usage_sql};
+use crate::web::web_hours_capped;
 
 fn ds(d: NaiveDate) -> String {
     fmt_dt(d.and_hms_opt(0, 0, 0).expect("midnight"))
@@ -215,9 +218,13 @@ fn row_app(r: &Row, at: usize) -> rusqlite::Result<App> {
 /// several rows for the same (UrlId, LogTime) (its find-or-insert ran unsynchronised on the
 /// thread pool) and 0-second rows; merging/dropping them here keeps visit counts honest while
 /// seconds still match `web_totals`/`site_usage`. Binds `?1`/`?2` = range bounds.
-const VISITS: &str = "SELECT UrlId, LogTime, MAX(SiteId) SiteId, SUM(COALESCE(Duration,0)) secs
-     FROM WebBrowseLogModels WHERE LogTime>=?1 AND LogTime<=?2
-     GROUP BY UrlId, LogTime HAVING SUM(COALESCE(Duration,0)) > 0";
+fn visits() -> String {
+    format!(
+        "SELECT UrlId, LogTime, MAX(SiteId) SiteId, SUM(COALESCE(Duration,0)) secs FROM WebBrowseLogModels WHERE {}
+         GROUP BY UrlId, LogTime HAVING SUM(COALESCE(Duration,0)) > 0",
+        usage_in("LogTime")
+    )
+}
 
 fn day_count(start: NaiveDate, end: NaiveDate) -> usize {
     if end < start {
@@ -228,19 +235,21 @@ fn day_count(start: NaiveDate, end: NaiveDate) -> usize {
 }
 
 impl Db {
-    /// `(LogTime, seconds, visits)` per hour bucket in range (see [`VISITS`]).
+    /// `(LogTime, seconds, visits)` per hour bucket in range (see [`visits`]).
     fn web_hour_buckets(&self, start: NaiveDate, end: NaiveDate) -> Result<Vec<(chrono::NaiveDateTime, i64, i64)>> {
         let c = self.conn();
-        // Same result as `SELECT LogTime, SUM(secs), COUNT(*) FROM ({VISITS}) GROUP BY LogTime` but in one
+        // Same result as `SELECT LogTime, SUM(secs), COUNT(*) FROM (visits) GROUP BY LogTime` but in one
         // pass over the covering time index (2-3x faster on years of data): durations are never negative
         // (the writer drops `seconds <= 0` and C# never wrote negatives), so a (page, hour) group has
         // > 0 seconds exactly when one of its rows does.
-        let mut s = c.prepare(
+        let mut s = c.prepare(&format!(
             // seconds capped per clock hour across all sites, like `web_totals` (#252)
-            "SELECT LogTime, MIN(SUM(COALESCE(Duration,0)), 3600), COUNT(DISTINCT CASE WHEN Duration > 0 THEN UrlId END)
-             FROM WebBrowseLogModels WHERE LogTime>=?1 AND LogTime<=?2
+            "SELECT {}, MIN(SUM(COALESCE(Duration,0)), {HOUR_CAP}), COUNT(DISTINCT CASE WHEN Duration > 0 THEN UrlId END)
+             FROM WebBrowseLogModels WHERE {}
              GROUP BY LogTime HAVING SUM(COALESCE(Duration,0)) > 0",
-        )?;
+            usage_sql("LogTime"),
+            usage_in("LogTime")
+        ))?;
         let mut rows = s.query(params![ds(start), de(end)])?;
         let mut out = Vec::new();
         while let Some(r) = rows.next()? {
@@ -276,7 +285,7 @@ impl Db {
             })
             .collect();
         let c = self.conn();
-        let mut s = c.prepare(&format!("SELECT secs, COUNT(*) FROM ({VISITS}) GROUP BY secs"))?;
+        let mut s = c.prepare(&format!("SELECT secs, COUNT(*) FROM ({}) GROUP BY secs", visits()))?;
         let mut rows = s.query(params![ds(start), de(end)])?;
         while let Some(r) = rows.next()? {
             let dur: i64 = r.get::<_, i64>(0)?.max(0);
@@ -291,27 +300,30 @@ impl Db {
     /// Pages (URLs) with the most seconds in range.
     pub fn top_pages(&self, start: NaiveDate, end: NaiveDate, limit: usize) -> Result<Vec<TopPage>> {
         let c = self.conn();
-        // Two phases instead of aggregating every (page, hour) visit of the range (see [`VISITS`]):
+        // Two phases instead of aggregating every (page, hour) visit of the range (see [`visits`]):
         // 1. seconds per page from the covering time index; keep pages whose seconds reach the
         //    `limit`-th largest (ties kept so the `last` tie-break below still sees them);
         // 2. site / visits / last visit only for those candidates via `idx_weblog_url_time`.
-        // Equivalent to the VISITS-based query because durations are never negative and a URL
+        // Equivalent to a query over [`visits`] because durations are never negative and a URL
         // always maps to one site (same domain).
-        let mut s = c.prepare(
+        let mut s = c.prepare(&format!(
             "WITH sums AS (
                SELECT UrlId, SUM(COALESCE(Duration,0)) secs FROM WebBrowseLogModels
-               WHERE LogTime>=?1 AND LogTime<=?2 GROUP BY UrlId HAVING SUM(COALESCE(Duration,0)) > 0),
+               WHERE {} GROUP BY UrlId HAVING SUM(COALESCE(Duration,0)) > 0),
              t AS (
-               SELECT l.UrlId, MAX(l.SiteId) site, s.secs, COUNT(DISTINCT l.LogTime) visits, MAX(l.LogTime) last
+               SELECT l.UrlId, MAX(l.SiteId) site, s.secs, COUNT(DISTINCT l.LogTime) visits, {} last
                FROM sums s JOIN WebBrowseLogModels l
-                 ON l.UrlId=s.UrlId AND l.LogTime>=?1 AND l.LogTime<=?2 AND l.Duration > 0
+                 ON l.UrlId=s.UrlId AND {} AND l.Duration > 0
                WHERE s.secs >= COALESCE((SELECT secs FROM sums ORDER BY secs DESC LIMIT 1 OFFSET ?3 - 1), 0)
                GROUP BY l.UrlId)
              SELECT u.Url, u.Title, t.site, s.Domain, s.IconFile, u.IconFile, t.secs, t.visits, t.last FROM t
              JOIN WebUrlModels u ON u.ID=t.UrlId
              LEFT JOIN WebSiteModels s ON s.ID=t.site
              ORDER BY t.secs DESC, t.last DESC, t.UrlId LIMIT ?3",
-        )?;
+            usage_in("LogTime"),
+            usage_sql("MAX(l.LogTime)"),
+            usage_in("l.LogTime")
+        ))?;
         let v = s
             .query_map(params![ds(start), de(end), limit as i64], |r| {
                 let site_icon = r.get::<_, Option<String>>(4)?.unwrap_or_default();
@@ -337,7 +349,7 @@ impl Db {
         // Only the seconds are needed; `web_totals` also counts distinct sites/pages (2 temp b-trees).
         // Capped per clock hour like `web_totals` (#252).
         let web_seconds: i64 = c.query_row(
-            &format!("SELECT COALESCE(SUM(secs),0) FROM ({})", crate::web::WEB_HOURS_CAPPED),
+            &format!("SELECT COALESCE(SUM(secs),0) FROM ({})", web_hours_capped()),
             params![ds(start), de(end)],
             |r| r.get(0),
         )?;
@@ -377,8 +389,10 @@ impl Db {
         {
             let c = self.conn();
             let mut s = c.prepare(&format!(
-                "SELECT SiteId, LogTime, MIN(SUM(COALESCE(Duration,0)), 3600) FROM WebBrowseLogModels
-                 WHERE LogTime>=?1 AND LogTime<=?2 AND SiteId IN ({ids}) GROUP BY SiteId, LogTime"
+                "SELECT SiteId, {}, MIN(SUM(COALESCE(Duration,0)), {HOUR_CAP}) FROM WebBrowseLogModels
+                 WHERE {} AND SiteId IN ({ids}) GROUP BY SiteId, LogTime",
+                usage_sql("LogTime"),
+                usage_in("LogTime")
             ))?;
             let mut rows = s.query(params![ds(start), de(end)])?;
             // Rows come ordered by (SiteId, LogTime): up to 24 consecutive rows share a day, so
@@ -406,7 +420,7 @@ impl Db {
             .collect())
     }
 
-    /// Visit history newest first (see [`VISITS`]): one row per (page, clock hour) with > 0
+    /// Visit history newest first (see [`visits`]): one row per (page, clock hour) with > 0
     /// seconds, ordered by hour desc then page id desc (newer pages first), paged by
     /// `limit`/`offset`. Walks the covering time index in order, so a page costs
     /// O(offset + limit) rows; `total` is one extra index-only count.
@@ -414,25 +428,30 @@ impl Db {
         let (a, b) = (ds(start), de(end));
         let c = self.conn();
         let total: i64 = c.query_row(
-            "SELECT COUNT(*) FROM (SELECT 1 FROM WebBrowseLogModels WHERE LogTime>=?1 AND LogTime<=?2
-               GROUP BY LogTime, UrlId HAVING SUM(COALESCE(Duration,0)) > 0)",
+            &format!(
+                "SELECT COUNT(*) FROM (SELECT 1 FROM WebBrowseLogModels WHERE {}
+                   GROUP BY LogTime, UrlId HAVING SUM(COALESCE(Duration,0)) > 0)",
+                usage_in("LogTime")
+            ),
             params![a, b],
             |r| r.get(0),
         )?;
         if limit == 0 || offset as i64 >= total {
             return Ok(WebHistory { total, rows: Vec::new() });
         }
-        let mut s = c.prepare(
-            "SELECT v.LogTime, v.secs, u.Url, u.Title, v.site, s.Domain, s.Title, s.Alias, s.IconFile, u.IconFile,
+        let mut s = c.prepare(&format!(
+            "SELECT {}, v.secs, u.Url, u.Title, v.site, s.Domain, s.Title, s.Alias, s.IconFile, u.IconFile,
                     s.CategoryID
              FROM (SELECT LogTime, UrlId, MAX(SiteId) site, SUM(COALESCE(Duration,0)) secs FROM WebBrowseLogModels
-                   WHERE LogTime>=?1 AND LogTime<=?2
+                   WHERE {}
                    GROUP BY LogTime, UrlId HAVING SUM(COALESCE(Duration,0)) > 0
                    ORDER BY LogTime DESC, UrlId DESC LIMIT ?3 OFFSET ?4) v
              LEFT JOIN WebUrlModels u ON u.ID=v.UrlId
              LEFT JOIN WebSiteModels s ON s.ID=v.site
              ORDER BY v.LogTime DESC, v.UrlId DESC",
-        )?;
+            usage_sql("v.LogTime"),
+            usage_in("LogTime")
+        ))?;
         let txt = |r: &Row, i: usize| -> rusqlite::Result<String> { Ok(r.get::<_, Option<String>>(i)?.unwrap_or_default()) };
         let rows = s
             .query_map(params![a, b, limit as i64, offset as i64], |r| {
@@ -462,8 +481,10 @@ impl Db {
         let ids = ids.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
         let c = self.conn();
         let mut s = c.prepare(&format!(
-            "SELECT SiteId, LogTime, MIN(SUM(COALESCE(Duration,0)), 3600) FROM WebBrowseLogModels
-             WHERE LogTime>=?1 AND LogTime<=?2 AND SiteId IN ({ids}) GROUP BY SiteId, LogTime"
+            "SELECT SiteId, {}, MIN(SUM(COALESCE(Duration,0)), {HOUR_CAP}) FROM WebBrowseLogModels
+             WHERE {} AND SiteId IN ({ids}) GROUP BY SiteId, LogTime",
+            usage_sql("LogTime"),
+            usage_in("LogTime")
         ))?;
         let v = s
             .query_map(params![ds(start), de(end)], |r| {
@@ -520,7 +541,7 @@ impl Db {
         let mut totals = vec![0i64; n];
         {
             let c = self.conn();
-            let mut s = c.prepare(crate::web::WEB_HOURS_CAPPED)?;
+            let mut s = c.prepare(&web_hours_capped())?;
             let mut rows = s.query(params![ds(start), de(end)])?;
             while let Some(r) = rows.next()? {
                 let t = r.get::<_, Option<String>>(0)?.unwrap_or_default();

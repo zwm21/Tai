@@ -1,0 +1,169 @@
+# Inputs and the expected result of the look-up. Fields are separated by tabs.
+#   app       file name, full path, description, product name, company, action, class
+#   site      host, action, class
+#   category  class, set, singles separated by spaces, id of the category that shows it
+# The action is apply, suggest or none; none has an empty class. tools/check.py runs them, and so do the tests of the Rust part.
+# 1. A clear name
+app	WINWORD	C:\Program Files\Microsoft Office\root\Office16\WINWORD.EXE	Microsoft Word	Microsoft Office	Microsoft Corporation	apply	office.docs
+app	winword					apply	office.docs
+app	Code	C:\Users\Li\AppData\Local\Programs\Microsoft VS Code\Code.exe	Visual Studio Code	Visual Studio Code	Microsoft Corporation	apply	dev.code
+app	chrome.exe	C:\Program Files\Google\Chrome\Application\chrome.exe	Google Chrome	Google Chrome	Google LLC	apply	web.browser
+app	WeChat	C:\Program Files\Tencent\WeChat\WeChat.exe	微信	微信	Tencent	apply	comm.chat
+app	Weixin					apply	comm.chat
+app	微信开发者工具					apply	dev.code
+app	Visual Studio Code					apply	dev.code
+app	notepad++	C:\Program Files\Notepad++\notepad++.exe	Notepad++	Notepad++	Don HO don.h@free.fr	apply	dev.code
+app	cs2	D:\SteamLibrary\steamapps\common\Counter-Strike Global Offensive\game\bin\win64\cs2.exe	Counter-Strike 2		Valve	apply	game.play
+app	mathematica					apply	dev.data
+# A clear name wins over the folder of a launcher and over the installer words
+app	blender	D:\SteamLibrary\steamapps\common\Blender\blender.exe	Blender	Blender	Blender Foundation	apply	design.3d
+app	blender	D:\SteamLibrary\steamapps\common\Another Folder\blender.exe				apply	design.3d
+app	Aseprite	D:\SteamLibrary\steamapps\common\Aseprite\Aseprite.exe				apply	design.image
+app	SteamworksPatchMyPC	D:\SteamLibrary\steamapps\common\x\SteamworksPatchMyPC.exe				apply	game.play
+app	geek	D:\Tools\geek.exe	Geek Uninstaller	Geek Uninstaller	Geek Unlimited	apply	system.os
+app	GeekUninstaller	D:\Tools\GeekUninstaller.exe				apply	system.os
+# 2. Installers and updaters
+app	Update	C:\Users\Li\AppData\Local\Something\Update.exe				none	
+app	WeChatSetup	D:\Downloads\WeChatSetup.exe	微信安装程序	微信	Tencent	none	
+app	python-3.13.1-amd64	D:\Downloads\python-3.13.1-amd64.exe	Python 3.13.1 (64-bit)	Python 3.13.1 (64-bit)	Python Software Foundation	none	
+app	Some-App-2.4.1-win-x64	D:\Downloads\Some-App-2.4.1-win-x64.exe				none	
+app	unins000	C:\Program Files\Something\unins000.exe				none	
+app	setup	D:\SteamLibrary\steamapps\common\Some Game\setup.exe				none	
+app	zoom	D:\Downloads\zoom.exe	Zoom Installer	Zoom Installer	Zoom Video Communications, Inc.	none	
+# 3. The folder of a launcher
+app	SomeGame	D:\SteamLibrary\steamapps\common\Some Game\SomeGame.exe				apply	game.play
+app	SomeGame	d:/steamlibrary/steamapps/common/some game/SomeGame.exe				apply	game.play
+app	shadow	D:\SteamLibrary\steamapps\common\Shadow Tactics\shadow.exe				apply	game.play
+app	Leonardo	D:\SteamLibrary\steamapps\common\Some Game\Leonardo.exe				apply	game.play
+app	Leonardo	D:\SteamLibrary\steamapps\common\Leonardo\Leonardo.exe	Leonardo - Drawing application	Leonardo	Getting Tail	apply	design.image
+app	vrdashboard	D:\SteamLibrary\steamapps\common\SteamVR\bin\win64\vrdashboard.exe	SteamVR Dashboard		Valve	apply	game.hub
+app	SomeGame	C:\Program Files\Epic Games\SomeGame\Binaries\SomeGame.exe				apply	game.play
+app	Something	C:\Program Files\Epic Games\Launcher\Portal\Something.exe				none	
+app	Something	C:\Program Files\Epic Games\RealityScan_2.0\Something.exe				none	
+app	Something	C:\Program Files\Epic Games\TwinmotionPresenter\Something.exe				none	
+app	gamelaunchhelper	C:\XboxGames\Some Game\Content\gamelaunchhelper.exe				apply	game.play
+app	steamapps	D:\steamapps.exe				none	
+# 4. A short or shared name with a second fact
+app	rstudio	C:\Program Files\RStudio\rstudio.exe	RStudio	RStudio	Posit Software, PBC	apply	dev.data
+app	rstudio	C:\Program Files\R-Studio\rstudio.exe	R-Studio	R-Studio	R-Tools Technology Inc.	apply	system.os
+app	et	C:\Program Files\Kingsoft\WPS Office\12.1.0\office6\et.exe	WPS Spreadsheets	WPS Office	Zhuhai Kingsoft Office Software Co.,Ltd	apply	office.docs
+app	vlc	C:\Program Files\VideoLAN\VLC\vlc.exe	VLC media player	VLC media player	VideoLAN	apply	media.video
+app	signal	C:\Users\Li\AppData\Local\Programs\signal-desktop\Signal.exe	Signal	Signal	Signal Messenger, LLC	apply	comm.chat
+app	signal	D:\Tools\Signal.exe	Signal	Signal		suggest	comm.chat
+app	EA	C:\Program Files\Electronic Arts\EA Desktop\EA Desktop\EA.exe				apply	game.hub
+app	EA	C:\Sparx Systems\EA.exe	Enterprise Architect			apply	dev.code
+# The start of a name
+app	rufus-4.6p	D:\Tools\rufus-4.6p.exe	Rufus	Rufus	Akeo Consulting	apply	system.os
+app	NFS25	D:\Games\NFS25.exe				apply	game.play
+app	GTJ2099					apply	design.cad
+# What proves nothing: the name itself, the file name in the path, the name of the user
+app	rstudio	C:\Program Files\RStudio\rstudio.exe	RStudio	RStudio		suggest	dev.data
+app	rstudio					suggest	dev.data
+app	rstudio64	D:\r-tools\rstudio64.exe				apply	system.os
+app	plex	D:\Tools\plex.exe				suggest	media.video
+app	plex	D:\Tools\Media Player\plex.exe				apply	media.video
+app	jd	C:\Users\Taobao\Desktop\jd.exe				suggest	life.shop
+app	PAGES	D:\apple.exe				suggest	office.docs
+# 5. The name of a known product: only suggested
+app	launcher42	D:\x\launcher42.exe	Visual Studio Code			suggest	dev.code
+app	launcher42	D:\x\launcher42.exe		微信	Tencent	suggest	comm.chat
+app	launcher42	D:\x\launcher42.exe	Adobe Photoshop 2025 (64-bit)			suggest	design.image
+app	launcher42	D:\x\launcher42.exe	A program nobody knows	Something	Somebody	none	
+# 6. A short name and nothing else
+app	Zoom					suggest	comm.meet
+app	EA					suggest	game.hub
+# 7. The Unreal Engine
+app	Unknown-Win64-Shipping	D:\Games\Unknown\Binaries\Win64\Unknown-Win64-Shipping.exe				suggest	game.play
+app	Unknown-WinGDK-Shipping					suggest	game.play
+# Nothing
+app	javaw	C:\Program Files\Java\jre\bin\javaw.exe	Java(TM) Platform SE binary	Java(TM) Platform SE 8	Oracle Corporation	none	
+app	SomethingNobodyKnows					none	
+# Websites: the domain itself, phones, languages, sign-in
+site	github.com	apply	dev.docs
+site	www.github.com	apply	dev.docs
+site	GitHub.com	apply	dev.docs
+site	github.com:443	apply	dev.docs
+site	github.com.	apply	dev.docs
+site	bilibili.com	apply	media.video
+site	m.bilibili.com	apply	media.video
+site	passport.jd.com	apply	life.shop
+site	en.zhihu.com	apply	social.feed
+# A sub-domain with an entry of its own
+site	member.bilibili.com	apply	office.publish
+site	live.bilibili.com	apply	media.live
+site	mail.163.com	apply	comm.mail
+site	mp.weixin.qq.com	apply	social.news
+site	project.feishu.cn	apply	office.manage
+# Other sub-domains are suggested, or applied where all do the same
+site	something.bilibili.com	suggest	media.video
+site	a.b.jd.com	suggest	life.shop
+site	somecompany.feishu.cn	apply	comm.work
+site	ja.wikipedia.org	apply	learn.ref
+site	us02web.zoom.us	apply	comm.meet
+site	some.town.gov.cn	apply	life.gov
+site	store.steampowered.com	apply	game.hub
+site	partner.steampowered.com	suggest	game.hub
+site	platgit.mihoyo.com	suggest	game.play
+site	minecraft.fandom.com	apply	game.info
+site	starwars.fandom.com	apply	media.video
+site	something.fandom.com	suggest	game.info
+site	family.microsoft.com	apply	system.util
+# Public bodies and schools
+site	x.gov.in	apply	life.gov
+site	some.school.edu.cn	suggest	learn.course
+site	www.some.ac.uk	suggest	learn.course
+# Sport, betting, homes, cars, health
+site	nba.com	apply	social.sport
+site	bet365.com	apply	game.bet
+site	lianjia.com	apply	life.home
+site	m.autohome.com.cn	apply	life.auto
+site	dxy.com	apply	life.health
+# Adult sites and programs; sites with adult pages among many others
+site	pornhub.com	apply	adult.video
+site	cn.pornhub.com	apply	adult.video
+site	e-hentai.org	apply	adult.comic
+site	dlsite.com	apply	adult.game
+site	pixiv.net	apply	media.read
+app	JMComic					apply	adult.comic
+# Hosting: only the start page
+site	lofter.com	apply	social.feed
+site	www.lofter.com	apply	social.feed
+site	wordpress.com	apply	office.publish
+site	somebody.wordpress.com	none	
+site	somebody.lofter.com	none	
+site	somebody.github.io	none	
+site	somebody.blogspot.com	none	
+# First words of a host
+site	jobs.bytedance.com	apply	life.job
+site	jobs.example.com	suggest	life.job
+site	seller.example.com	suggest	office.shop
+site	jobs.github.com	suggest	life.job
+site	mail.example.com	suggest	comm.mail
+site	seller-us.example.com	suggest	office.shop
+site	git.example.co.uk	suggest	dev.docs
+site	intranet.github.com	none	
+site	a.corp.example.com	none	
+site	mail.com	apply	comm.mail
+# No names
+site	localhost	none	
+site	192.168.1.1	none	
+site	192.168.1.1:8080	none	
+site	[::1]	none	
+site	[fe80::1]:3000	none	
+site	nas	none	
+site	example.com	none	
+site	notgithub.com	none	
+# Classes and categories
+category	dev.code	general		dev
+category	dev.code	simple		work
+category	finance.market	general		finance
+category	finance.market	simple		life
+category	finance.market	simple	finance.market	finance.market
+category	finance.bank	simple	finance.market	life
+category	adult.video	general		adult
+category	adult.video	simple		leisure
+category	social.sport	simple		life
+category	social.sport	general	life.shop social.sport	social.sport
+category	life.shop	simple	life.shop	life.shop
+category	design.live	general	dev.ops make.av	make.av
+category	design.av	simple	make.av design.image	make.av

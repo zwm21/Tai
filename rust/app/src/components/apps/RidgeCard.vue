@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 一天里几点用 (design 14 §3, mock fgen.py ridge()): one ridge per top item (smoothed 24-hour profile, seconds per
 // recorded day), names in a 92 px left gutter, `平均/天 · 这天` values in a right gutter. Peak = dot + `17 点`, drawn
-// after every ridge so no fill covers them. 0–6 shaded `夜里`. Window §7.4: 日/周/自定义 ≤ 31 天 → 30 / 90 recorded days
+// after every ridge so no fill covers them. 0–6 on the clock shaded `夜里`. Window §7.4: 日/周/自定义 ≤ 31 天 → 30 / 90 recorded days
 // ending at the period end (yesterday while live); 月/年/长自定义 → the period, one value column.
 import { computed, ref } from "vue";
 import { useRouter } from "vue-router";
@@ -9,9 +9,11 @@ import AppIcon from "../AppIcon.vue";
 import Segmented from "../ui/Segmented.vue";
 import ChartShell from "./ChartShell.vue";
 import { t as tx, tn } from "../../i18n";
+import { dayAxis, hourText } from "../../i18n/fmt";
 import { api, type CatalogKind } from "../../lib/api";
 import { chartWindow, durShort } from "../../lib/catalog";
 import { hideTip, showTip, tip, tipIconTitle, tipRow, tipSub } from "../../lib/charts";
+import { clockHour, nightHours } from "../../lib/dayStart";
 import { itemColor } from "../../lib/iconColor";
 import { state } from "../../lib/store";
 import type { Sel } from "../../lib/time";
@@ -78,7 +80,10 @@ const desc = computed(() => tx("apps.ridge.desc", { period: winIn.value }));
 const GL = 92;
 const AXH = 16;
 type Part = "morning" | "afternoon" | "evening" | "night";
-const part = (pk: number): Part => (pk >= 6 && pk < 12 ? "morning" : pk >= 12 && pk < 18 ? "afternoon" : pk >= 18 && pk < 23 ? "evening" : "night");
+function part(pk: number): Part {
+  const h = clockHour(pk);
+  return h >= 6 && h < 12 ? "morning" : h >= 12 && h < 18 ? "afternoon" : h >= 18 && h < 23 ? "evening" : "night";
+}
 
 function layout(pw: number, ph: number) {
   const rows = data.value?.rows ?? [];
@@ -133,8 +138,9 @@ function layout(pw: number, ph: number) {
     };
   });
   const ticks: { x: number; t: string; end: boolean }[] = [];
-  for (let h = 0; h <= 24; h += plotW > 300 ? 3 : 6) ticks.push({ x: xh(h), t: h < 24 ? String(h) : tx("clock.h", { h }), end: h === 24 });
-  return { ridges, ticks, plotW, xh, RH, spc, GR };
+  for (let h = 0; h <= 24; h += plotW > 300 ? 3 : 6) ticks.push({ x: xh(h), t: dayAxis(h), end: h === 24 });
+  const nights = nightHours().map(([a, b]) => ({ x: xh(a), w: xh(b) - xh(a) }));
+  return { ridges, ticks, nights, plotW, xh, RH, spc, GR };
 }
 
 const foot = computed(() => {
@@ -174,7 +180,7 @@ function onMove(ev: MouseEvent, L: ReturnType<typeof layout>) {
     ev,
     tip(
       tipIconTitle(g.r.item.name, g.r.item.iconFile, props.kind),
-      tipRow(g.c, tx("apps.ridge.tip.hour", { h }), durShort(g.r.hours[h]), { strong: true }),
+      tipRow(g.c, tx("apps.ridge.tip.hour", { at: hourText(h) }), durShort(g.r.hours[h]), { strong: true }),
       tipRow(null, tx("apps.ridge.tip.day"), durShort(g.r.avg), { muted: true }),
       tipSub(tx("apps.ridge.tip.window", { period: winWord.value })),
     ),
@@ -199,12 +205,12 @@ function onClick(ev: MouseEvent, L: ReturnType<typeof layout>) {
       <template v-else-if="data">
         <template v-for="L in [layout(w, h)]" :key="'l'">
           <svg class="rd" :width="w" :height="h" @mousemove="onMove($event, L)" @mouseleave="hideTip" @click="onClick($event, L)">
-            <rect :x="L.xh(0)" y="0" :width="L.xh(6) - L.xh(0)" :height="h - AXH" class="night" />
+            <rect v-for="q in L.nights" :key="q.x" :x="q.x" y="0" :width="q.w" :height="h - AXH" class="night" />
             <template v-for="t in L.ticks" :key="t.x">
               <line :x1="t.x" :x2="t.x" y1="0" :y2="h - AXH" class="vgrid" />
               <text class="ax" :x="t.x" :y="h - 4" :text-anchor="t.end ? 'end' : 'middle'">{{ t.t }}</text>
             </template>
-            <text class="ax" :x="L.xh(3)" y="10" text-anchor="middle">{{ tx("apps.ridge.night") }}</text>
+            <text class="ax" :x="L.nights[0].x + L.nights[0].w / 2" y="10" text-anchor="middle">{{ tx("apps.ridge.night") }}</text>
             <template v-if="showCur">
               <text class="ax" :x="w - 52" y="2" text-anchor="end">{{ tx("apps.ridge.avg") }}</text>
               <text class="ax" :x="w" y="2" text-anchor="end">{{ curHead }}</text>
@@ -219,7 +225,7 @@ function onClick(ev: MouseEvent, L: ReturnType<typeof layout>) {
               </template>
               <text v-else class="rv" :x="w" :y="g.base - 4" text-anchor="end"><tspan class="b">{{ g.avg }}</tspan><tspan class="m">{{ tx("apps.ridge.perDay") }}</tspan></text>
             </g>
-            <text v-for="g in L.ridges" :key="'p' + g.r.item.id" class="pk halo" :x="g.lx" :y="g.py - 3" :text-anchor="g.anchor">{{ tx("clock.h", { h: g.pk }) }}</text>
+            <text v-for="g in L.ridges" :key="'p' + g.r.item.id" class="pk halo" :x="g.lx" :y="g.py - 3" :text-anchor="g.anchor">{{ hourText(g.pk) }}</text>
           </svg>
           <button
             v-for="g in L.ridges"

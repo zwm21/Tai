@@ -1,6 +1,7 @@
 //! Adding categories, their rules and folders that come from elsewhere: another database (`merge.rs`) or a category
 //! file. What is here wins: a category with the same name keeps its colour and icon, and a rule or folder that another
-//! category has is skipped. A category that would get nothing is not created.
+//! category has is skipped. A category that would get nothing is not created. What Tai has sorted here by itself
+//! (`sort_log.rs`) counts as not sorted: a choice by hand from elsewhere goes before it.
 
 use std::collections::{HashMap, HashSet};
 
@@ -9,7 +10,8 @@ use rusqlite::{params, Connection};
 
 use crate::app_names::find_app;
 use crate::filter::process_key;
-use crate::rules::{clean_folder, clean_rule, has_word, path_key, rule_key, RuleKind, Target};
+use crate::rules::{clean_folder, clean_rule, has_word, new_category, path_key, rule_key, RuleKind, Target};
+use crate::sort_log::{self, BatchKind, ItemKind, Origin, Put};
 use crate::titles::TITLE_MAX_CHARS;
 
 /// The colours of the category editor (`CategoryEditor.vue`: twelve OKLCH hues), for a website category whose colour is
@@ -23,11 +25,26 @@ pub(crate) struct NewCategory {
     pub name: String,
     pub color: String,
     pub icon_file: String,
+    /// The class of the library it was made for by Tai, "" = none. It goes before the name, which can be in another
+    /// language there.
+    pub class: String,
+    /// Still as Tai has made it there.
+    pub untouched: bool,
 }
 
 pub(crate) struct Adder<'a> {
     c: &'a Connection,
     names: HashMap<(RuleKind, String), i64>,
+    /// The categories of classes here.
+    links: HashMap<(RuleKind, String), i64>,
+    /// What Tai has sorted here stays: the other database is an older state of this one.
+    pub keep_sorted: bool,
+    /// What Tai had sorted there comes in as a run of its own. Made when it is needed.
+    batch: Option<i64>,
+    /// Apps and websites of it.
+    sorted: HashSet<(bool, i64)>,
+    /// Websites with a choice by hand from there.
+    chosen: Vec<(ItemKind, i64, i64)>,
     /// Of the website categories, in lower case.
     colors: HashSet<String>,
     /// The category that has a rule.
@@ -43,6 +60,8 @@ pub(crate) struct Adder<'a> {
     pub added: usize,
     /// Rules and folders of another category.
     pub skipped: usize,
+    /// Apps and websites Tai had sorted here that went to the category the user has chosen there.
+    pub replaced: HashSet<(bool, i64)>,
 }
 
 impl<'a> Adder<'a> {
@@ -51,6 +70,11 @@ impl<'a> Adder<'a> {
         let mut out = Adder {
             c,
             names: HashMap::new(),
+            links: sort_log::links(c)?,
+            keep_sorted: false,
+            batch: None,
+            sorted: HashSet::new(),
+            chosen: Vec::new(),
             colors: HashSet::new(),
             rules: HashMap::new(),
             folders: HashMap::new(),
@@ -59,6 +83,7 @@ impl<'a> Adder<'a> {
             created: 0,
             added: 0,
             skipped: 0,
+            replaced: HashSet::new(),
         };
         for kind in [RuleKind::App, RuleKind::Site] {
             let mut s = c.prepare(&format!("SELECT ID, COALESCE(Name,''), COALESCE(Color,'') FROM {} ORDER BY ID", kind.categories()))?;
@@ -96,33 +121,47 @@ impl<'a> Adder<'a> {
         Ok(out)
     }
 
-    /// The category of that name, created when it is not there. None = it has no name.
+    /// The category of that class or name, as far as it is here.
+    fn find(&self, kind: RuleKind, cat: &NewCategory) -> Option<i64> {
+        let of_class = self.links.get(&(kind, cat.class.clone())).copied().filter(|id| *id > 0 && !cat.class.is_empty());
+        of_class.or_else(|| self.names.get(&(kind, cat.name.trim().to_string())).copied())
+    }
+
+    fn batch(&mut self) -> Result<i64> {
+        if let Some(id) = self.batch {
+            return Ok(id);
+        }
+        let id = sort_log::open_batch(self.c, BatchKind::Import)?;
+        self.batch = Some(id);
+        Ok(id)
+    }
+
+    /// The category of that class or name, created when it is not there. None = it has no name.
     pub fn category(&mut self, kind: RuleKind, new: &NewCategory) -> Result<Option<i64>> {
         let name = new.name.trim();
         if name.is_empty() {
             return Ok(None);
         }
-        if let Some(id) = self.names.get(&(kind, name.to_string())) {
-            return Ok(Some(*id));
+        if let Some(id) = self.find(kind, new) {
+            return Ok(Some(id));
         }
         let mut color = new.color.trim().to_string();
         if kind == RuleKind::Site && !color.is_empty() && self.colors.contains(&color.to_lowercase()) {
             color = COLORS.iter().find(|c| !self.colors.contains(**c)).map(|c| c.to_string()).unwrap_or_default();
         }
-        self.c.execute(
-            &format!("INSERT INTO {} (Name, IconFile, Color) VALUES (?1,?2,?3)", kind.categories()),
-            params![name, new.icon_file, color],
-        )?;
-        let id = self.c.last_insert_rowid();
-        // SQLite gives the id of a deleted category out again: nothing may still point at it.
-        match kind {
-            RuleKind::App => crate::store::forget_category(self.c, id)?,
-            RuleKind::Site => {
-                self.colors.insert(color.to_lowercase());
-                crate::web::forget_web_category(self.c, id)?
-            }
-        };
+        let id = new_category(self.c, kind, name, &new.icon_file, &color)?;
+        if kind == RuleKind::Site {
+            self.colors.insert(color.to_lowercase());
+        }
         self.names.insert((kind, name.to_string()), id);
+        if !new.class.is_empty() {
+            let batch = if new.untouched { self.batch()? } else { 0 };
+            if new.untouched {
+                sort_log::made(self.c, batch, kind, id)?;
+            }
+            sort_log::link(self.c, batch, kind, &new.class, id)?;
+            self.links.insert((kind, new.class.clone()), id);
+        }
         self.created += 1;
         Ok(Some(id))
     }
@@ -130,7 +169,7 @@ impl<'a> Adder<'a> {
     /// Whether `cat` has the rule or folder that `owner` has already; counted as skipped when another one has it.
     fn taken(&mut self, kind: RuleKind, cat: &NewCategory, owner: Option<i64>) -> bool {
         let Some(owner) = owner else { return false };
-        if self.names.get(&(kind, cat.name.trim().to_string())) != Some(&owner) {
+        if self.find(kind, cat) != Some(owner) {
             self.skipped += 1;
         }
         true
@@ -144,6 +183,7 @@ impl<'a> Adder<'a> {
         }
         let Some(id) = self.category(kind, cat)? else { return Ok(()) };
         self.c.execute("INSERT INTO CategoryRuleModels (Kind, CategoryID, Pattern) VALUES (?1,?2,?3)", params![kind.name(), id, p])?;
+        sort_log::new_rule(self.c, self.c.last_insert_rowid())?;
         self.rules.insert(key, id);
         self.added += 1;
         Ok(())
@@ -162,7 +202,7 @@ impl<'a> Adder<'a> {
         };
         let key = (process_key(&process), text.to_lowercase());
         if let Some(owner) = self.windows.get(&key) {
-            let same = cat.map_or(Some(&0), |c| self.names.get(&(RuleKind::App, c.name.trim().to_string()))) == Some(owner);
+            let same = cat.map_or(Some(0), |c| self.find(RuleKind::App, c)) == Some(*owner);
             self.skipped += !same as usize;
             return Ok(());
         }
@@ -198,27 +238,53 @@ impl<'a> Adder<'a> {
         Ok(())
     }
 
-    /// Put an app or website into a category unless it is in one. Returns whether it was.
-    pub fn sort(&mut self, kind: RuleKind, item: i64, cat: &NewCategory) -> Result<bool> {
-        let free: bool =
-            self.c.prepare_cached(&format!("SELECT {} FROM {} WHERE ID=?1", kind.unsorted(), kind.items()))?.query_row([item], |r| r.get(0))?;
-        if !free {
+    /// Put an app or website into a category, or let it count in one, unless the user has done so here. Returns whether
+    /// it was.
+    pub fn sort(&mut self, kind: ItemKind, item: i64, cat: &NewCategory) -> Result<bool> {
+        let Some((_, now)) = sort_log::current(self.c, kind, item)? else { return Ok(false) };
+        if now != 0 && (self.keep_sorted || !sort_log::is_free(self.c, kind, item)?) {
             return Ok(false);
         }
-        let Some(id) = self.category(kind, cat)? else { return Ok(false) };
-        self.c.prepare_cached(&format!("UPDATE {} SET CategoryID=?2 WHERE ID=?1", kind.items()))?.execute([item, id])?;
+        let Some(id) = self.category(kind.categories(), cat)? else { return Ok(false) };
+        sort_log::by_hand(self.c, kind, item, id)?;
+        if now != 0 && now != id {
+            self.replaced.insert((kind != ItemKind::App, item));
+        }
+        if kind != ItemKind::App {
+            self.chosen.push((kind, item, id));
+        }
         Ok(true)
     }
 
-    /// Let a website count for an app category unless it counts for one already. Returns whether it does now.
-    pub fn count_site_in(&mut self, site: i64, cat: &NewCategory) -> Result<bool> {
-        let there: bool = self.c.query_row("SELECT EXISTS(SELECT 1 FROM SiteAppCategoryModels WHERE SiteID=?1)", [site], |r| r.get(0))?;
-        if there {
+    /// The same for what Tai had sorted there. Here too it can be taken back, and it goes before nothing.
+    pub fn sort_as_there(&mut self, kind: ItemKind, item: i64, cat: &NewCategory, from: &Origin) -> Result<bool> {
+        let Some((_, 0)) = sort_log::current(self.c, kind, item)? else { return Ok(false) };
+        if sort_log::is_none_on_purpose(self.c, kind, item)? {
             return Ok(false);
         }
-        let Some(id) = self.category(RuleKind::App, cat)? else { return Ok(false) };
-        self.c.execute("INSERT INTO SiteAppCategoryModels (SiteID, CategoryID) VALUES (?1,?2)", [site, id])?;
-        Ok(true)
+        let id = match sort_log::linked(&self.links, kind.categories(), &from.class) {
+            Some(id) => Some(id),
+            None => self.category(kind.categories(), cat)?,
+        };
+        let Some(category) = id else { return Ok(false) };
+        let batch = self.batch()?;
+        let put = Put { kind, item, category, class: &from.class, reason: &from.reason, by_hand: false };
+        let done = sort_log::put(self.c, batch, &put)?;
+        if done {
+            self.sorted.insert((kind != ItemKind::App, item));
+        }
+        Ok(done)
+    }
+
+    /// Everything is added. The other category of a website follows a choice by hand when Tai has set it.
+    pub fn finish(&mut self) -> Result<()> {
+        for (kind, site, category) in std::mem::take(&mut self.chosen) {
+            sort_log::follow(self.c, kind, site, category)?;
+        }
+        match self.batch.take() {
+            Some(batch) => sort_log::close_batch(self.c, batch, self.sorted.len()),
+            None => Ok(()),
+        }
     }
 }
 
@@ -234,7 +300,7 @@ mod tests {
     use crate::models::{Category, WebCategory};
 
     fn new(name: &str, color: &str) -> NewCategory {
-        NewCategory { name: name.into(), color: color.into(), icon_file: "i".into() }
+        NewCategory { name: name.into(), color: color.into(), icon_file: "i".into(), ..Default::default() }
     }
 
     fn text(c: &Connection, sql: &str) -> String {
@@ -303,12 +369,12 @@ mod tests {
         c.execute_batch(&format!("UPDATE AppModels SET CategoryID={old} WHERE Name='in old'; UPDATE AppModels SET CategoryID={} WHERE Name='lost'", old + 1)).unwrap();
         let mut a = Adder::new(&c).unwrap();
         let id = |n: &str| c.query_row("SELECT ID FROM AppModels WHERE Name=?1", [n], |r| r.get::<_, i64>(0)).unwrap();
-        assert!(a.sort(RuleKind::App, id("free"), &new("n", "")).unwrap());
+        assert!(a.sort(ItemKind::App, id("free"), &new("n", "")).unwrap());
         assert_eq!(text(&c, "SELECT CAST(CategoryID AS TEXT) FROM AppModels WHERE Name='lost'"), "0");
-        assert!(!a.sort(RuleKind::App, id("in old"), &new("n", "")).unwrap());
-        assert!(a.sort(RuleKind::App, id("lost"), &new("old", "")).unwrap());
+        assert!(!a.sort(ItemKind::App, id("in old"), &new("n", "")).unwrap());
+        assert!(a.sort(ItemKind::App, id("lost"), &new("old", "")).unwrap());
         c.execute("INSERT INTO WebSiteModels (ID, Domain) VALUES (1,'a.com')", []).unwrap();
-        assert!(a.count_site_in(1, &new("n", "")).unwrap() && !a.count_site_in(1, &new("old", "")).unwrap());
+        assert!(a.sort(ItemKind::Share, 1, &new("n", "")).unwrap() && !a.sort(ItemKind::Share, 1, &new("old", "")).unwrap());
         assert_eq!(text(&c, "SELECT CAST(CategoryID AS TEXT) FROM SiteAppCategoryModels"), (old + 1).to_string());
     }
 }

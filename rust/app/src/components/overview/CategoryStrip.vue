@@ -113,9 +113,10 @@ const narrow = computed(() => W.value < 262);
 const barBase = computed(() => (compact.value ? 24 : 28));
 /** main bar + (4px gap + 12px 平时 line) */
 const stripH = computed(() => barBase.value + (compact.value ? 0 : 16));
-const FOOT = 18;
 const GAP = 12;
-const rowsSpace = computed(() => Math.max(24, H.value - stripH.value - GAP - FOOT));
+/** the footer, when there is room for it below two rows */
+const FOOT = computed(() => (H.value >= stripH.value + GAP + 48 + 18 ? 18 : 0));
+const rowsSpace = computed(() => Math.max(24, H.value - stripH.value - GAP - FOOT.value));
 const maxRows = computed(() => Math.max(2, Math.floor(rowsSpace.value / 24)));
 
 // ------------------------------------------------------------------ rows (§9.4.4)
@@ -412,7 +413,7 @@ const ariaOf = (r: Row) => `${r.name} ${tot(r.x)} ${word(r)}`;
 
         <div v-if="lowLine" class="cs-low">{{ t("ov.cats.low", { dur: tot(total) }) }}</div>
         <div class="cs-sp" />
-        <div v-if="footer.text" class="cs-foot">
+        <div v-if="footer.text && FOOT" class="cs-foot">
           <span v-if="footText" class="cs-ft">{{ footText }}</span>
           <template v-if="footer.link">
             <span v-if="footText" class="cs-dot">·</span>

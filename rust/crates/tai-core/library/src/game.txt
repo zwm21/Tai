@@ -1,0 +1,404 @@
+# 游戏 / Games. How a line is read: README.md in the folder above.
+
+[game.play folders]
+# Folder of the games of a launcher | launcher | not: folders in it that hold no games. A clear name wins over the folder anyway.
+\steamapps\common\ | Steam | not \steamapps\common\steamvr\; \steamapps\common\steamworks shared\; \steamapps\common\wallpaper_engine\; \steamapps\common\blender\; \steamapps\common\krita\; \steamapps\common\godot engine\; \steamapps\common\rainmeter\; \steamapps\common\sharex\; \steamapps\common\retroarch\
+\epic games\ | Epic Games | not \epic games\launcher\; \epic games\ue_; \epic games\unreal; \epic games\twinmotion; \epic games\realitycapture; \epic games\realityscan; \epic games\bridge\; \epic games\quixel; \epic games\directxredist\
+\gog games\ | GOG
+\gog galaxy\games\ | GOG
+\xboxgames\ | Xbox
+\wegameapps\ | WeGame
+\wegame\apps\ | WeGame
+\riot games\ | Riot | not \riot client\
+\ubisoft game launcher\games\ | Ubisoft
+\ea games\ | EA
+\origin games\ | EA
+\rockstar games\ | Rockstar | not \launcher\; \social club\
+\battle.net\games\ | Battle.net
+\mihoyo launcher\games\ | HoYoPlay
+\hoyoplay\games\ | HoYoPlay
+\genshin impact\ | HoYoverse
+\star rail\ | HoYoverse
+\zenlesszonezero | HoYoverse
+\itch\apps\ | itch.io
+\playnite\games\ | Playnite
+
+[game.play notgames]
+# Programs sold by the launchers that have a short or shared name. They are looked up by name and never sorted by this folder.
+Leonardo; Action; Bitwig; DSX; vegas; Magpie; Waves; Virtuoso; Aurora; PDR; PDR13; PDR14; PDR20; PDR21; PDR22; LIV; sfm; AdvancedSettings
+
+[game.play apps]
+# International games
+cs2; csgo; hl2; dota2; left4dead2; tf2; tf_win64; portal2; hl; RainbowSix; RainbowSix_Vulkan; RainbowSixSiege; r5apex; r5apex_dx12; TslGame
+FortniteClient-Win64-Shipping; FortniteClient-Win64-Shipping_*; VALORANT-Win64-Shipping; League of Legends; LeagueClient; LeagueClientUx
+LeagueClientUxRender; Overwatch; Overwatch_retail; Diablo III; Diablo III64; Diablo IV; D2R; Hearthstone; Wow; WowClassic; WowB; WowT; StarCraft; SC2
+SC2_x64; StarCraft II; Warcraft III; war3; HeroesOfTheStorm; HeroesOfTheStorm_x64; cod; ModernWarfare; BlackOpsColdWar; codmw2; bo6; bf4; bf1; bfv
+BF2042; bf6; Titanfall2; GTA5; GTA5_Enhanced; GTAIV; gta_sa; RDR2; PlayGTAV; eldenring; nightreign; sekiro; DarkSoulsIII; DarkSoulsRemastered
+armoredcore6; witcher3; Cyberpunk2077; bg3; bg3_dx11; HogwartsLegacy; b1-Win64-Shipping; b1; Palworld-Win64-Shipping; Palworld; Stardew Valley
+StardewModdingAPI; Terraria; tModLoader; hollow_knight; Hollow Knight Silksong; Hades; Hades2; Undertale; DELTARUNE; Cuphead; Balatro; SlayTheSpire
+SlayTheSpire2; VampireSurvivors; Among Us; FallGuys_client_game; FallGuys_client; R.E.P.O.; Lethal Company; Phasmophobia; RustClient; DayZ_x64; DayZ
+ShooterGame; ArkAscended; valheim; Subnautica; TheForest; SonsOfTheForest; ProjectZomboid64; ProjectZomboid32; 7DaysToDie; dontstarve_steam
+dontstarve_steam_x64; dontstarve; factorio; Satisfactory; FactoryGameSteam-Win64-Shipping; RimWorldWin64; RimWorldWin; OxygenNotIncluded; Cities2
+CivilizationV; CivilizationV_DX11; CivilizationVI; CivilizationVI_DX12; Civ7_Win64_DX12_FinalRelease; Civ6; eu4; eu5; hoi4; stellaris; ck3; ck2
+victoria3; vic3; AoE2DE_s; AoE2DE; AoEDE; RelicCardinal; Total War*; Warhammer3; Three_Kingdoms; Warframe.x64; Warframe; destiny2; PathOfExile
+PathOfExile_x64; PathOfExileSteam; PathOfExile_x64Steam; PathOfExile2; ffxiv_dx11; ffxiv; ff7remake_; ffxv_s; MonsterHunterWorld; MonsterHunterRise
+MonsterHunterWilds; re2; re3; re4; re8; re9; StreetFighter6; Polaris-Win64-Shipping; FC24; FC25; FC26; FIFA23; NBA2K24; NBA2K25; NBA2K26; eFootball
+pes2021; RocketLeague; ForzaHorizon4; ForzaHorizon5; ForzaHorizon6; NeedForSpeedHeat; NFS*; eurotrucks2; amtrucks; BeamNG.drive.x64; BeamNG.drive
+AssettoCorsa; F1_24; F1_25; osu!; Phigros; MuseDash; A Dance of Fire and Ice; ADOFAI; Beat Saber; Roblox; RobloxPlayerBeta; RobloxPlayerLauncher
+Minecraft; Minecraft.Windows; TheSims4; TS4_x64; TS4_DX9_x64; Sims4; Sims3; TS3W; EscapeFromTarkov; EscapeFromTarkovArena
+DeltaForceClient-Win64-Shipping; HuntGame; Hunt; ReadyOrNot-Win64-Shipping; squadgame; arma3; arma3_x64; ArmaReforger; HLL-Win64-Shipping
+WorldOfTanks; WorldOfWarships; WorldOfWarships64; WarThunder; aces_BE; exefile; Marvel-Win64-Shipping; MarvelRivals_Launcher; SMITE; Paladins
+Splitgate; TheFinals; Discovery-d; HELLDIVERS2; DeepRockGalactic; FSD-Win64-Shipping; SeaOfThieves; SoTGame; NoMansSky; Starfield; SkyrimSE; TESV
+Skyrim; Fallout4; Fallout76; FalloutNV; ACValhalla; ACMirage; ACShadows; ACOdyssey; ACOrigins; FarCry5; FarCry6; TombRaider; SOTTR; GoW; GoWR
+Spider-Man; HorizonZeroDawn; HorizonForbiddenWest; TLOU-I; Expedition33; SandFall-Win64-Shipping; SplitFiction; ItTakesTwo; Nioh2; WoLong; Wuchang
+Schedule I; Buckshot Roulette; BongoCat; Banana; Melvor Idle
+| VALORANT; Diablo Immortal; Hollow Knight; Oxygen Not Included; TEKKEN 8; osu; muse dash; MinecraftLauncher; EVE Online; Marvel Rivals
+| Ghost of Tsushima; Bongo Cat
+LoR; Celeste; PEAK; REPO; Rust; Cities; acs; ac2; Squad; aces; EVE; Discovery; NMS; melvor | | ask
+# Chinese games
+YuanShen; GenshinImpact; StarRail; BH3; ZenlessZoneZero; Client-Win64-Shipping_*; Wuthering Waves; WutheringWaves; PunishingGrayRaven; PGR; Arknights
+Endfield; Snowbreak; SnowbreakGame; Reverse1999; BlueArchive; GF2_Exilium; NIKKE; Strinova; CalabiYau; HTGame; InfinityNikki; X6Game-Win64-Shipping
+Onmyoji; nshm; nsh; NarakaBladepoint; EggyParty; dwrg; mhtab; xy2; stzb; yysls; WhereWindsMeet; OnceHuman; JX3Client; JX3ClientX64; JX3ClientX3DX64
+JX3; SeasunGame; zhuxian; ZhuxianClient; elementclient; HottaClient; QRSL; Game_tlbb; TLBB; ztgame; soul_my; asktao; mir2; DNF; crossfire; cfhd
+QQSpeed; GameApp; NZClient; NZMobile; NZM-Win64-Shipping; QQSG; QQhxSJ; QQHX; QQXX; FIFAOnline; fifa4zf; fczf; NBA2KOL2; nba2kol; Client_bns; BNSR
+WuXia_Client_x64; WuXia_Client; wuxia; LostArk; UAGame; ArenaBreakout; ArenaBreakoutInfinite; NRC-Win64-Shipping; SeerLauncher; KartRider; MapleStory
+FreeStyle; Audition_game; PlantsVsZombies; PlantsVsZombiesRH; popcapgame1; ra2; ra2md; gamemd; game_ra2; empires2; Pal4; Pal5; Pal6; Pal7
+PAL7-Win64-Shipping; GuJian3; GuJian; guigubahuang; DSPGAME; San14; sgs; SanGuoSha; MahjongSoul; Jantama_MahjongSoul; Duckov; Sultan's Game; Portia
+Sandrock
+| 原神; 崩坏：星穹铁道; 崩坏3; 绝区零; 未定事件簿; Tears of Themis; 明日方舟; 少女前线2; 卡拉彼丘; 鸣潮; 尘白禁区; 战双帕弥什; 异环; 无限暖暖; 阴阳师; 逆水寒; 永劫无间; 蛋仔派对; Eggy Party; 第五人格; IdentityV; 梦幻西游
+| 大话西游; 天谕; 倩女幽魂; 率土之滨; 燕云十六声; 界外狂潮; Once Human; 七日世界; Racing Master; 巅峰极速; 实况足球; 哈利波特：魔法觉醒; 暗黑破坏神：不朽; 剑网3; 剑侠世界; 诛仙; 完美世界; 完美国际; 幻塔; Tower of Fantasy
+| 天龙八部; 征途; 魔域; 问道; 传奇; 热血传奇; 地下城与勇士; 穿越火线; QQ飞车; 逆战; 御龙在天; FC ONLINE; 剑灵; 天涯明月刀; 流放之路; 命运方舟; 三角洲行动; 无畏契约; 王者荣耀; 和平精英; 金铲铲之战; 英雄联盟; 英雄联盟手游; 火影忍者; 元梦之星
+| 暗区突围; 暗区突围：无限; 洛克王国; 洛克王国：世界; 赛尔号; 奥比岛; 摩尔庄园; 弹弹堂; 泡泡堂; 跑跑卡丁车; 冒险岛; 街头篮球; 劲舞团; 劲乐团; QQ炫舞; QQ音速; 植物大战僵尸; 红色警戒; 红警; 魔兽争霸; 帝国时代; 金庸群侠传; 仙剑奇侠传; 古剑奇谭; 太吾绘卷
+| The Scroll Of Taiwu; 鬼谷八荒; 戴森球计划; 了不起的修仙模拟器; 中国式家长; 三国志; 三国杀; 三国杀OL; 炉石传说; 雀魂; 完美世界竞技平台_game; 大侠立志传; 大多数; 逃离鸭科夫; Escape from Duckov; 苏丹的游戏; 火山的女儿; 饿殍
+| 完蛋！我被美女包围了！; 沙石镇时光; 波西亚时光; 明末渊虚之羽; 影之刃零
+NTE; my; mygame; mhmain; NZ; X5 | Seer | ask
+# Card, board and small games
+QQGameHall; GLWorld; bianfeng; JJMatch; Solitaire; Microsoft.SolitaireCollection; FreeCell; spidersolitaire; Minesweeper; winmine; Mahjong
+candycrushsaga; CandyCrushFriends; Bejeweled; ZumasRevenge; AngryBirds; lianliankan; GnuChess; ChessBase; ChessBase17; ChessBase18; CBase17
+lichess; FoxwqClient; foxwqgo; katrain; lizzieyzy
+| QQ游戏; 欢乐斗地主; 欢乐麻将; 天天象棋; 中国象棋; 联众大厅; 途游斗地主; JJ比赛; JJ斗地主; 波克城市; 波克捕鱼; 竞技世界; 4399游戏盒_play; Microsoft Solitaire Collection; Microsoft Minesweeper
+| Microsoft Mahjong; Microsoft Sudoku; Candy Crush Saga; Bejeweled 3; Zuma's Revenge; Plants vs. Zombies; 连连看; QQ连连看; 对对碰; 俄罗斯方块; 泡泡龙; 蜘蛛纸牌; 扫雷网
+| Arena Chess GUI; Lucas Chess; 野狐围棋; 弈城围棋; 腾讯围棋; 五子棋; 24点
+QQGame; HLDDZ; qqmj; foxwq; KataGo
+ddz; txxq; chess; Spider; Hearts; Sudoku; stritz; Zuma; Tetris; LLK; Arbiter; Saolei; Ms_x; arena; Fritz; LucasR; Scid; Tygem; Lizzie | 联众; 边锋; 浩方; 途游; 纸牌; 祖玛; 扫雷; Sabaki | need qq/tencent/腾讯/斗地主/麻将/棋/chess/联众/边锋/浩方/途游/jj/波克/竞技/纸牌/solitaire/microsoft/cell/spider/hearts/mine/mahjong/sudoku/candy/king/bejeweled/popcap/zuma/plants/angry/rovio/tetris/pinball/连连看/碰/方块/祖玛/龙/扫雷/arbiter/arena/fritz/lucas/scid/围棋/tygem/sabaki/kata/lizzie/五子
+# Phone emulators
+dnplayer; dnmultiplayer; LdVBoxHeadless; leidian; MuMuPlayer; MuMuNxMain; MuMuNxDevice; MuMuPlayerGlobal; MuMuVMMHeadless; NemuPlayer; NemuMultiPlayer
+NoxPlayer; MEmuPlayer; MEmuConsole; HD-Player; BlueStacksServices; BlueStacksAppplayerWeb; HD-MultiInstanceManager; TiantianPlayer
+AndroidEmulator; AndroidEmulatorEx; AndroidEmulatorEn; GameLoop; Androws; AndrowsStore; Waydroid; WsaClient; KoPlayer; Droid4X; gameplaza
+SmartGaGa; LeapDroid; PrimeOS
+| ldplayer; 雷电模拟器; MuMu模拟器; 夜神模拟器; 逍遥模拟器; Bluestacks; BlueStacks X; 天天模拟器; 腾讯手游助手; 腾讯应用宝; 应用宝; Google Play Games; 海马玩; 51模拟器; MSI App Player
+MEmu; memuc; aow_exe
+MuMu; Nox; AOW; crosvm; HPE; Andy | 蓝叠 | need 雷电/leidian/ld/mumu/netease/网易/nemu/nox/夜神/memu/逍遥/microvirt/bluestacks/blue/蓝叠/天天/tencent/腾讯/手游/gameloop/应用宝/androw/google/play/windows subsystem/koplayer/droid/海马/51/msi/gaga/andy/prime/bignox/google llc
+# Console emulators
+sudachi; Ryujinx; Ryubing; DolphinWx; pcsx2-qt; shadPS4; shadPS4QtLauncher; duckstation-qt-x64-ReleaseLTCG; PPSSPPWindows; PPSSPPWindows64
+xenia_canary; Project64; mupen64plus; MAMEUI64; WinKawaks; fbneo64; FinalBurn; citra-qt; lime3ds; DeSmuME_0.9.11_x64; melonDS; VisualBoyAdvance
+visualboyadvance-m; nestopia; VirtuaNES; snes9x-x64; EmuHawk; retroarch; RetroBat; Batocera; LaunchBox; LaunchBoxGames; Playnite.FullscreenApp
+flycast; redream; TeknoParrotUi; teknoparrot; dosbox-x; ScummVM
+| duckstation; xenia-canary; simple64; DeSmuME; Kega Fusion; BizHawk; emulationstation; Supermodel; dosbox-staging; 小鸡模拟器; 游聚游戏平台; 格来云
+yuzu; suyu; torzu; cemu; pcsx2; rpcs3; ePSXe; vita3k; xemu; mame64; mGBA; NO$GBA; fceux; snes9x; zsnes; bsnes; dosbox | PPSSPP
+Eden; citron; Dolphin; xenia; ares; mame; Kawaks; fbneo; citra; azahar; Mesen; higan; BigBox; ES-DE; demul; nullDC; gameuc | 游聚; 街机 | need yuzu/suyu/sudachi/eden/citron/torzu/ryu/cemu/dolphin/emu/pcsx/rpcs/shadps/duckstation/psx/ppsspp/vita/xemu/xenia/n64/64/ares/near/mame/kawaks/fb/burn/citra/3ds/azahar/ds/gba/mesen/nes/kega/hawk/retro/batocera/launchbox/unbroken/station/es-de/playnite/flycast/redream/demul/supermodel/tekno/dos/scumm/小鸡/游聚/格来/街机
+# Chess and family games
+XQWizard; CCBridge; CCBridge3; SharkChess; Cyclone_xq; ElephantEye; Pikafish; ChessTitans; PurblePlace; MahjongTitans; PyChess; BanksiaGUI; cutechess
+Nibbler; Chess.com; MultiGo; HandTalk; CrazyStone; Kiseido
+| 象棋巫师; 象棋奇兵; 象棋名手; 象棋桥; 鹏飞象棋; 鲨鱼象棋; 兵河五四; 佳佳象棋; 旋风象棋; 天天象棋PC版; 象棋名手2024; 弈天象棋; 国际象棋; Chess Titans; Purble Place; Mahjong Titans; Shredder Classic
+| Banksia GUI; Cute Chess; En Croissant; 新手围棋; 围棋宝典; Crazy Stone Deep Learning; 天顶围棋; 欢乐升级; 微乐掼蛋; 微乐麻将; 单机斗地主; 金山打字游戏; 打地鼠; 开心消消乐; 消消乐; 天天爱消除; 欢乐升级PC
+XQMS; BHGUI; TCHESS; HIARCS; ZenGo; Drago; GoGui; Ogatak | 倚天; 弈天; 手谈; CGoban; 双扣; 掼蛋; 微乐 | need 象棋/棋/chess/wizard/东萍/鹏飞/鲨鱼/shark/bridge/qms/bhgui/兵河/佳佳/旋风/cyclone/eleph/fish/tchess/弈/microsoft/purble/mahjong/spider/shredder/hiarcs/banksia/nibbler/croissant/go/围棋/手谈/stone/zen/drago/gui/升级/双扣/掼蛋/微乐/地主/打字/地鼠/消
+# Longer names that several products share
+AppMarket | | need 应用宝/tencent/腾讯
+Pinball | | need microsoft/3d pinball/space cadet
+TianTian | | need 天天/模拟器/kaopu/emulator
+2ship; adom; classic marathon; classic marathon 2; classic marathon infinity; angband; armagetronad; asciisec; augmentinel; banjorecompiled
+billyfrontier; bombermaaan_32; bombermaaan_16; bugdom; bugdom2; bzflag; cataclysm-tiles; cdogs-sdl; classicube; clone hero; corporateclash
+crispy-doom; cromagrally; daggerfallunity; darkplaces-sdl; ddnet; doomretro; doukutsu-rs; dsda-doom; duelyst; dwarf fortress; ecwolf; eduke32
+endless sky; etterna; extremetuxracer
+| 2 Ship 2 Harkinian; Armagetron Advanced; Cataclysm DDA Tiles; Crispy Doom; Daggerfall Unity; Extreme Tux Racer; Cave Story (doukutsu-rs)
+fheroes2; freeciv-gtk3.22; freeciv-server; freedroidrpg; freeorion; fteqw; funkin; gzdoom; lzdoom; uzdoom; hedgewars; hytale-launcher; iowolfsp.x64
+iowolfmp.x64; iowolfsp.x86; iowolfmp.x86; ironwail; jazz2_avx2; jazz2_sdl2; lambdahack; luanti; megaglest; megaglestx64; megamek; megameklab; mekhq
+mightymike; nanosaur2; nethackw; neverball; neverputt; nugget-doom; odamex; openarena; openclonk; opendungeons; openhv; openloco; openmw; openomf
+openrct2; opensgolf; openspades; opensupaplex; openttd; opentyrian2000; openxcom; osulazer; ottomatic; paintball2
+| FreeOrion; Freeciv; Friday Night Funkin'; Hytale; Hedgewars; Jazz² Resurrection; GZDoom; UZDoom; MegaGlest; MegaMek; OpenRCT2; OpenTTD; OpenMW
+| OpenXcom; OpenLoco; osu!lazer; Fish Fillets NG
+prboom-plus; quake3-urt; quakespasm; q2pro; yquake2; rbdoom3bfg; ringracers; rvgl; roguecollection; retroroguecollection; rtcwcoop.x64; rtcwcoop.x86
+simutrans; sm64coopdx; sokoban-rs; spearmint_x86; speed-dreams-2; srb2kart; starfox64recompiled; mariokart64recompiled; stuntrally; supertux2
+supertuxkart; tabletopclub; taisei; teeworlds; t-engine; toontownfellowship; toontownoffline; tremulous; triplea; umoria; unciv; vdrift
+veloren-voxygen; vkquake; warzone2100; wesnoth; widelands; witch blast; wyrmsun; xmoto; zandronum; zelda64recompiled; tiberiandawn; dusklight
+phira-main; apotris; lincity-ng; piskvork; yixin; tanglet; tetzle; connectagram; cutemaze; gottet; hexalate; simsu; peg-e; xmsol; ksudoku; shogigui
+dungeon_rush; xash3d; mateenginex; desktoppet
+| jfduke3d; jfshadowwarrior; Urban Terror; Yamagi Quake 2; Return to Castle Wolfenstein - Coop; SM64 Coop Deluxe; Speed Dreams; Stunt Rally; SuperTux
+| SuperTuxKart; Tales of Maj'Eyal; Toontown Rewritten; UFO - Alien Invasion; Unciv; Veloren; Warzone 2100; The Battle for Wesnoth; Widelands; Zandronum
+| OpenRA; Phira; Brogue CE; Mate Engine; XM Solitaire; KSudoku; uHexen2 - Hammer of Thyrion; Doomsday Engine
+applewin; beebem; bgb64; bsnes_hd; bsnes-mt; cxbx; dreamm; eglantine; gopher64; gopher64-windows-x86_64; lichii; mednafen; mednaffe; mesen-s
+nanoboyadvance; openmsx; ppssppwindowsarm64; raine; raine32; rmg; sameboy; sharpemu; simple64-gui; skyemu-v5-windows; tsugaru_gui
+wiibackupmanager_win64; wiibackupmanager_win32; xebra; xenia_edge; yabasanshiro; gearboy; fs-uae; fs-uae-launcher; winuae; winuae64; mameui; touchhle
+discohawk; 3beans; mikusb; cefflashbrowser; flash-collector; flashplayer; flashplayerdebug; avalonia86; nsemutools
+| easyrpg player; BGB GameBoy Emulator; Cxbx-Reloaded; DemulShooter; FinalBurn Neo; Mednafen; NanoBoyAdvance; SameBoy; SkyEmu; Rosalie's Mupen GUI
+| Tsugaru; FS-UAE; WinUAE; MAMEUI; Xenia Edge; Wii Backup Manager; Yaba Sanshiro; Adobe Flash Player - Debug; NsEmuTools
+fillets; golly; naev; nanosaur; raze; redalert; dune2000; brogue; danser; ludo; nester; ruffle; flashpoint | | ask
+
+[game.play sites]
+4399.com 7k7k.com 3839.com flash.17173.com 2144.cn 3366.com 4366.com 17yy.com 37.com 9377.com 51.com game2.cn 360uu.com 91wan.com youxi.baidu.com?
+wan.360.cn wan.qq.com huanle.qq.com qqgame.qq.com nes.163.com yikm.net yxjie.com xiaobawang.com zaixianwan.com poki.com poki.cn crazygames.com
+miniclip.com kongregate.com newgrounds.com! armorgames.com addictinggames.com y8.com friv.com agame.com silvergames.com coolmathgames.com
+geoguessr.com chess.com lichess.org chessgames.com xiangqi.com foxwq.com 101weiqi.com online-go.com gokgs.com jj.cn doudizhu.com boardgamearena.com
+cardgames.io worldofsolitaire.com solitr.com 247solitaire.com solitaired.com minesweeper.online minesweeper.cn saolei.wang tetr.io
+jstris.jezevec10.com tetris.com wordle.com games.yahoo.com sudoku.com websudoku.com sudokuonline.cn play2048.co 2048game.com neal.fun slither.io
+agar.io krunker.io shellshock.io diep.io skribbl.io gartic.io garticphone.com jackbox.tv web.sgs.sanguosha.com majsoul.com mahjongsoul.com
+game.maj-soul.com game.maj-soul.net tenhou.net roblox.com orangegame.com 66rpg.com granbluefantasy.jp game.granbluefantasy.jp kancolle.com
+play.geforcenow.com cloud.gamer.com yuanshen.com ys.mihoyo.com cloud.mihoyo.com sr.mihoyo.com zzz.mihoyo.com genshin.hoyoverse.com hsr.hoyoverse.com
+hoyoverse.com hoyolab.com mihoyo.com lol.qq.com val.qq.com pvp.qq.com gp.qq.com dnf.qq.com cf.qq.com speed.qq.com nz.qq.com x5.qq.com df.qq.com
+jcc.qq.com lolm.qq.com roco.qq.com 17roco.qq.com rocom.qq.com seer.61.com 61.com mole.61.com aobi.100bt.com 100bt.com sgs.com sanguosha.com
+game.163.com my.163.com yys.163.com nsh.163.com id5.163.com party.163.com mhxy.163.com xyq.163.com dhxy.163.com stzb.163.com yjwujian.cn
+wow.blizzard.cn hs.blizzard.cn ow.blizzard.cn wanmei.com w2i.wanmei.com jx3.xoyo.com xoyo.com tl.changyou.com changyou.com ztgame.com mir2.sdo.com
+sdo.com ff14.sdo.com leagueoflegends.com playvalorant.com riotgames.com fortnite.com minecraft.net warframe.com pathofexile.com
+worldofwarcraft.blizzard.com overwatch.blizzard.com hearthstone.blizzard.com diablo.com diablo4.blizzard.com na.finalfantasyxiv.com
+finalfantasyxiv.com bungie.net ea.com ubisoft.com ubi.com rockstargames.com pubg.com callofduty.com escapefromtarkov.com worldoftanks.com
+worldoftanks.cn worldofwarships.com warthunder.com eveonline.com wutheringwaves.kurogames.com mc.kurogames.com kurogames.com ak.hypergryph.com
+hypergryph.com bluearchive.nexon.com nexon.com maplestory.nexon.com blizzard.com bh3.mihoyo.com act.mihoyo.com webstatic.mihoyo.com mhyy.mihoyo.com
+zenless.hoyoverse.com act.hoyoverse.com cloudgenshin.hoyoverse.com endfield.hypergryph.com popucom.hypergryph.com customer-service.hypergryph.com
+news.blizzard.com us.support.blizzard.com tw.support.blizzard.com eu.support.blizzard.com us.forums.blizzard.com tw.forums.blizzard.com
+eu.forums.blizzard.com diablo2.blizzard.com starcraft.blizzard.com warcraft3.blizzard.com d2.blizzard.cn d3.blizzard.cn d4.blizzard.cn di.blizzard.cn
+sc2.blizzard.cn support.riotgames.com authenticate.riotgames.com recovery.riotgames.com status.riotgames.com teamfighttactics.leagueoflegends.com
+wildrift.leagueoflegends.com universe.leagueoflegends.com maplestoryworlds.nexon.com tfd.nexon.com fconline.nexon.com nxlogin.nexon.com
+playersupport.nexon.com support-maplestory.nexon.com web.sdo.com aion2.sdo.com yh.wanmei.com world2.wanmei.com zhuxian.wanmei.com zxsj.wanmei.com
+wulin2.wanmei.com p5x.wanmei.com games.wanmei.com signin.rockstargames.com support.rockstargames.com socialclub.rockstargames.com
+store.rockstargames.com user.hypergryph.com kizi.com gamesgames.com gameforge.com 1001games.com 1001spiele.de spielaffe.de jeux.fr jeux.com
+minijuegos.com juegos.com macrojuegos.com clickjogos.com.br jogos360.com.br giochi.it kraloyun.com oyunskor.com igroutka.ru h5.4399.com my.4399.com
+html5.gamedistribution.com gamedistribution.com lagged.com twoplayergames.org now.gg surviv.io zombs.io moomoo.io wormate.io smashkarts.io bonk.io
+jklm.fun codenames.game en.boardgamearena.com tabletopia.com colonist.io dominion.games playingcards.io pogo.com arkadium.com bigfishgames.com
+chess24.com chessable.com chesstempo.com chesskid.com yikeweiqi.com playok.com kurnik.pl mahjongsoul.game.yo-star.com maj-soul.com
+game.mahjongsoul.com sporcle.com jetpunk.com seterra.com openguessr.com typeracer.com play.typeracer.com ogame.gameforge.com travian.com
+tribalwars.net die-staemme.de grepolis.com forgeofempires.com goodgamestudios.com empire.goodgamestudios.com elvenar.com plarium.com bigpoint.com
+darkorbit.com seafight.com habbo.com habbo.com.br habbo.es animaljam.com moviestarplanet.com webkinz.com web.roblox.com education.minecraft.net
+play.pokemonshowdown.com pokemonshowdown.com pokemmo.com duelingbook.com playhearthstone.com retrogames.cz playclassic.games dos.zone
+classicreload.com vimm.net emulatorgames.net romsgames.net cdromance.com dolphin-emu.org pcsx2.net rpcs3.net ppsspp.org retroarch.com cemu.info
+duckstation.org ldplayer.net ldplayer.tw bluestacks.com bluestacks.cn mumu.163.com mumuplayer.com bignox.com memuplay.com xyaz.cn gameloop.com
+syzs.qq.com ldmnq.com melvoridle.com orteil.dashnet.org kittensgame.com milkywayidle.com web.idle-mmo.com idle-mmo.com web.simple-mmo.com
+games.dmm.com play.games.dmm.com pc-play.games.dmm.com umamusume.jp umamusume.com shadowverse-wb.com pokerogue.net browndust2.com nationstates.net
+flightrising.com lioden.com wolvden.com horsereality.com hero-wars.com gwars.io blackrussia.online playhop.com g123.jp sushida.net typingerz.com
+solitar.io astrocade.com jigsawplanet.com heroeswm.ru
+
+[game.hub apps]
+# Game launchers
+steam; steamwebhelper; steamservice; steamerrorreporter; EpicGamesLauncher; EpicWebHelper; GalaxyClient; Battle.net; Battle.net Launcher; EADesktop
+EALauncher; EABackgroundService; Origin_ea; upc; UbisoftGameLauncher; UplayWebCore; Uplay; RiotClientServices; RiotClientUx; RiotClientUxRender
+Launcher_rockstar; RockstarService; LauncherPatcher; SocialClubHelper; XboxPcApp; XboxApp; GameBar; GameBarFTServer; XboxPcAppFT; XboxGameBarWidgets
+wgc; WargamingGameUpdater; gaijin; net_agent; RemotePlay; chiaki; Heroic; Playnite.DesktopApp; Ludusavi; IndieGala; Humble; GameJoltClient; BigFish
+gamemanager; nexon_launcher; nexon_runtime; NCLauncher2; NCLauncherR; PurpleLauncher; GarenaMessenger; PlariumPlay; Wargaming
+EA | | need electronic arts/ea games/ea desktop
+| Epic Games Launcher; GOG Galaxy; GalaxyClient Helper; UbisoftConnect; Riot Client; Rockstar-Games-Launcher; Amazon Games UI; Amazon Games
+| BethesdaNetLauncher; Gaijin.Net Agent; PlayStation App; PSRemotePlay; chiaki-ng; PS App; Playnite; GameSave Manager; Humble App; Legacy Games Launcher
+| Game Jolt Client; Nexon Launcher; STOVE Launcher; Garena; Plarium Play
+itch; STOVE | Purple | ask
+vrmonitor; vrserver; vrdashboard; vrcompositor; vrstartup; vrwebhelper; vrwebhelper-helper | SteamVR
+XSOverlay; fpsVR; OVRAdvancedSettings; OVR Toolkit; OVRToolkit; DesktopPlus; DesktopPlusWin32; Driver4VR; NaturalLocomotion; VRCX; CPUCores; ControllerCompanion; Controller_Companion; VoiceAttack; FPSMonitor | OVR Advanced Settings; Desktop+; Controller Companion; FPS Monitor
+AdvancedSettings | | need ovr/openvr/steamvr
+# Chinese platforms
+tgp_daemon; WeGameX; WeGameMini; MyLauncher_x64r; NeteaseGames; FeverGames; FeverGamesLauncher; WPFLauncher; launcher_mihoyo; HoYoPlay; CubeGame
+4399GameBox; 7k7kGame; 360Game; 360GameCenter; 3DMGame; KKPlatform; KKduizhan; DzClient; 完美世界竞技平台; faceitclient; 5EAntiCheat; ESportal; 小黑盒
+heybox-chat; heyboxchat; SeasunGameLauncher; bilibiligame
+| 网易大神; 网易游戏; 发烧游戏; 网易MC启动器; 米哈游启动器; 杉果启动器; 方块游戏; 方块游戏平台; 蒸汽平台; 蒸汽中国; TapTap PC; 4399游戏盒; 7k7k游戏盒; 游戏盒; 360游戏大厅; 游民星空; 3DM游戏盒; 游侠对战平台; 起凡游戏平台; 11对战平台
+| KK对战平台; 官方对战平台; NetEase对战; perfectworldarena; 5E对战平台; 5EClient; FACEIT AC; B5对战平台; 玩加电竞; 小黑盒加速器; 黑盒语音; 巨人游戏; 西山居启动器; 完美启动器; 游戏多多; 飞火游戏; 哔哩哔哩游戏中心; 云原神
+| 云崩坏; 腾讯先锋; START云游戏; 网易云游戏; 网易云游戏平台; 咪咕快游; 菜鸡游戏; 达龙云电脑; 顺网云; 顺网云电脑; 极云普惠云电脑; 易乐游; ToDesk云; 青椒云游戏; 云电竞; 海马云
+wegame; Sonkwo; TapTap; YXDown; heybox | FACEIT
+rail; HYP; qifan; 11Game; platform; Dz; 5E; ESEA; B5; START | 杉果; 方块; 游侠; 起凡; 掌机; 盛趣; 菜鸡 | need wegame/tencent/腾讯/rail/大神/163/netease/网易/fever/发烧/mihoyo/米哈游/hoyo/杉果/sonkwo/方块/cube/蒸汽/taptap/心动/4399/7k7k/360/游/3dm/奇/起凡/qifan/11/平台/kk/对战/dz/完美/perfect/5e/faceit/esea/b5/portal/玩加/黑盒/heybox/巨人/盛趣/seasun/西山居/bilibili/哔哩/云/start/咪咕/菜鸡/达龙/顺网/易乐/青椒
+# Boosters, mods and helpers
+uu_accelerator; leigod_nn; xunyoupro; akspeedy; TapBooster; ExitLag; GearUPBooster; LagoFast; Mudfish; Pingzapper; Accelerator_steam
+UsbEAm Hosts Editor; RazerCortex; CortexLauncherService; MSIAfterburner; RivaTuner; CheatHappens; CheatEvolution; Steamless; SteamTools
+GreenLuma; DS4Windows; Xpadder; antimicro; antimicrox; BorderlessGaming; LosslessScaling; ReShade; ModOrganizer; ModOrganizer2; r2modman; Thunderstore
+Overwolf; OverwolfBrowser; NexusModManager; Lumafly; RimSort; Plain Craft Launcher 2; prismlauncher; MultiMC; ATLauncher; TLauncher; FeatherClient
+Badlion; TechnicLauncher; SKLauncher; LauncherX; Porofessor; Mobalytics; DeepLOL; LOLHelper; LeagueAkari; HSReplay
+WowUp-CF; WeakAuras Companion; Raider.IO; RaiderIO; Dotabuff; CollapseLauncher; Starward; BetterGI; March7thAssistant
+ZenlessZoneZero-OneDragon; OneDragon; MFAAvalonia; AzurLaneAutoScript; OnmyojiAutoScript
+| UU加速器; UU网游加速器; 网易UU加速器; 奇游电竞加速器; 奇游联机宝; 雷神加速器; NN加速器; 迅游加速器; 迅游网游加速器; biubiu加速器; 炽焰加速器; 流星加速器; 海豚加速器; 古怪加速器; 小黑盒加速; 薄荷加速器; AK加速器; 鲜牛加速器; 坦克世界加速器
+| 泡泡加速器; 蜂鸟加速器; GearUP Booster; Kill Ping; Watt Toolkit; Razer Cortex; Wise Game Booster; 游戏加加; MSI Afterburner; 鲁大师游戏; 风灵月影
+| FLiNG Trainer; 修改大师; 游侠修改器; JoyToKey; Borderless Gaming; Lossless Scaling; Special K; Thunderstore Mod Manager; CurseForge; BG3 Mod Manager
+| Plain Craft Launcher; Plain Craft Launcher Community Edition; Prism Launcher; GDLauncher; Modrinth App; Feather Launcher; Lunar Client; Badlion Client
+| Bedrock Launcher; Mobalytics Desktop; OP.GG for Desktop; WeGame助手; League Akari; Hearthstone Deck Tracker; 炉石盒子; Hearthstone Box; 网易炉石传说盒子; 网易DD
+| WoWUpCF; 新手盒子; Dota Plus; Collapse Launcher; Snap Hutao; 胡桃工具箱; March7th Launcher; MaaAssistantArknights; 按键精灵游戏
+QiYou; LeiGod; XunYou; Biubiu; Steam++; UsbEAm; GamePP; RTSS; WeMod; x360ce; reWASD; RimPy; HMCL; HMCL-*; PCL2; OP.GG; OPGG; WoWUp | BakaXL
+uu; NN; haitun; GoLink; AK; NoPing; GearUP; Haste; Outfox; 4DDiG_g; Wand; FLiNG; Aurora; DSX; SKIF; Magpie; Vortex; mo2; FMM; Gale; Scarab; PCL; Blitz; Frank; HDT; HSAng; Tukui; Curse; MAA; ALAS | 奇游; 雷神; 迅游; WTFast; PLITCH; SMAPI; PolyMC; XMCL; 掌盟; 大脚; Collapse | need uu/netease/网易/奇游/qiyou/leigod/雷神/nn/迅游/xunyou/biu/加速/golink/ak/lag/ping/wtf/exit/gear/mud/haste/fox/watt/steam/usbeam/razer/cortex/boost/gamepp/加加/msi/after/rivatuner/guru/风灵/wemod/wand/fling/cheat/plitch/aurora/修改/luma/ds4/dsx/x360/rewasd/joy/pad/antimicro/border/lossless/special/skif/reshade/magpie/vortex/nexus/organizer/thunder/curse/overwolf/mod/gale/bg3/smapi/luma/scarab/rim/hmcl/pcl/craft/baka/prism/poly/multimc/launcher/feather/lunar/badlion/technic/xmcl/bedrock/blitz/porofessor/moba/op.gg/lol/掌盟/seraphine/frank/akari/league/hextech/hearth/hdt/firestone/replay/炉石/大脚/bigfoot/dd/wow/盒子/raider/tukui/dota/collapse/hutao/胡桃/star/bettergi/march/dragon/maa/alas/azur/onmyoji/blitz inc/warframe market/curseforge/black tree gaming/nexus mods
+# Trainers
+cheatengine-x86_64; cheatengine-x86_64-SSE4-AVX2; cheatengine-i386; Cheat Engine; ArtMoney; TSearch; GameGuardian; SaveEditOnline
+CrystalDiskMark_game
+| CheatEngine; 金山游侠; 八门神器; 风灵月影宗门; 修改器
+Squalr; PINCE | CoSMOS | need cheat/engine/money/search/guardian/cosmos/游侠/神器/风灵/修改/save/squalr/pince
+# Longer names that several products share
+Firestone; Hextech; Seraphine; Bigfoot | | need hearthstone/overwolf/league/lol/legends/大脚/178/wow/魔兽/zero-to-heroes
+GameBooster | | need razer/iobit/game booster/加速
+advanced combat tracker; amulet_app; arcademanager; ark smart breeding; assetstudiogui; assetstudiomodgui; assetripper.gui.free; awakened-poe-trade
+axolotl launcher; betacraft; crewchiefv4; cs-demo-manager; csauto; dgvoodoocpl; divamodmanager; dlss swapper; dlss5-swapper; doomrunner
+eve isk per hour; evemon; exiled-exchange-2; ff logs uploader; fmodel; gdre_tools; hedgemodmanager; hlae; idlemasterextended; l4d2modmanager
+livesplit; maaend; megaanticheat; meshmc; minutor; mcedit2; mcskin3d; mineways; cubiomes-viewer; nbtexplorer; modboy; mudlet; newertanooki; odalaunch
+openmw-launcher; openmw-cs; openspeedy; pandoralauncher-windows-x86_64-portable
+| Assetto Corsa Content Manager; Amulet Map Editor; AssetStudio; AssetRipper; Betacraft Launcher; Crafty Controller; Idle Master Extended; OpenSpeedy
+| Pandora Launcher
+path of building; path of building-poe2; pegasus-fe; pkhex; playit; playstationaccessories; ps5upload; pso2 tweaker; pyfa; quakeinjector
+raymancontrolpanel; rbxfpsunlocker; reggie-next; reloaded-ii; reloaded-ii32; romsorter; runebook; runelite; rvgl_launcher; scskiller; simulationcraft
+springlobby; sam.game; sam.picker; steam game idler; steam-rom-manager; steam-tools-ng-gui; steam library manager; steamluamanager
+steamcloudfilemanager; summoners war exporter; texmod; hudeditor; thcrap; trenchbroom; uabeavalonia; ultraplusmanager; umodel; umodel_64
+unrealenginemodlauncher; unrealpakviewer-win64-shipping; vnite; wfinfo; wheelwizardwindows; xivlauncher; xxmi launcher; yanu-x86_64-pc-windows-msvc
+zdl; arcdpslogmanager; archisteamfarm; airshipper; deadlock-mod-manager; game cheats manager; gamepad-tool; gbm; hakchi; hotswap!; integerscaler_64bit
+integerscaler_32bit; kitch; r3nzskin_injector; replaybook; watchflank; wows_toolkit; teyvatguide; tcno-acc-switcher; tqrespec; undertalemodtool
+source2viewer; pdx-unlimiter; legendsviewer; lolping; championify; windows_boilr; xboxdownload; xb1controllerbatteryindicator; dshmc; garbro.gui
+gcfscape; vtfedit; vtfedit reloaded
+| starrail copilot; Path of Building Community; Path of Building PoE2 Community; Pegasus Frontend; PlayStation Accessories; Roblox FPS Unlocker
+| Reloaded-II; Steam Achievement Manager; TF2 HUD Editor; Touhou Community Reliant Automatic Patcher; UABEA; Wheel Wizard; UnrealPakViewer
+| TcNo Account Switcher; Game Backup Monitor; IntegerScaler; Xbox 下载助手; DsHidMini Control Utility; WoWs Toolkit; GARbro; BoilR; XIVLauncher
+| ArchiSteamFarm; Legends Viewer Next; Twitch Drops Miner
+uu_launcher
+| 网易uu; netease uu; 奇游加速器; 迅游手游加速器; 腾讯网游加速器
+crafty; loot; arnis; chunker; resolute; slade; stonecutter; rare; greenlight | | ask
+usbeam_consoles_dns | UsbEAm Consoles DNS
+
+[game.hub sites]
+store.steampowered.com steampowered.com steamcommunity.com steamdb.info epicgames.com store.epicgames.com gog.com battle.net shop.battle.net
+origin.com xbox.com playstation.com store.playstation.com nintendo.com nintendo.co.jp nintendo.com.hk nintendoswitch.com.cn itch.io humblebundle.com
+fanatical.com greenmangaming.com g2a.com kinguin.net eneba.com cdkeys.com indiegala.com gamersgate.com gamesplanet.com isthereanydeal.com
+wegame.com.cn wegame.com sonkwo.com sonkwo.hk cubejoy.com taptap.cn taptap.com taptap.io igxe.cn buff.163.com youpin898.com c5game.com steampy.com
+skinport.com csfloat.com steamcharts.com protondb.com pcgamingwiki.com uu.163.com leigod.com qiyou.cn xunyou.com biubiu001.com geforcenow.com
+start.qq.com cg.163.com cloudgaming.com 5eplay.com faceit.com pwesports.cn kkdzpt.com dz.163.com dd.163.com nexusmods.com moddb.com curseforge.com
+modrinth.com planetminecraft.com mcmod.cn mcbbs.net klpbbs.com minebbs.com thunderstore.io gamebanana.com flingtrainer.com wemod.com cheathappens.com
+7881.com 5173.com dd373.com jiaoyimao.com pxb7.com panzhi.com help.steampowered.com checkout.steampowered.com login.steampowered.com
+help.steamcommunity.com pvp.wanmei.com csgo.wanmei.com fitgirl-repacks.site steamunlocked.net steamunlocked.org steamrip.com igg-games.com
+pcgamestorrents.com skidrowreloaded.com ankergames.net byrutgame.org gamer520.com xdgame.com gog-games.to online-fix.me cs.rin.ru rin.ru!
+apunkagames.com oceanofgames.com repack-games.com dodi-repacks.site elamigos.site aternos.org minehut.com server.pro exaroton.com nitrado.net
+apexminecrafthosting.com shockbyte.com bisecthosting.com pterodactyl.io funpay.com playerok.com eldorado.gg g2g.com seagm.com playerauctions.com
+gameflip.com epicnpc.com mmoga.de mmoga.com offgamers.com unipin.com codashop.com lapakgaming.com itemku.com midasbuy.com razer.com! gold.razer.com
+allkeyshop.com gg.deals dlcompare.com dlcompare.fr instant-gaming.com gamivo.com driffle.com loaded.com k4g.com hrkgame.com difmark.com 2game.com
+gameseal.com nuuvem.com keyforsteam.de wingamestore.com gamebillet.com macgamestore.com steamidfinder.com steamid.io steamladder.com
+steamcardexchange.net steamtrades.com steamgifts.com backpack.tf dmarket.com bitskins.com waxpeer.com tradeit.gg cs.money cs.trade skinbaron.de
+lis-skins.com swap.gg buff.market steamdt.com csqaq.com ecosteam.cn haloskins.com barter.vg psdeals.net psprices.com platprices.com dekudeals.com
+ntdeals.net eshop-prices.com xbdeals.net gamejolt.com indiedb.com mod.io modworkshop.net lcpdfr.com fivem.net cfx.re forum.cfx.re servers.fivem.net
+keymaster.fivem.net portal.cfx.re fearlessrevolution.com cheatengine.org forum.cheatengine.org plitch.com gamecopyworld.com megagames.com
+mrantifun.net wowup.io tukui.org wago.io addons.wago.io wowinterface.com esoui.com spacedock.info farming-simulator.com modhub.us truckersmp.com
+ets2.lt scssoft.com forum.scssoft.com racedepartment.com overtake.gg simhubdash.com iracing.com members-ng.iracing.com garage61.net esea.net
+play.esea.net challengermode.com battlefy.com start.gg toornament.com challonge.com popflash.site pracc.com wmpvp.com arena.5eplay.com ourplay.com.cn
+ourplay.net xiaoji.com taoshouyou.com zuhaowan.com pzds.com xubei.com uhaozu.com playnite.link launchbox-app.com geforce.com playstation.net
+account.sonyentertainmentnetwork.com my.account.sony.com accounts.nintendo.com my.nintendo.com store-jp.nintendo.com nintendo.de nintendo.co.uk
+nintendo.fr nintendo.es nintendo.it nintendo.com.au account.xbox.com support.xbox.com vkplay.ru store.ubisoft.com account.ubisoft.com
+store.onstove.com onstove.com antstream.com boosteroid.com cloud.boosteroid.com playkey.net gfn.am luna.amazon.com exitlag.com lagofast.com
+gearupbooster.com noping.com prts.plus littleskin.cn xivmodarchive.com itemmania.com game.dd373.com goods.dd373.com order.dd373.com newuser.dd373.com
+search.7881.com kingmods.net account.battlenet.com.cn shop.battlenet.com.cn battlenet.com.cn login.gaijin.net store.gaijin.net gaijin.net oyunfor.com
+modsfire.com
+
+[game.info sites]
+nga.cn ngabbs.com bbs.nga.cn nga.178.com 178.com gamersky.com 3dmgame.com ali213.net 17173.com duowan.com gamer.com.tw forum.gamer.com.tw gcores.com
+yystv.cn a9vg.com vgtime.com tgbus.com chuapp.com youxiputao.com youxituoluo.com gamelook.com.cn 18183.com ptbus.com 9game.cn miyoushe.com
+bbs.mihoyo.com xiaoheihe.cn heybox.com heybox.cn wanplus.com scoregg.com esports.com.cn lpl.qq.com ign.com ign.com.cn gamespot.com polygon.com
+kotaku.com pcgamer.com eurogamer.net rockpapershotgun.com gamesradar.com gematsu.com destructoid.com giantbomb.com howlongtobeat.com gamefaqs.com
+gamefaqs.gamespot.com metacritic.com opencritic.com fandom.com? wiki.gg fextralife.com biligame.com wiki.biligame.com game.bilibili.com huijiwiki.com?
+gamepedia.com wowhead.com wowhead.cn icy-veins.com warcraftlogs.com cn.warcraftlogs.com raider.io curse.com hltv.org liquipedia.net vlr.gg
+dotabuff.com opendota.com stratz.com op.gg u.gg lolalytics.com leagueofgraphs.com mobalytics.gg deeplol.gg metatft.com tactics.tools lolchess.gg
+tracker.gg blitz.gg overbuff.com hsreplay.net iyingdi.com hs.fbigame.com poe.ninja poedb.tw maxroll.gg fflogs.com ff14.huijiwiki.com garlandtools.cn
+universalis.app minecraft.wiki zh.minecraft.wiki minecraft-zh.gamepedia.com terraria.wiki.gg stardewvalleywiki.com zh.stardewvalleywiki.com
+serebii.net bulbapedia.bulbagarden.net smogon.com pokemon.com pokemon.cn game8.co game8.jp gamewith.jp altema.jp kamigame.jp famitsu.com 4gamer.net
+dengekionline.com inven.co.kr psnprofiles.com psnine.com truesteamachievements.com speedrun.com resetera.com neogaf.com bbs.a9vg.com keylol.com
+steamcn.com 52pk.com 91danji.com prts.wiki fgo.wiki 52poke.com gamekee.com bwiki.com baike.mihoyo.com ff14risingstones.web.sdo.com
+wiki.leagueoflegends.com forum.nexon.com bbs.wanmei.com paradoxwikis.com lol.fandom.com gta.fandom.com warhammer40k.fandom.com
+library-of-ruina.fandom.com lobotomycorp.fandom.com assassinscreed.fandom.com zenless-zone-zero.fandom.com elderscrolls.fandom.com
+projectsekai.fandom.com reddead.fandom.com nikke-goddess-of-victory-international.fandom.com residentevil.fandom.com clashofclans.fandom.com
+callofduty.fandom.com cyberpunk.fandom.com acecombat.fandom.com eldenring.fandom.com leagueoflegends.fandom.com fridaynightfunking.fandom.com
+finalfantasy.fandom.com blox-fruits.fandom.com zelda.fandom.com witcher.fandom.com plantsvszombies.fandom.com honkai-star-rail.fandom.com
+the-new-order-last-days-of-europe.fandom.com forgottenrealms.fandom.com genshin-impact.fandom.com fallout.fandom.com fireemblem.fandom.com
+valheim.fandom.com roblox.fandom.com fategrandorder.fandom.com escapefromtarkov.fandom.com ensemble-stars.fandom.com minecraft.fandom.com
+megamitensei.fandom.com dontstarve.fandom.com wowpedia.fandom.com terraria.fandom.com mtg.fandom.com dota2.fandom.com wutheringwaves.fandom.com
+tds.fandom.com pokemon.fandom.com cnc.fandom.com overwatch.fandom.com sims.fandom.com snk.fandom.com deadbydaylight.fandom.com civilization.fandom.com
+bluearchive.fandom.com bandori.fandom.com deadoralive.fandom.com cookierunkingdom.fandom.com starcraft.fandom.com arknights.fandom.com
+bindingofisaacrebirth.fandom.com baldursgate.fandom.com danganronpa.fandom.com streetfighter.fandom.com oxygennotincluded.fandom.com arcaea.fandom.com
+reverse1999.fandom.com nintendo.fandom.com battlebrothers.fandom.com battlefield.fandom.com sanguosha.fandom.com valorant.fandom.com
+kingdom-come-deliverance.fandom.com ageofempires.fandom.com undertale.fandom.com monsterhunter.fandom.com warhammerfantasy.fandom.com doom.fandom.com
+metalgear.fandom.com kingdomhearts.fandom.com sonic.fandom.com mario.fandom.com animalcrossing.fandom.com borderlands.fandom.com darksouls.fandom.com
+bloodborne.fandom.com masseffect.fandom.com dragonage.fandom.com hollowknight.fandom.com among-us.fandom.com subnautica.fandom.com farcry.fandom.com
+half-life.fandom.com left4dead.fandom.com bioshock.fandom.com deadspace.fandom.com payday.fandom.com halo.fandom.com apexlegends.fandom.com
+fortnite.fandom.com hitman.fandom.com tombraider.fandom.com gbf.huijiwiki.com calamity.huijiwiki.com gtnh.huijiwiki.com warframe.huijiwiki.com
+isaac.huijiwiki.com limbuscompany.huijiwiki.com dontstarve.huijiwiki.com pf2.huijiwiki.com pf1.huijiwiki.com doloctown.huijiwiki.com
+wizdaphne.huijiwiki.com hkss.huijiwiki.com cultist.huijiwiki.com boh.huijiwiki.com sts2.huijiwiki.com sts.huijiwiki.com qunxing.huijiwiki.com
+res1999.huijiwiki.com morimens.huijiwiki.com mansus.huijiwiki.com dnd.huijiwiki.com dnd3r.huijiwiki.com starcraft.huijiwiki.com yqqs.huijiwiki.com
+darksouls.huijiwiki.com rimworld.huijiwiki.com xinglugu.huijiwiki.com elin.huijiwiki.com kingdomrush.huijiwiki.com wuwa.huijiwiki.com
+witcher.huijiwiki.com libraryofruina.huijiwiki.com lc2.huijiwiki.com warcraft.huijiwiki.com taiwu.huijiwiki.com kenshi.huijiwiki.com
+terraria.huijiwiki.com gw2.huijiwiki.com endfield.huijiwiki.com blhx.huijiwiki.com overwatch.huijiwiki.com dnfcn.huijiwiki.com cyberpunk.huijiwiki.com
+yys.huijiwiki.com nms.huijiwiki.com r6s.huijiwiki.com mhw.huijiwiki.com totalwar.huijiwiki.com tes.huijiwiki.com aceattorney.huijiwiki.com futbin.com
+fut.gg futwiz.com sofifa.com vndb.org ymgal.games 2dfan.com steamgriddb.com igdb.com rawg.io backloggd.com grouvee.com mobygames.com gamepressure.com
+gamerant.com thegamer.com dexerto.com dotesports.com esports.gg gamerevolution.com gameinformer.com gamesindustry.biz pocketgamer.com pocketgamer.biz
+toucharcade.com vg247.com videogameschronicle.com nintendolife.com pushsquare.com purexbox.com nintendoeverything.com mynintendonews.com
+siliconera.com rpgsite.net rpgfan.com noisypixel.net mmorpg.com massivelyop.com mmo-champion.com blizzardwatch.com xfire.com truetrophies.com
+trueachievements.com exophase.com playstationtrophies.org powerpyx.com shacknews.com escapistmagazine.com twinfinite.net gamewith.net gameranx.com
+primagames.com segmentnext.com psu.com playstationlifestyle.net comicbook.com nichegamer.com mein-mmo.de gamestar.de gamepro.de pcgames.de buffed.de
+4players.de ntower.de jpgames.de jeuxvideo.com gamekult.com millenium.org actugaming.net gameblog.fr 3djuegos.com vandal.elespanol.com meristation.com
+hobbyconsolas.com nintenderos.com levelup.com vidaextra.com areajugones.sport.es multiplayer.it spaziogames.it everyeye.it eurogamer.it eurogamer.es
+eurogamer.de eurogamer.pl gry-online.pl cdaction.pl ppe.pl gram.pl planetagracza.pl hrej.cz indian-tv.cz doupe.zive.cz sector.sk stopgame.ru
+playground.ru dtf.ru igromania.ru cybersport.ru kanobu.ru vgtimes.ru gamemag.ru ixbt.games gamer.com.tr oyungezer.com.tr merlininkazani.com
+theenemy.com.br br.ign.com es.ign.com it.ign.com fr.ign.com de.ign.com jp.ign.com nordic.ign.com me.ign.com gamer.ne.jp gamespark.jp inside-games.jp
+denfaminicogamer.jp automaton-media.com news.denfaminicogamer.jp gamebiz.jp game.watch.impress.co.jp h1g.jp wikiwiki.jp seesaawiki.jp atwiki.jp
+w.atwiki.jp www9.atwiki.jp appmedia.jp gamerch.com gameo.jp onlinegamer.jp doope.jp jin115.com esuteru.com yaraon-blog.com pokemondb.net pokemon.co.jp
+pokemon-card.com limitlesstcg.com play.limitlesstcg.com pikalytics.com yakkun.com pokewiki.de pokepedia.fr wikidex.net pokemongohub.net leekduck.com
+pvpoke.com mtggoldfish.com mtgtop8.com moxfield.com archidekt.com edhrec.com scryfall.com gatherer.wizards.com magic.wizards.com deckstats.net
+tappedout.net mtgazone.com untapped.gg 17lands.com db.ygoprodeck.com ygoprodeck.com masterduelmeta.com duellinksmeta.com yugiohmeta.com
+db.yugioh-card.com marvelsnapzone.com snap.fan onepiece-cardgame.com hearthstonetopdecks.com hearthpwn.com vicioussyndicate.com playruneterra.com
+boardgamegeek.com dndbeyond.com dnd5e.wikidot.com 5e.tools roll20.net app.roll20.net aonprd.com 2e.aonprd.com d20pfsrd.com kanka.io tibia.com
+tibia.fandom.com rubinot.com rubinot.com.br tibiawiki.com.br torn.com neopets.com jellyneo.net vrchat.com robertsspaceindustries.com unknowncheats.me
+elitepvpers.com ownedcore.com mpgh.net gta5-mods.com gtaforums.com gtabase.com gtaboom.com wowprogress.com raidbots.com murlok.io archon.gg
+bloodmallet.com guildwars2.com wiki.guildwars2.com gw2efficiency.com snowcrows.com metabattle.com runescape.com oldschool.runescape.com runescape.wiki
+oldschool.runescape.wiki prices.runescape.wiki secure.runescape.com wiseoldman.net runelite.net zkillboard.com lostark.game.onstove.com loawa.com
+kloa.gg maple.gg dak.gg fow.lol poro.gg porofessor.gg probuildstats.com probuilds.net lolvvv.com onetricks.gg metasrc.com tftacademy.com tftactics.gg
+bunnymuffins.lol dota2protracker.com dota2.ru csstats.gg leetify.com csgostash.com stash.clash.gg pricempire.com tracker.network valorantstrike.com
+thespike.gg fortnite.gg fortnitetracker.com pubg.op.gg apexlegendsstatus.com worldoftanks.eu worldoftanks.asia tanks.gg tomato.gg worldofwarships.eu
+wiki.warthunder.com minecraft-heads.com minecraftskins.com namemc.com minecraftforum.net spigotmc.org papermc.io bukkit.org hypixel.net sky.shiiyu.moe
+minecraft-server-list.com minecraftservers.org chunkbase.com mcpedl.com factorio.com wiki.factorio.com satisfactory-calculator.com
+satisfactorygame.com tarkov.dev tarkov-market.com eft-ammo.com mapgenie.io genshin.gg genshin-builds.com enka.network gi.yatta.moe yatta.moe
+act.hoyolab.com wiki.hoyolab.com keqingmains.com honkai.gg prydwen.gg starrailstation.com wuthering.gg bluearchive.wiki schaledb.com penguin-stats.io
+penguin-stats.cn arknights.wiki.gg azurlane.koumakan.jp azurlane.wiki.gg en.kancollewiki.net poe2db.tw poe.game.qq.com pathofexile2.com poewiki.net
+poe2wiki.net poelab.com pobb.in grimtools.com lastepochtools.com d2jsp.org forums.d2jsp.org diablo.trade d4builds.gg purediablo.com diablofans.com
+eldenring.wiki.fextralife.com uesp.net en.uesp.net eso-hub.com alcasthq.com ffxiv.consolegameswiki.com ffxiv.gamerescape.com jp.finalfantasyxiv.com
+eu.finalfantasyxiv.com ffxivteamcraft.com xivanalysis.com thebalanceffxiv.com ff14.co.kr swtor.com warframe.market overframe.gg wiki.warframe.com
+light.gg destinyitemmanager.com app.destinyitemmanager.com rolimons.com trackmania.exchange osu.ppy.sh beatsaver.com beatleader.com scoresaber.com
+nookazon.com nookipedia.com thesimsresource.com modthesims.info ubisoftconnect.com 2k.com activision.com profile.callofduty.com worldofwarcraft.com
+bethesda.net cdprojektred.com thewitcher.com cyberpunk.net larian.com baldursgate3.game capcom.com capcom-games.com square-enix.com
+square-enix-games.com jp.square-enix.com bandainamcoent.com bandainamcoent.co.jp bandainamcoent.eu sega.com sega.jp konami.com atlus.com atlus.co.jp
+koeitecmo.co.jp gamecity.ne.jp fromsoftware.jp nisamerica.com ncsoft.com plaync.com nexon.net netmarble.com krafton.com kakaogames.com pearlabyss.com
+smilegate.com garena.com garena.vn garena.tw garena.co.th account.riotgames.com support-leagueoflegends.riotgames.com signin.leagueoflegends.com
+lolesports.com valorantesports.com supercell.com clashroyale.com royaleapi.com statsroyale.com clashofstats.com brawlstats.com brawlify.com
+brawltime.ninja clash.ninja king.com zynga.com playrix.com scopely.com moonton.com mobilelegends.com honorofkings.com igg.com lilith.com
+lilithgames.com farlightgames.com yo-star.com kurogames-global.com kurobbs.com gryphline.com nie.163.com marvelrivals.com rivalsmeta.com game.qq.com
+daoju.qq.com csgo.com.cn dota2.com.cn dota2.com counter-strike.net jx3box.com shengqugames.com wiki.52poke.com wiki.gamersky.com ol.gamersky.com
+ku.gamersky.com shouyou.gamersky.com soul.gamersky.com ku.3dmgame.com bbs.3dmgame.com shouyou.3dmgame.com ol.3dmgame.com gl.ali213.net
+patch.ali213.net down.ali213.net game.ali213.net bbs.gamersky.com wowtbc.gg warmane.com armory.warmane.com ascension.gg bbs.colg.cn colg.cn
+bbs.mountblade.com.cn ds.163.com prosettings.net eftarkov.com kkrb.net kcwiki.cn zh.kcwiki.cn kungal.com chess-results.com supremevalues.com
+bloxfruitsvalues.com fischipedia.org searchwiki.biligame.com store.supercell.com event.supercell.com web.sanguosha.com hsr.nanoka.cc nanoka.cc
+search.mcmod.cn act.miyoushe.com caimogu.cc
+
+[game.bet sites]
+500.com lottery.gov.cn cwl.gov.cn jra.go.jp csgoempire.com bet365.com bet365.it bet365.es bet365.gr bet365.bet.br bet365.de bet365.nl bet365.dk
+betano.com betano.bet.br betano.de betano.bg betano.pt betano.cz betano.pe betika.com betking.com betway.com betway.co.za betway.com.gh betpawa.ng
+betpawa.ug betpawa.co.tz bet9ja.com sportybet.com sportpesa.com mozzartbet.com hollywoodbets.net supabets.co.za easybet.co.za premierbet.com 1xbet.com
+1win.com melbet.com 22bet.com parimatch.com pinnacle.com stake.com stake.us stake.bet.br bc.game roobet.com rollbit.com duelbits.com shuffle.com
+gamdom.com csgoroll.com hellcase.com key-drop.com csgo500.com clash.gg bovada.lv betonline.ag mybookie.ag draftkings.com fanduel.com betmgm.com
+espnbet.com hardrock.bet betrivers.com prizepicks.com underdogfantasy.com chumbacasino.com pulsz.com luckylandslots.com wowvegas.com high5casino.com
+mcluck.com actionnetwork.com covers.com vegasinsider.com oddschecker.com oddsportal.com betexplorer.com forebet.com predictz.com betensured.com
+lottomatica.it sisal.it goldbet.it snai.it eurobet.it planetwin365.it betflag.it superenalotto.it tippmix.hu tippmixpro.hu szerencsejatek.hu
+stoiximan.gr novibet.gr pamestoixima.gr opap.gr winner.bet superbet.ro superbet.pl superbet.bet.br casapariurilor.ro efortuna.pl sts.pl betclic.pl
+betclic.fr betclic.pt winamax.fr winamax.es unibet.fr unibet.com unibet.nl unibet.se unibet.be unibet.co.uk pmu.fr zeturf.fr geny.com paris-turf.com
+canalturf.com fdj.fr parionssport.fdj.fr turf-fr.com tipico.de bwin.com bwin.de bwin.es bwin.fr tipp24.com lotto.de lottoland.com win2day.at
+swisslos.ch loro.ch nederlandseloterij.nl nationale-loterij.be toto.nl svenskaspel.se atg.se betsson.com betsson.es betsafe.com leovegas.com
+casumo.com danskespil.dk norsk-tipping.no veikkaus.fi lotto.pl tipsport.cz sazka.cz chance.cz tipos.sk synottip.cz maxbet.rs meridianbet.rs
+soccerbet.rs admiralbet.rs supersport.hr psk.hr lutrija.hr loteriasyapuestas.es juegosonce.es codere.es sportium.es tulotero.es jogossantacasa.pt
+placard.pt caliente.mx codere.mx playdoit.mx wplay.co rushbet.co betplay.com.co baloto.com inkabet.pe apuestatotal.com bplay.bet.ar
+loterias.caixa.gov.br blaze.bet.br betnacional.bet.br kto.bet.br sportingbet.bet.br pixbet.bet.br novibet.bet.br ladbrokes.com coral.co.uk
+paddypower.com betfair.com betfair.es betfair.it skybet.com williamhill.com williamhill.es williamhill.it betfred.com betvictor.com boylesports.com
+888.com 888casino.com 888sport.com partypoker.com pokerstars.com pokerstars.eu pokerstars.it pokerstars.es pokerstars.uk ggpoker.com wsop.com
+national-lottery.co.uk racingpost.com attheraces.com sportinglife.com timeform.com lottery.ie tab.com.au sportsbet.com.au ladbrokes.com.au neds.com.au
+pointsbet.com.au thelott.com ozlotteries.com racing.com punters.com.au tab.co.nz mylotto.co.nz playnow.com olg.ca lotoquebec.com powerball.com
+megamillions.com lotterypost.com lotteryusa.com calottery.com nylottery.ny.gov flalottery.com texaslottery.com jackpocket.com equibase.com
+twinspires.com tvg.com drf.com horseracingnation.com fonbet.ru winline.ru betboom.ru ligastavok.ru marathonbet.ru leon.ru olimp.bet stoloto.ru
+betcity.ru favbet.ua fonbet.kz olimpbet.kz iddaa.com nesine.com bilyoner.com misli.com oley.com birebin.com millipiyangoonline.com tjk.org
+netkeiba.com keibalab.jp keiba.go.jp keiba.rakuten.co.jp spat4.jp oddspark.com keirin.jp boatrace.jp winticket.jp autorace.jp takarakuji-official.jp
+toto-dream.com umanity.jp p-world.co.jp dhlottery.co.kr sportstoto.co.kr betman.co.kr racing.hkjc.com bet.hkjc.com hkjc.com taiwanlottery.com
+sportslottery.com.tw singaporepools.com.sg magnum4d.my sportstoto.com.my damacai.com.my 4d2u.com pcso.gov.ph bingoplus.com casinoplus.com.ph glo.or.th
+sporttery.cn zhcw.com 17500.cn okooo.com caipiao.163.com ydniu.com xosodaiphat.com xsmn.me minhngoc.net.vn vietlott.vn xskt.com.vn dream11.com
+my11circle.com mpl.live rummycircle.com askgamblers.com casino.org casino.guru gambling.com casinomeister.com interbet.co.za odibets.com skyvegas.com
+tombola.it totalcasino.pl crystalbet.com crocobet.com betmexico.mx triunfobet.com arenaplus.ph nustargame.ph okbet.com loteriasdominicanas.com
+loteriadehoy.com enloteria.com zone-turf.fr turfomania.fr yenibeygir.com indiarace.com keirin.kdreams.jp pscube.jp supersportbet.com allwyn.cz
+lotto-italia.it ipat.jra.go.jp jra.jp fon.bet loteriasonline.caixa.gov.br bet.szerencsejatek.hu betpawa.com betpawa.cm betpawa.co.ke betpawa.co.zm
+betpawa.mw betpawa.cd betpawa.bj betway.co.bw betway.co.mz betclic.ci fortebet.ug premierbet.co.ao elephantbet.co.ao bantubet.co.ao castlebet.com.na
+crowncoinscasino.com lottery.sambad.com thlotto.com keralalotteries.net odds.500.com live.500.com datachart.500.com trade.500.com live.nowscore.com
+live.titan007.com

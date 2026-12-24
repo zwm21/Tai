@@ -108,11 +108,12 @@ async function catalog(ui) {
 async function detail(ui) {
   const m = await ui.load('lib/detail.ts');
   const { t } = await ui.load('i18n/index.ts');
+  const { hourWord } = await ui.load('i18n/fmt.ts');
   const { prevName, prevRef } = await ui.load('lib/period.ts');
   put('detail.words', { verb: [m.verb('app'), m.verb('site')], item: [t('common.app'), t('common.site')], note: m.usualNote(), runs: m.runBins(), urls: m.urlBins() });
   for (const s of LENGTHS) put(`detail.dur/${s}`, [m.dur(s), m.dur(s, true)]);
   for (const d of ['2026-12-13', '2025-06-27']) put(`detail.day/${d}`, [m.md(d), m.ymdShort(d), m.weekday(d)]);
-  put('detail.hourWord', [6, 12, 23, 24, 25, 30].map((h) => m.hourWord(h)));
+  put('detail.hourWord', [6, 12, 23, 24, 25, 30].map((h) => hourWord(h)));
   for (const k of ['2026-12-16 13', '2026-12-15 23', '2026-12-13 08', '2026-12-02 08', '2025-06-27 08']) put(`detail.relHour/${k}`, m.relHour(k));
   for (const [k, s] of sels) {
     put(`detail.period/${k}`, [m.periodShort(s), prevName(prevRef(s, 'detail'))]);
@@ -250,7 +251,7 @@ async function actions(ui, back) {
   for (const c of ['set_app_alias', 'set_site_alias', 'set_list_entry', 'add_to_link']) back.commands[c] = nothing;
   // a year of an app with linked time, a website with sub-domains; nothing on a single day
   const cleared = (all, part) => ({ scope }) => (scope.kind === 'all' ? all : scope.start === scope.end ? { seconds: 0 } : part);
-  back.commands.clear_app_preview = back.commands.clear_app = cleared({ seconds: 3275 * H, linkSeconds: 0 }, { seconds: 11 * H + 10 * M, linkSeconds: 30 * M });
+  back.commands.clear_app_preview = back.commands.clear_app = cleared({ seconds: 3275 * H, linkSeconds: 0, backgroundSeconds: 0 }, { seconds: 11 * H + 10 * M, linkSeconds: 30 * M, backgroundSeconds: 0 });
   back.commands.clear_site_preview = back.commands.clear_site = cleared({ seconds: 40, siteIds: [1], subdomains: 0 }, { seconds: 5 * H + 2 * M, siteIds: [1, 2, 3, 4], subdomains: 3 });
   Object.defineProperty(globalThis.navigator, 'clipboard', { configurable: true, value: { writeText: async () => {} } });
 
@@ -312,6 +313,13 @@ async function actions(ui, back) {
   const year = { period: 'year', anchor: D('2025-06-01'), end: null };
   const oneDay = { period: 'day', anchor: D('2026-12-07'), end: null };
   put('actions.clear', [await shown(() => m.clearAppData(app)), await shown(() => m.clearAppData(app, week)), await shown(() => m.clearAppData(app, oneDay))]);
+  // front, linked and background time: the first that is there is asked about, the others are named after it
+  const three = [];
+  for (const [seconds, linkSeconds, backgroundSeconds] of [[0, 0, 0], [5 * H, 0, 2 * H], [5 * H, 3 * H, 2 * H], [0, 3 * H, 2 * H], [0, 3 * H, 0], [0, 0, 2 * H]]) {
+    back.commands.clear_app_preview = back.commands.clear_app = () => ({ seconds, linkSeconds, backgroundSeconds, days: 1 });
+    three.push(await shown(() => m.clearAppData(app)));
+  }
+  put('actions.clearSide', three);
   put('actions.clearSite', [await shown(() => m.clearSiteData(site)), await shown(() => m.clearSiteData(site, { group: true, sel: year }))]);
   await m.siteMenu(ev, site, router, undefined, { sel: week, group: [site.id] });
   put('actions.siteMenu/own-page', labels());
@@ -333,6 +341,19 @@ async function actions(ui, back) {
   state.config = null;
 }
 
+/** The notice about what Tai has begun to record, for every state of the settings. */
+async function notices(ui) {
+  const { untold, notice } = await ui.load('lib/notice.ts');
+  const { t } = await ui.load('i18n/index.ts');
+  const states = [['off', false, false], ['told', true, true], ['new', true, false]];
+  for (const [a, IsWindowTitleEnabled, IsTitleNoticeShown] of states)
+    for (const [b, IsTimelineEnabled, IsTimelineNoticeShown] of states) {
+      const topics = untold({ IsWindowTitleEnabled, IsTitleNoticeShown, IsTimelineEnabled, IsTimelineNoticeShown });
+      const n = topics.length ? notice(topics) : null;
+      put(`notice/titles-${a}/timeline-${b}`, n && [t(n.text), n.hash]);
+    }
+}
+
 async function overview(ui) {
   const w = await ui.load('components/overview/words.ts');
   const f = await ui.load('components/overview/fmt.ts');
@@ -350,7 +371,6 @@ async function overview(ui) {
     const { noun, prev } = f.wordsOf(r);
     put(`fmt.range/${k}`, [{ noun, prev }, f.weekTitle(r), f.rangeTitle(r)]);
   }
-  put('fmt.spanText', [f.spanText({ first: 8, last: 24 }), f.spanText({ first: 9, last: 26 }), f.spanText({ first: 9.4, last: 22.6 }, true)]);
   put('fmt.moreLess', [f.moreLess(H, H), f.moreLess(3 * H, H), f.moreLess(H, 3 * H)]);
   put('fmt.delta', [f.deltaOf(H, null), f.deltaOf(H, H), f.deltaOf(2 * H, H), f.deltaOf(H, 2 * H), f.deltaOf(30 * H, H), f.signedDur(-1200), f.signedDur(4320)]);
   put('fmt.siteLabel', [f.siteLabel({}), f.siteLabel({ title: '0 127', domain: '127.0.0.1:5173' }), f.siteLabel({ title: 'Signin Ap-northeast-1', domain: 'ap-northeast-1.signin.aws.amazon.com' }), f.siteLabel({ title: '知乎', domain: 'zhihu.com' })]);
@@ -366,7 +386,6 @@ async function insights(ui, back) {
   const m = await ui.load('components/overview/insights.ts');
   const L = await ui.load('components/overview/load.ts');
   const { rangeFor, sd } = await ui.load('components/overview/data.ts');
-  const { MIN_HOUR_SEC } = await ui.load('components/overview/fmt.ts');
   const { clockWord } = await ui.load('i18n/fmt.ts');
 
   put('insights.clockWord', Array.from({ length: 30 }, (_, h) => clockWord(h)));
@@ -374,10 +393,6 @@ async function insights(ui, back) {
   put('insights.frac', [0.03, 0.25, 0.54, 0.75, 0.9].map((n) => m.frac(n)));
   for (const p of PAIRS) put(`insights.vs/${pairName(p)}`, ['usual', 'weeks', 'weeksNow', 'before'].map((id) => m.vs(...p, { id })));
 
-  const firstHourOf = (day, hours) => {
-    const i = (hours.get(day) ?? []).findIndex((v, k) => k >= 5 && v >= MIN_HOUR_SEC);
-    return i < 0 ? null : i;
-  };
   const wordings = new Set();
   const names = [...back.apps.map((a) => a.alias || a.description.trim() || a.name), ...back.sites.map((s) => s.alias || s.title)].sort((a, b) => b.length - a.length);
   const shape = (texts) => names.reduce((s, n) => s.replaceAll(n, 'X'), JSON.stringify(texts)).replace(/\d+(\.\d+)?/g, '0');
@@ -390,7 +405,7 @@ async function insights(ui, back) {
     L.clearCaches();
     const r = rangeFor(mode, D(a), e ? D(e) : null);
     const b = await L.loadBento(r, true);
-    const x = await L.loadInsightExtra(r, b, true, firstHourOf);
+    const x = await L.loadInsightExtra(r, b, true);
     const res = m.buildInsights({ r, b, x, now, webEnabled: true }, 400);
     const head = [res.basis, res.young, ...res.groups.map((g) => g.label)];
     if (!heads.has(JSON.stringify(head))) {
@@ -445,7 +460,7 @@ async function collect() {
   const ui = await openUi({ invoke: back.invoke });
   if (mode === 'print') await ui.setLang(process.argv[3] ?? 'en');
   try {
-    for (const f of [time, catalog, detail, categories, charts, actions, overview, insights]) await f(ui, back);
+    for (const f of [time, catalog, detail, categories, charts, actions, notices, overview, insights]) await f(ui, back);
     if (mode === 'compare') await checkEnglish(ui, back);
   } finally {
     await ui.close();

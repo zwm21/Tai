@@ -9,19 +9,20 @@
 use std::collections::HashMap;
 
 use anyhow::{anyhow, Result};
-use chrono::{Datelike, Duration, Local, NaiveDate, NaiveDateTime, Timelike};
+use chrono::{Datelike, Duration, NaiveDate, NaiveDateTime, Timelike};
 use rusqlite::{params, Connection, Row};
 use serde::{Deserialize, Serialize};
 
 use crate::db::{fmt_dt, parse_dt, Db};
 use crate::models::{App, Bucket, WebSite};
 use crate::web::{row_site, SITE_COLS};
-use crate::store::{app_cols, merged_days, merged_hours};
-use crate::timeutil::{hour_floor, year_range};
+use crate::store::{app_cols, merged_days, merged_hours, HOUR_CAP};
+use crate::usage_days::{usage_in, usage_sql};
+use crate::timeutil::{day_start, hour_floor, usage_today, year_range};
 
 /// An hour counts towards a focus block when it has at least this much usage.
 pub const FOCUS_HOUR_MIN_SECONDS: i64 = 20 * 60;
-/// "Late night" is `00:00 ..< LATE_NIGHT_END_HOUR:00`.
+/// "Late night" is `00:00 ..< LATE_NIGHT_END_HOUR:00` by the clock, or up to the start of the day when that is later.
 pub const LATE_NIGHT_END_HOUR: usize = 5;
 /// Log rows with this app id are placeholders, never a real app: always excluded,
 /// and an explicit `app_id = Some(0)` yields no usage instead of leaking them.
@@ -264,7 +265,7 @@ fn active_days_of(c: &Connection, ids: &[i64]) -> Result<HashMap<i64, Vec<NaiveD
         return Ok(out);
     }
     let mut s = c.prepare(&format!(
-        "SELECT AppModelID, Date FROM DailyLogModels WHERE AppModelID IN ({}) AND Time > 0",
+        "SELECT AppModelID, Date FROM UsageDays WHERE AppModelID IN ({}) AND Time > 0",
         id_list(ids)
     ))?;
     let mut rows = s.query([])?;
@@ -320,10 +321,6 @@ fn streak_of(app: App, days: &[NaiveDate], today: NaiveDate) -> AppStreak {
     }
 }
 
-fn today() -> NaiveDate {
-    Local::now().date_naive()
-}
-
 // ------------------------------------------------------------------ queries
 
 impl Db {
@@ -344,6 +341,8 @@ impl Db {
     pub fn daily_rhythm(&self, start: NaiveDate, end: NaiveDate) -> Result<Vec<DayRhythm>> {
         let days = range_days(start, end);
         let mut grid = vec![[0i64; 24]; days.len()];
+        let n = day_start() as usize;
+        let late = |h: usize| (h + n) % 24 < n.max(LATE_NIGHT_END_HOUR);
         let c = self.conn();
         for (t, secs) in hour_sums(&c, start, end, None, &self.stats_excl(&c, "AppModelID")?)? {
             if let Some(i) = day_index(start, t.date(), days.len()) {
@@ -359,7 +358,7 @@ impl Db {
                 last_hour: hours.iter().rposition(|&s| s > 0).map(|h| h as u32),
                 active_hours: hours.iter().filter(|&&s| s > 0).count() as u32,
                 seconds: hours.iter().sum(),
-                late_night_seconds: hours[..LATE_NIGHT_END_HOUR].iter().sum(),
+                late_night_seconds: (0..24).filter(|h| late(*h)).map(|h| hours[h]).sum(),
             })
             .collect())
     }
@@ -447,7 +446,7 @@ impl Db {
 
     /// Day-level activity stats for one app, relative to today.
     pub fn app_streak(&self, app_id: i64) -> Result<AppStreak> {
-        self.app_streak_at(app_id, today())
+        self.app_streak_at(app_id, usage_today())
     }
 
     /// [`Db::app_streak`] with an explicit "today".
@@ -460,7 +459,7 @@ impl Db {
 
     /// Apps with the longest current streaks (`current_streak >= 2`), desc.
     pub fn top_streaks(&self, top: usize) -> Result<Vec<AppStreak>> {
-        self.top_streaks_at(top, today())
+        self.top_streaks_at(top, usage_today())
     }
 
     /// [`Db::top_streaks`] with an explicit "today".
@@ -468,7 +467,7 @@ impl Db {
         let c = self.conn();
         // Only apps active today or yesterday can have a current streak.
         let mut s = c.prepare(
-            "SELECT DISTINCT AppModelID FROM DailyLogModels
+            "SELECT DISTINCT AppModelID FROM UsageDays
              WHERE Date >= ?1 AND Date <= ?2 AND AppModelID <> 0 AND Time > 0",
         )?;
         let ids = s
@@ -501,7 +500,7 @@ impl Db {
                 GROUP BY AppModelID) t
              JOIN AppModels a ON a.ID = t.AppModelID
              WHERE NOT EXISTS (
-                SELECT 1 FROM DailyLogModels p
+                SELECT 1 FROM UsageDays p
                 WHERE p.AppModelID = t.AppModelID AND p.Date < ?1 AND p.Time > 0)
              ORDER BY t.first DESC, t.secs DESC, a.ID",
             cols = app_cols("a"),
@@ -654,12 +653,15 @@ impl Db {
     /// [`Db::app_usage_in_hour`], site hours summed and capped like [`Db::site_usage_in_hour`]; ties go to
     /// the lowest id, the same order those lists use. One range scan, folded here.
     pub fn hour_tops(&self, kind: &str, start: NaiveDate, end: NaiveDate, bucket: &str) -> Result<HourTops> {
+        let c = self.conn();
         let sql = match kind {
-            "app" => merged_hours(&format!("AND AppModelID <> 0{}", self.stats_excl(&self.conn(), "AppModelID")?)),
-            "site" => "SELECT LogTime, SiteId, MIN(SUM(COALESCE(Duration,0)), 3600) FROM WebBrowseLogModels \
-                       WHERE LogTime >= ?1 AND LogTime <= ?2 AND SiteId <> 0 \
-                       GROUP BY LogTime, SiteId HAVING SUM(COALESCE(Duration,0)) > 0"
-                .to_string(),
+            "app" => merged_hours(&format!("AND AppModelID <> 0{}", self.stats_excl(&c, "AppModelID")?)),
+            "site" => format!(
+                "SELECT {}, SiteId, MIN(SUM(COALESCE(Duration,0)), {HOUR_CAP}) FROM WebBrowseLogModels
+                 WHERE {} AND SiteId <> 0 GROUP BY LogTime, SiteId HAVING SUM(COALESCE(Duration,0)) > 0",
+                usage_sql("LogTime"),
+                usage_in("LogTime")
+            ),
             _ => return Err(anyhow!("bad kind: {kind}")),
         };
         let stub = match bucket {
@@ -701,7 +703,6 @@ impl Db {
             row_of.push(ri);
         }
 
-        let c = self.conn();
         // (row, hour) -> item id -> seconds
         let mut acc: Vec<[Option<HashMap<i64, i64>>; 24]> = (0..rows.len()).map(|_| Default::default()).collect();
         {
@@ -921,7 +922,7 @@ mod tests {
     #[test]
     fn streak_relative_to_real_today() {
         let db = db3();
-        let t = today();
+        let t = usage_today();
         rec_days(&db, "a", &[t - Duration::days(2), t - Duration::days(1), t]);
         assert_eq!(db.app_streak(1).unwrap().current_streak, 3);
         assert_eq!(db.top_streaks(5).unwrap().len(), 1);

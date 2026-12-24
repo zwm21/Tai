@@ -19,6 +19,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use crate::db::{fmt_dt, parse_dt, Db};
 use crate::models::DateRange;
 use crate::store::{DAY_CAP, HOUR_CAP};
+use crate::timeutil::{clock_bounds, day_start};
 
 /// Tells this installation from others: a hash (FNV-1a, 64 bit) of the Windows installation, the computer's name and
 /// the data folder `root`. A copied folder and a cloned disk with a new name get another one.
@@ -65,6 +66,7 @@ pub(crate) const SLOT_KINDS: &[SlotKind] = &[
     SlotKind { id: DAILY, table: "DailyLogModels", time: "Date", secs: "Time", item: "AppModelID", cap: DAY_CAP, of: SlotItem::App },
     SlotKind { id: 3, table: "LinkLogModels", time: "DataTime", secs: "Time", item: "AppModelID", cap: HOUR_CAP, of: SlotItem::App },
     SlotKind { id: 4, table: "WebBrowseLogModels", time: "LogTime", secs: "Duration", item: "UrlId", cap: HOUR_CAP, of: SlotItem::Url },
+    SlotKind { id: 5, table: "BackgroundLogModels", time: "DataTime", secs: "Time", item: "AppModelID", cap: HOUR_CAP, of: SlotItem::App },
 ];
 
 /// `(item, slot) -> seconds`; a slot is `yyyyMMddHH`, 00 in the day table.
@@ -83,9 +85,8 @@ pub(crate) fn slot_of(text: &str) -> Option<u32> {
 
 /// ` AND <time> between the first and last second of the range`, or nothing for all time.
 pub(crate) fn range_sql(time: &str, r: DateRange) -> String {
-    let Some((a, b)) = r else { return String::new() };
-    let at = |d: NaiveDate, h, m, s| fmt_dt(d.and_hms_opt(h, m, s).expect("time of day"));
-    format!(" AND {time}>='{}' AND {time}<='{}'", at(a, 0, 0, 0), at(b, 23, 59, 59))
+    let Some((lo, hi)) = r.map(|(a, b)| clock_bounds(a, b)) else { return String::new() };
+    format!(" AND {time}>='{}' AND {time}<='{}'", fmt_dt(lo), fmt_dt(hi))
 }
 
 /// `1,2,3` for an `IN (...)` clause (integers only, so no injection risk).
@@ -184,31 +185,117 @@ impl Items<'_> {
 /// Mark the slots of `items` in `r` as cleared: nothing of what the sources gave is left, what they reported stays.
 /// Part of every clear, in the same transaction. Returns the changed rows.
 pub(crate) fn clear_ledger(tx: &Connection, items: Items, r: DateRange) -> Result<usize> {
-    let slots = r.map(|(a, b)| format!(" AND Slot>={} AND Slot<={}", day_slot(a), day_slot(b) + 99)).unwrap_or_default();
+    let range = |lo: u32, hi: u32| format!(" AND Slot>={lo} AND Slot<={hi}");
     let mut n = 0;
     for k in SLOT_KINDS {
         if let Some(cond) = items.sql(k.of, "ItemID") {
+            let slots = r.map(|(a, b)| {
+                let (lo, hi) = clock_bounds(a, b);
+                if k.id == DAILY { range(day_slot(a), day_slot(b)) } else { range(day_slot(lo.date()) + lo.hour(), day_slot(hi.date()) + hi.hour()) }
+            });
+            let slots = slots.unwrap_or_default();
             n += tx.execute(&format!("UPDATE ImportSlotModels SET Given=0 WHERE Kind={} AND {cond}{slots} AND Given<>0", k.id), [])?;
         }
     }
     Ok(n)
 }
 
-/// Delete the time of `items` in `r` from every time table, the window titles included, and mark it in the ledger.
+/// The calendar days at both ends of a cleared range of days that do not start at midnight: only a part of them goes.
+struct EdgeDays {
+    cond: String,
+    first: NaiveDate,
+    /// The day after the range: its first hours are cleared.
+    last: NaiveDate,
+    /// `(app, day row before, what it has beyond its hours)` of the two days.
+    had: [HashMap<i64, (i64, i64)>; 2],
+}
+
+impl EdgeDays {
+    /// Before anything is deleted.
+    fn read(tx: &Connection, cond: String, (a, b): (NaiveDate, NaiveDate)) -> Result<Self> {
+        let last = clock_bounds(a, b).1.date();
+        let mut out = Self { cond, first: a, last, had: Default::default() };
+        for i in 0..2 {
+            let day = [a, last][i];
+            let (days, hours) = (out.sums(tx, &SLOT_KINDS[1], day)?, out.sums(tx, &SLOT_KINDS[0], day)?);
+            out.had[i] = days.into_iter().map(|(app, v)| (app, (v, (v - hours.get(&app).copied().unwrap_or(0)).max(0)))).collect();
+        }
+        Ok(out)
+    }
+
+    /// Seconds per app on a calendar day.
+    fn sums(&self, tx: &Connection, k: &SlotKind, day: NaiveDate) -> Result<HashMap<i64, i64>> {
+        let (cond, SlotKind { table, time, cap, .. }) = (&self.cond, k);
+        let v = tx
+            .prepare(&format!(
+                "SELECT AppModelID, SUM(t) FROM (SELECT AppModelID, MIN(SUM(COALESCE(Time,0)),{cap}) t FROM {table}
+                 WHERE {cond} AND {time}>='{day} 00:00:00' AND {time}<='{day} 23:59:59' GROUP BY AppModelID, {time}) GROUP BY AppModelID"
+            ))?
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(v)
+    }
+
+    /// Condition on the day table: every day that is touched.
+    fn range_sql(&self) -> String {
+        format!(" AND Date>='{} 00:00:00' AND Date<='{} 23:59:59'", self.first, self.last)
+    }
+
+    /// After the hours and the day rows are gone: what is left of the two days. What a day has beyond its hours belongs to
+    /// the day that starts on it, so it goes with the first day and stays on the last. No row gets longer.
+    fn write(&self, tx: &Connection) -> Result<()> {
+        for i in 0..2 {
+            let day = [self.first, self.last][i];
+            let left = self.sums(tx, &SLOT_KINDS[0], day)?;
+            for (app, (old, rest)) in &self.had[i] {
+                let keep = left.get(app).copied().unwrap_or(0) + if i == 1 { *rest } else { 0 };
+                let secs = keep.min(*old);
+                if secs > 0 {
+                    tx.execute("INSERT INTO DailyLogModels (Date, Time, AppModelID) VALUES (?1,?2,?3)", params![format!("{day} 00:00:00"), secs, app])?;
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Delete the time of `items` in `r` from every time table, with its window titles and timeline, and mark it in the ledger.
 /// Returns the deleted rows per table. The stored totals (`TotalTime`, `Duration`) are the caller's.
 pub(crate) fn clear_slots(tx: &Connection, items: Items, r: DateRange) -> Result<Vec<(&'static str, usize)>> {
     let mut out = Vec::new();
+    let apps = items.sql(SlotItem::App, "AppModelID");
+    let edges = match (r, &apps) {
+        (Some((a, b)), Some(cond)) if day_start() > 0 && a <= b => Some(EdgeDays::read(tx, cond.clone(), (a, b))?),
+        _ => None,
+    };
     for k in SLOT_KINDS {
         if let Some(cond) = items.sql(k.of, k.item) {
-            let n = tx.execute(&format!("DELETE FROM {} WHERE {cond}{}", k.table, range_sql(k.time, r)), [])?;
+            let range = edges.as_ref().filter(|_| k.id == DAILY).map_or_else(|| range_sql(k.time, r), EdgeDays::range_sql);
+            let n = tx.execute(&format!("DELETE FROM {} WHERE {cond}{range}", k.table), [])?;
             out.push((k.table, n));
         }
+    }
+    if let Some(e) = &edges {
+        e.write(tx)?;
+    }
+    if let Some(cond) = &apps {
+        crate::usage_days::refresh(tx, &format!(" AND {cond}"), edges.as_ref().map(|e| (e.first, e.last)))?;
     }
     if let Some(n) = crate::title_store::clear_title_rows(tx, items, r)? {
         out.push(("TitleHourLogModels", n));
     }
+    if let Some(n) = crate::timeline::clear_rows(tx, items, r)? {
+        out.push(("SessionLogModels", n));
+    }
     clear_ledger(tx, items, r)?;
     Ok(out)
+}
+
+/// Delete window titles and timeline rows of time that is gone: 1.x and older versions clear without knowing them.
+/// Returns the deleted `(title hours, title texts, timeline rows)`.
+pub(crate) fn repair_details(c: &Connection) -> Result<(usize, usize, usize)> {
+    let (hours, texts) = crate::title_store::repair(c)?;
+    Ok((hours, texts, crate::timeline::repair(c)?))
 }
 
 /// `HoursLogModels 12, DailyLogModels 3` for the log.
@@ -220,6 +307,19 @@ impl Db {
     /// Which computer and folder this is ([`host_id`]). Without it (tests, examples) no sources are kept.
     pub fn set_host(&self, host: &str) {
         let _ = self.host.set(host.to_string());
+    }
+
+    /// [`repair_details`] of this database. Returns the deleted title hours and timeline rows.
+    pub fn repair_details(&self) -> Result<(usize, usize)> {
+        let mut c = self.conn();
+        let tx = c.transaction()?;
+        let (hours, texts, times) = repair_details(&tx)?;
+        tx.commit()?;
+        drop(c);
+        if hours + texts > 0 {
+            self.titles_changed();
+        }
+        Ok((hours, times))
     }
 
     /// Make sure that what is recorded from now on belongs to a stretch of this computer and folder. Called before
@@ -337,10 +437,11 @@ mod tests {
              INSERT INTO HoursLogModels (DataTime, Time, AppModelID) SELECT d||' 10:00:00', 600, a FROM (SELECT '2026-01-04' d UNION SELECT '2026-01-05'), (SELECT 1 a UNION SELECT 2);
              INSERT INTO DailyLogModels (Date, Time, AppModelID) SELECT substr(DataTime,1,10)||' 00:00:00', 700, AppModelID FROM HoursLogModels;
              INSERT INTO LinkLogModels (DataTime, Time, AppModelID) SELECT DataTime, 60, AppModelID FROM HoursLogModels;
+             INSERT INTO BackgroundLogModels (DataTime, Time, AppModelID) SELECT DataTime, 90, AppModelID FROM HoursLogModels;
              INSERT INTO WebBrowseLogModels (LogTime, Duration, UrlId, SiteId) SELECT DataTime, 300, AppModelID, AppModelID FROM HoursLogModels;
              INSERT INTO ImportSlotModels (Kind, ItemID, Slot, SourceID, Seen, Given)
                SELECT k, i, s*100 + CASE k WHEN 2 THEN 0 ELSE 10 END, 9, 50, 40
-               FROM (SELECT 1 k UNION SELECT 2 UNION SELECT 3 UNION SELECT 4), (SELECT 1 i UNION SELECT 2), (SELECT 20260104 s UNION SELECT 20260105);",
+               FROM (SELECT 1 k UNION SELECT 2 UNION SELECT 3 UNION SELECT 4 UNION SELECT 5), (SELECT 1 i UNION SELECT 2), (SELECT 20260104 s UNION SELECT 20260105);",
         );
         db
     }
@@ -357,12 +458,12 @@ mod tests {
     fn each_clear_marks_only_its_own_ledger_rows() {
         let db = filled();
         let r = db.clear_app(1, Some((day(5), day(5)))).unwrap();
-        assert_eq!((r.seconds, r.link_seconds, r.days), (700, 60, 1));
-        assert_eq!(cleared(&db), ["1.1.5", "2.1.5", "3.1.5"]);
+        assert_eq!((r.seconds, r.link_seconds, r.background_seconds, r.days), (700, 60, 90, 1));
+        assert_eq!(cleared(&db), ["1.1.5", "2.1.5", "3.1.5", "5.1.5"]);
         assert_eq!(q(&db, "SELECT COUNT(*) FROM HoursLogModels"), 3);
         assert_eq!(q(&db, "SELECT TotalTime FROM AppModels WHERE ID=1"), 700);
         let again = db.clear_app(1, Some((day(5), day(5)))).unwrap();
-        assert_eq!((again.seconds, again.link_seconds, again.days), (0, 0, 0));
+        assert_eq!(again, Default::default());
 
         let db = filled();
         let r = db.clear_site(&[1], Some((day(5), day(5)))).unwrap();
@@ -373,14 +474,14 @@ mod tests {
 
         let db = filled();
         db.clear_range(day(4), day(4)).unwrap();
-        assert_eq!(cleared(&db), ["1.1.4", "1.2.4", "2.1.4", "2.2.4", "3.1.4", "3.2.4", "4.1.4", "4.2.4"]);
+        assert_eq!(cleared(&db), ["1.1.4", "1.2.4", "2.1.4", "2.2.4", "3.1.4", "3.2.4", "4.1.4", "4.2.4", "5.1.4", "5.2.4"]);
 
         let db = filled();
         let mut c = crate::config::Config::default();
         c.behavior.ignore_process_list = vec!["game".into()];
         c.behavior.ignore_url_list = vec!["a.com".into()];
         db.clear_ignored(&crate::filter::Filter::new(&c.behavior)).unwrap();
-        assert_eq!(cleared(&db), ["1.2.4", "1.2.5", "2.2.4", "2.2.5", "3.2.4", "3.2.5", "4.1.4", "4.1.5"]);
+        assert_eq!(cleared(&db), ["1.2.4", "1.2.5", "2.2.4", "2.2.5", "3.2.4", "3.2.5", "4.1.4", "4.1.5", "5.2.4", "5.2.5"]);
     }
 
     /// All time also removes rows whose date is empty or unreadable.
@@ -390,19 +491,19 @@ mod tests {
         run(&db, "INSERT INTO DailyLogModels (Date, Time, AppModelID) VALUES ('', 5, 1), (NULL, 5, 1)");
         db.clear_app(1, None).unwrap();
         assert_eq!(q(&db, "SELECT COUNT(*) FROM DailyLogModels WHERE AppModelID=1"), 0);
-        assert_eq!(cleared(&db).len(), 6);
+        assert_eq!(cleared(&db).len(), 8);
     }
 
     /// A new time table must be added to `SLOT_KINDS`, or clearing would leave its rows.
     #[test]
     fn every_time_table_is_listed() {
-        // the window titles only split the time of these tables, see `title_store.rs`
+        // the window titles and the timeline only say more about the time of these tables, see `title_store.rs` and `timeline.rs`
         let db = Db::open_in_memory().unwrap();
         let c = db.conn();
         let mut s = c
             .prepare(
                 "SELECT m.name FROM sqlite_master m JOIN pragma_table_info(m.name) p
-                 WHERE m.type='table' AND p.name IN ('AppModelID','UrlId') AND m.name NOT IN ('WindowTitleModels','TitleHourLogModels') ORDER BY 1",
+                 WHERE m.type='table' AND p.name IN ('AppModelID','UrlId') AND m.name NOT IN ('WindowTitleModels','TitleHourLogModels','SessionLogModels') ORDER BY 1",
             )
             .unwrap();
         let found: Vec<String> = s.query_map([], |r| r.get(0)).unwrap().map(Result::unwrap).collect();

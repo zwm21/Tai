@@ -24,7 +24,7 @@ const tip = computed(() => {
     case "tracking":
       return proc.value ? t("rec.tip.onApp", { name: proc.value }) : t("rec.tip.on");
     case "away":
-      return t("rec.tip.away");
+      return t(state.status.background ? "rec.tip.awayBack" : "rec.tip.away");
     case "error":
       return t("rec.tip.error");
     case "locked":

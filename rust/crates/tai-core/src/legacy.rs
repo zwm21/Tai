@@ -30,6 +30,27 @@ pub const MARKER_FILE: &str = "legacy-import.json";
 /// Overrides discovery with these folders (`;`-separated).
 pub const DIRS_ENV: &str = "TAI_LEGACY_DIRS";
 
+/// What a database can hold beyond time per hour and day. A replacement loses what the new content has not.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Detail {
+    Titles,
+    Timeline,
+    Background,
+}
+
+/// What is in a database, which can be of any version.
+fn details(c: &Connection) -> Result<Vec<Detail>> {
+    let mut out = Vec::new();
+    for (table, what) in [("TitleHourLogModels", Detail::Titles), ("SessionLogModels", Detail::Timeline), ("BackgroundLogModels", Detail::Background)] {
+        let known: bool = c.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name=?1)", [table], |r| r.get(0))?;
+        if known && c.query_row(&format!("SELECT EXISTS(SELECT 1 FROM {table})"), [], |r| r.get(0))? {
+            out.push(what);
+        }
+    }
+    Ok(out)
+}
+
 /// One folder holding 1.x data.
 #[derive(Debug, Clone, Default, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -47,8 +68,8 @@ pub struct LegacyCandidate {
     pub has_icons: bool,
     pub has_favicons: bool,
     pub has_config: bool,
-    /// Window titles are recorded in it. 1.x has none, and automatic backups leave them out.
-    pub has_titles: bool,
+    /// 1.x has none of them, and automatic backups leave the titles out.
+    pub details: Vec<Detail>,
     /// A `Tai.exe` from this folder is running.
     pub running: bool,
     /// The enabled 1.x autostart task starts this folder's `Tai.exe`.
@@ -200,7 +221,7 @@ pub fn inspect_picked(p: &Path, own_root: &Path) -> Result<LegacyCandidate, Pick
 impl LegacyCandidate {
     fn read(&mut self, db_path: &Path) {
         match read_stats(db_path) {
-            Ok(s) => (self.first_day, self.last_day, self.days, self.apps, self.has_titles) = (s.first_day, s.last_day, s.days, s.apps, s.titles),
+            Ok(s) => (self.first_day, self.last_day, self.days, self.apps, self.details) = (s.first_day, s.last_day, s.days, s.apps, s.details),
             Err(e) => self.error = Some(format!("{e:#}")),
         }
     }
@@ -242,7 +263,7 @@ struct Stats {
     last_day: Option<String>,
     days: i64,
     apps: i64,
-    titles: bool,
+    details: Vec<Detail>,
 }
 
 /// Open read-only with a short busy timeout (1.x may be writing) and run the cheap summary queries.
@@ -260,9 +281,7 @@ fn stats(c: &Connection) -> Result<Stats> {
         |r| Ok((r.get::<_, Option<String>>(0)?, r.get::<_, Option<String>>(1)?, r.get::<_, i64>(2)?)),
     )?;
     let apps = c.query_row("SELECT COUNT(*) FROM AppModels", [], |r| r.get::<_, i64>(0))?;
-    let known: bool = c.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='TitleHourLogModels')", [], |r| r.get(0))?;
-    let titles = known && c.query_row("SELECT EXISTS(SELECT 1 FROM TitleHourLogModels)", [], |r| r.get(0))?;
-    Ok(Stats { first_day, last_day, days, apps, titles })
+    Ok(Stats { first_day, last_day, days, apps, details: details(c)? })
 }
 
 /// Folders that may hold 1.x: autostart task, running `Tai.exe`, then a shallow folder scan.
@@ -680,7 +699,7 @@ fn merged_copy(src_db: &Path, current: &Path, tmp: &Path) -> Result<(Connection,
     source.execute_batch(FAST)?;
     crate::db::copy_content(&original, &mut source)?;
     crate::db::complete_tables(&source)?;
-    crate::title_store::repair(&source)?;
+    crate::ledger::repair_details(&source)?;
     let path = tmp.join("work.db");
     std::fs::copy(current, &path).with_context(|| format!("copy to {}", path.display()))?;
     let mut work = Connection::open(&path)?;
@@ -843,6 +862,7 @@ pub fn merged_config(src_dir: &Path, current: &Config) -> Option<Config> {
         reminders: current.reminders.clone(),
         backup: current.backup.clone(),
         live: current.live.clone(),
+        sorting: current.sorting.clone(),
     })
 }
 
@@ -877,8 +897,8 @@ pub struct LegacyStatus {
     pub fresh: bool,
     /// 2.0 has any records at all (an import replaces them).
     pub has_rows: bool,
-    /// Window titles, or rules made of them, that a replacement would remove.
-    pub has_titles: bool,
+    /// What is recorded here beyond the time; rules made of window titles count as titles.
+    pub details: Vec<Detail>,
 }
 
 pub fn status(db: &Db, root: &Path) -> Result<LegacyStatus> {
@@ -888,12 +908,15 @@ pub fn status(db: &Db, root: &Path) -> Result<LegacyStatus> {
         [&cut],
         |r| r.get(0),
     )?;
-    let has_titles = db.conn().query_row(
-        "SELECT EXISTS(SELECT 1 FROM TitleHourLogModels) OR EXISTS(SELECT 1 FROM CategoryRuleModels WHERE Kind='title')",
-        [],
-        |r| r.get(0),
-    )?;
-    Ok(LegacyStatus { state: marker_state(root), fresh: !old, has_rows: db.has_rows()?, has_titles })
+    let details = {
+        let c = db.conn();
+        let mut v = details(&c)?;
+        if !v.contains(&Detail::Titles) && c.query_row("SELECT EXISTS(SELECT 1 FROM CategoryRuleModels WHERE Kind='title')", [], |r| r.get(0))? {
+            v.insert(0, Detail::Titles);
+        }
+        v
+    };
+    Ok(LegacyStatus { state: marker_state(root), fresh: !old, has_rows: db.has_rows()?, details })
 }
 
 // ------------------------------------------------------------------ paths
@@ -1385,6 +1408,33 @@ mod tests {
         assert!(on.enabled);
         assert_eq!(on.dir().unwrap(), PathBuf::from(r"D:\T"));
         assert!(parse_task_xml("<Task><Settings/></Task>").is_none());
+    }
+
+    /// What the page says is lost by a replacement, and what a file brings instead.
+    #[test]
+    fn details_of_a_database() {
+        let tmp = tempfile::tempdir().unwrap();
+        let db = Db::open(&tmp.path().join("Data").join("data.db")).unwrap();
+        let of = |db: &Db| status(db, tmp.path()).unwrap().details;
+        assert_eq!(of(&db), []);
+        db.conn().execute_batch("INSERT INTO CategoryRuleModels (Kind, Process, Pattern) VALUES ('app','','x*')").unwrap();
+        assert_eq!(of(&db), []);
+        db.conn().execute_batch("INSERT INTO CategoryRuleModels (Kind, Process, Pattern) VALUES ('title','a','x*')").unwrap();
+        assert_eq!((of(&db), details(&db.conn()).unwrap()), (vec![Detail::Titles], vec![]), "a rule alone is lost too");
+        let t = chrono::NaiveDate::from_ymd_opt(2026, 1, 5).unwrap().and_hms_opt(10, 0, 0).unwrap();
+        db.ensure_app("a", "", "", "").unwrap();
+        db.set_timeline(true);
+        db.record_app_duration("a", 60, t).unwrap();
+        assert_eq!(of(&db), [Detail::Titles, Detail::Timeline]);
+        db.record_background_duration("a", 60, t).unwrap();
+        assert_eq!(serde_json::to_string(&of(&db)).unwrap(), r#"["titles","timeline","background"]"#);
+        let file = tmp.path().join("copy.db");
+        db.backup_to(&file).unwrap();
+        assert_eq!(read_stats(&file).unwrap().details, [Detail::Timeline, Detail::Background]);
+        // 1.x has none of the tables
+        let old = Connection::open_in_memory().unwrap();
+        old.execute_batch("CREATE TABLE AppModels ([ID] INTEGER PRIMARY KEY)").unwrap();
+        assert_eq!(details(&old).unwrap(), []);
     }
 
     #[test]

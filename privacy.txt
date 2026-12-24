@@ -4,6 +4,8 @@ Privacy policy
 
 Apps: name, file path, icon, when and how long they were in front.
 Window titles, such as document or chat names. You can turn this off in Settings or exclude single apps. Browsers and password managers are left out by default.
+The timeline: from when to when each app was in front. You can turn this off in Settings.
+Background time, only for apps you choose in Settings: how long they ran or played sound without being in front. Tai only checks whether sound is playing, it does not listen.
 Websites, only with the browser extension: page title, address, time and duration of the visit, website icon.
 
 #  Why
@@ -12,13 +14,15 @@ Tai shows you how long you use apps and websites on Windows. That is all the dat
 
 #  Where the data is
 
-Only on your PC, in the folder of Tai. Tai does not send it to anyone and shares nothing with third parties.
-Automatic backups contain no window titles. Exported CSV and category files may.
+Only on your PC, in the folder of Tai. Tai does not send it to anyone, with one exception: a website icon that the website itself does not give is requested from DuckDuckGo. DuckDuckGo then learns the name of the website (such as example.com), but not the page, its title or how long you use it. Not sent: IP addresses, names without a dot, names with a local ending such as .local or .lan, and names that lead to an address in your local network.
+Automatic backups contain the timeline, but no window titles. Exported CSV files contain the timeline and may contain window titles; category files may contain window titles.
+Sorting into categories happens on your PC, with a library that is part of Tai. Nothing is sent or downloaded for it. It is off by default.
 
 #  When Tai goes online
 
-To download the icons of the websites you visit, when website tracking is on.
+To download the icons of the websites you visit, from the website or else from DuckDuckGo, when website tracking is on.
 To ask GitHub for the latest version and its release notes, when you check for updates or turned on the check on start.
+To download the new version from GitHub, when you click “Download and update”.
 
 
 隐私权政策
@@ -27,6 +31,8 @@ To ask GitHub for the latest version and its release notes, when you check for u
 
 软件：名称、文件路径、图标、使用的时间和时长。
 窗口标题：如文档名、聊天窗口名。可在设置里关闭，也可以排除单个应用。浏览器和密码管理器默认不记录。
+时间线：每个软件从几点用到几点。可在设置里关闭。
+后台计时（只限你在设置里选的软件）：不在最前面时运行或播放声音的时长。Tai只看有没有在播放，不会录音。
 网站（只在装了浏览器扩展时）：网页标题、网址、访问时间和时长、网站图标。
 
 #  为什么要记录
@@ -35,10 +41,12 @@ Tai是一款在Windows上统计软件和网页使用时长的软件，这些数�
 
 #  数据在哪里
 
-只在你自己的电脑上，在Tai的文件夹里。Tai不会把它发给任何人，也不会与任何第三方分享。
-自动备份不含窗口标题；导出的CSV和分类文件可能含有。
+只在你自己的电脑上，在Tai的文件夹里。Tai不会把它发给任何人，只有一个例外：从网站本身下载不到图标时，会向DuckDuckGo要这个图标。DuckDuckGo因此会知道网站的域名（如example.com），但不会知道具体网页、标题和你用了多久。以下名字不会发出去：IP地址、不带点的名字、.local和.lan这类内网后缀的名字，以及指向内网地址的域名。
+自动备份含有时间线，不含窗口标题。导出的CSV含有时间线，也可能含有窗口标题；导出的分类文件可能含有窗口标题。
+分类整理在你的电脑上完成，用的是Tai自带的分类库，不发送也不下载任何东西，默认关闭。
 
 #  什么时候联网
 
-打开网站统计后，下载你访问的网站的图标。
+打开网站统计后，下载你访问的网站的图标：先向网站下载，下载不到再向DuckDuckGo要。
 你点「检查更新」或打开「启动时检查更新」时，向GitHub查询最新版本和更新内容。
+你点「下载并更新」时，从GitHub下载新版本。

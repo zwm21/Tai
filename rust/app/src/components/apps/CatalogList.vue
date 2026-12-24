@@ -30,7 +30,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from "vue";
 import { onBeforeRouteLeave, useRoute, useRouter } from "vue-router";
 import { t as tx, tn } from "../../i18n";
-import { api, dataGen, type Spark } from "../../lib/api";
+import { api, dataGen, type BackDays, type Spark } from "../../lib/api";
 import { appListMenu, ignoreMany, selectionMenu, setSiteAppCategory, siteAppEntries, siteListMenu, toggleIgnoreSite, type ListMenuCtx } from "../../lib/actions";
 import type { AppHourCell } from "../../lib/api";
 import { NEW_CATEGORY, createCategory } from "../../lib/newCategory";
@@ -38,6 +38,7 @@ import { insights, type WebHistoryRow } from "../../lib/insights";
 import {
   LS_KEYS,
   SPARK_BATCH,
+  appItem,
   catOf,
   catalogRange,
   categoryCounts,
@@ -75,6 +76,7 @@ import { iconColor } from "../../lib/iconColor";
 import { fail, state, toast } from "../../lib/store";
 import { copyText, menu, openMenu } from "../../lib/ui";
 import { periodIn, periodRef, vsPrev } from "../../lib/period";
+import { usageNow } from "../../lib/dayStart";
 import { addDays, dur, parseYmd, selToQuery, spanDays, today, ymd, type Sel } from "../../lib/time";
 import Icon from "../Icon.vue";
 import { Button, Skeleton } from "../ui";
@@ -84,7 +86,7 @@ import CatalogRow, { type RowCtx } from "./CatalogRow.vue";
 import CatalogToolbar from "./CatalogToolbar.vue";
 import CatPicker from "./CatPicker.vue";
 import FeedRow from "./FeedRow.vue";
-import { ENTRY_H, entryId, feedSummary, groupByHour, hourOf, isRowEntry, matchPage, plainEntries, withBuckets, type Entry, type FeedIn, type RowEntry } from "./feed";
+import { ENTRY_H, entryId, feedSummary, groupByHour, hourOf, isRowEntry, matchPage, plainEntries, withBack, withBuckets, type Entry, type FeedIn, type RowEntry } from "./feed";
 import { avatarName, pathOf } from "../web/webUtil";
 import MoreMenu from "./MoreMenu.vue";
 import ScopeTabs from "./ScopeTabs.vue";
@@ -109,7 +111,7 @@ const tier = computed<"narrow" | "mid" | "wide">(() => (ww.value >= 1800 ? "wide
 const ls = reactive<ListState>(readListState(props.syncUrl ? route.query : {}));
 const kind = computed(() => tabKind(ls.tab));
 /** "56 分钟前" stays fresh; also moves the live 比上期 cut hour forward (the range key changes once an hour). */
-const now = ref(new Date());
+const now = ref(usageNow());
 const rng = computed<CatalogRange>(() => props.range ?? catalogRange(props.sel, now.value));
 
 /** The route this list lives on: never touch another page's URL (e.g. while navigating to /app/:id). */
@@ -314,7 +316,7 @@ watch(
 let clock: ReturnType<typeof setInterval> | undefined;
 onMounted(() => {
   load(false);
-  clock = setInterval(() => (now.value = new Date()), 60_000);
+  clock = setInterval(() => (now.value = usageNow()), 60_000);
 });
 
 // ------------------------------------------------------------------ pipeline: visible → 分类 → scope → search → sort
@@ -424,8 +426,11 @@ const feedKey = computed(() => `${feedSpan.value.start}|${feedSpan.value.end}`);
 const narrowed = computed(() => !!ls.q.trim() || ls.cat !== null);
 
 // 应用: (hour, app, seconds) cells of the whole span — small (a year ≈ 40k cells, < 100 ms). Finished spans are cached.
-const cellCache = new Map<string, AppHourCell[]>();
+// With them comes the background time per app and day.
+const cellCache = new Map<string, [AppHourCell[], BackDays]>();
 const cells = shallowRef<AppHourCell[] | null>(null);
+const NO_BACK: BackDays = { days: [], apps: [], ignored: [] };
+const backs = shallowRef(NO_BACK);
 const cellsFor = ref("");
 const cellsLoading = ref(false);
 let cellSeq = 0;
@@ -435,7 +440,7 @@ async function loadCells(force = false) {
   const my = ++cellSeq;
   const hit = force ? undefined : cellCache.get(key);
   if (hit || !end) {
-    cells.value = hit ?? [];
+    [cells.value, backs.value] = hit ?? [[], NO_BACK];
     cellsFor.value = key;
     cellsLoading.value = false;
     return;
@@ -443,11 +448,11 @@ async function loadCells(force = false) {
   cellsLoading.value = true;
   const finished = end < ymd(today());
   try {
-    const v = await api.appHourCells(start, end);
+    const v = await Promise.all([api.appHourCells(start, end), api.backgroundDays(start, end)]);
     if (my !== cellSeq) return;
     if (finished) cellCache.set(key, v);
     while (cellCache.size > 4) cellCache.delete(cellCache.keys().next().value!);
-    cells.value = v;
+    [cells.value, backs.value] = v;
     cellsFor.value = key;
   } catch (e) {
     if (my === cellSeq) fail(e);
@@ -519,6 +524,19 @@ const groupOpt = computed(() => ({
   priorBefore: extendBack.value ? rng.value.start : undefined,
   focusWord: rng.value.live ? tx("period.in.today") : periodIn(periodRef(props.sel, "head")),
 }));
+/** 后台计时 rows: the filters hold for them, but 后台程序 are not hidden, the user has chosen these apps. One that was never
+ *  in front is not in the catalogue. */
+const backRows = computed(() => {
+  const { days, apps, ignored } = backs.value;
+  const q = ls.q.trim();
+  const none = { firstDay: "", lastDay: "", lastUsed: "", days: 0, total: 0, period: 0, prev: 0, background: false };
+  const byId = new Map(apps.map((app) => [app.id, itemById.value.get(app.id) ?? appItem({ ...none, app, ignored: ignored.includes(app.id) })]));
+  const shown = (it: CatalogItem) => (prefs.value.showIgnored || !it.ignored) && (ls.cat === null || catOf(it, known.value) === ls.cat) && (!q || matchQuery(it, q));
+  return days.flatMap((d) => {
+    const item = byId.get(d.id);
+    return item && shown(item) ? [{ day: d.day, item, secs: d.seconds }] : [];
+  });
+});
 const feedEntries = computed<Entry[]>(() => {
   if (!data.value[ls.tab]) return [];
   const q = ls.q.trim();
@@ -533,7 +551,7 @@ const feedEntries = computed<Entry[]>(() => {
       const hour = hourOf(c.hour);
       list.push({ hour, secs: c.seconds, uid: "a" + c.id, e: { k: "app", key: `a${hour}|${c.id}`, hour, item: it, secs: c.seconds } });
     }
-    return groupByHour(list, { ...groupOpt.value, partialLast: false });
+    return withBack(groupByHour(list, { ...groupOpt.value, partialLast: false }), backRows.value, groupOpt.value);
   }
   // one row per (hour, site, title): the same page title opened from several URLs in one hour is one line
   const ps = pages.value;
@@ -655,7 +673,7 @@ const ctxLine = computed(() => {
   if (scrollTop.value < 2) return { day: periodHeader(props.sel), hour: "", meta: feedMeta.value };
   for (let i = Math.min(indexAt(scrollTop.value), es.length - 1); i >= 0; i--) {
     const e = es[i];
-    if (!hour && e.k === "hour") {
+    if (!hour && (e.k === "hour" || e.k === "backs")) {
       hour = e.label;
       if (!multiDay.value && !focusDay.value) break;
     }
@@ -1116,7 +1134,9 @@ function onMenu(e: MouseEvent, en: RowEntry, i: number) {
     return;
   }
   if (en.k === "page") return pageMenu(e, en.page, en.item, pickCats);
-  const r = en.item;
+  itemMenu(e, en.item, pickCats);
+}
+function itemMenu(e: MouseEvent, r: CatalogItem, pickCats: { id: number; name: string }[]) {
   const ctx: ListMenuCtx = {
     open: () => openRow(r),
     categories: pickCats,
@@ -1129,6 +1149,14 @@ function onMenu(e: MouseEvent, en: RowEntry, i: number) {
   };
   if (r.app) appListMenu(e, r.app, ctx).catch(fail);
   else if (r.site) siteListMenu(e, r.site, ctx).catch(fail);
+}
+function onBackMenu(e: MouseEvent, en: Extract<Entry, { k: "back" }>) {
+  ctxKey.value = en.key;
+  itemMenu(e, en.item, cats.value.map((c) => ({ id: c.id, name: c.name })));
+}
+function openBack(en: Extract<Entry, { k: "back" }>) {
+  openedKey.value = en.key;
+  openRow(en.item);
 }
 /** Page row (14 §13): 打开网页 · 复制网址 · 复制标题 · ─ · 查看网站 · 改分类 › · 算进应用分类 › · 忽略这个网站. */
 function pageMenu(ev: MouseEvent, p: WebHistoryRow, it: CatalogItem | null, pickCats: { id: number; name: string }[]) {
@@ -1278,8 +1306,28 @@ defineExpose({ reload, focusSearch: () => toolbar.value?.focusSearch() });
               <div v-if="e.k === 'note'" class="g-note">{{ e.label }}</div>
               <div v-else-if="e.k === 'day'" class="g-day" :class="{ prior: e.prior }">
                 <span class="dl">{{ e.label }}</span>
-                <span class="dm tnum">{{ countText(e.n, e.secs) }}</span>
+                <span v-if="e.n" class="dm tnum">{{ countText(e.n, e.secs) }}</span>
               </div>
+              <div v-else-if="e.k === 'backs'" class="g-hr">
+                <span class="hl">{{ e.label }}</span>
+                <span class="hm">{{ tx("detail.fact.linkedNote") }}</span>
+              </div>
+              <FeedRow
+                v-else-if="e.k === 'back'"
+                :icon="e.item.iconFile"
+                :icon-name="e.item.name"
+                :title="e.item.name"
+                :sub="e.item.sub"
+                :look="lookOf(e.item)"
+                :secs="e.secs"
+                :tip="`${e.item.name} · ${e.item.key}\n${tx('apps.tip.back', { dur: dur(e.secs) })}`"
+                fixed
+                :focused="openedKey === e.key"
+                :ctx-open="ctxOpenKey === e.key"
+                :muted="e.item.ignored"
+                @open="openBack(e)"
+                @menu="onBackMenu($event, e)"
+              />
               <div v-else-if="e.k === 'hour'" class="g-hr">
                 <span class="hl tnum">{{ e.label }}</span>
                 <span class="hm tnum">{{ countText(e.n, e.secs, e.partial) }}</span>

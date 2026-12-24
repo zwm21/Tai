@@ -8,8 +8,9 @@ use anyhow::Result;
 use chrono::NaiveDate;
 
 use crate::categories::{app_display, site_display};
-use crate::db::Db;
+use crate::db::{fmt_dt, Db};
 use crate::i18n::{tr, trf};
+use crate::timeline::{clock, joined};
 
 fn csv_field(s: &str) -> String {
     if s.contains([',', '"', '\n', '\r']) {
@@ -42,8 +43,8 @@ fn window_field(title: String) -> String {
     if title.starts_with(['=', '+', '-', '@']) { format!("'{title}") } else { title }
 }
 
-/// Export app and web data to CSV files in `dir`, and the window titles when the range has some. Returns the written
-/// paths.
+/// Export app and web data to CSV files in `dir`, and the window titles and the timeline when the range has some.
+/// Returns the written paths.
 pub fn export(db: &Db, dir: &Path, start: NaiveDate, end: NaiveDate) -> Result<Vec<PathBuf>> {
     std::fs::create_dir_all(dir)?;
     let label = range_label(start, end);
@@ -53,7 +54,11 @@ pub fn export(db: &Db, dir: &Path, start: NaiveDate, end: NaiveDate) -> Result<V
     let (daily, hourly) = db.export_rows(start, end)?;
     let web = db.web_export_rows(start, end)?;
     let windows = db.title_export_rows(start, end)?;
-    log::info!("export {start}..{end}: {} day, {} hour, {} web, {} window row(s)", daily.len(), hourly.len(), web.len(), windows.len());
+    let times = joined(&db.timeline_rows(start, end)?);
+    log::info!(
+        "export {start}..{end}: {} day, {} hour, {} web, {} window, {} timeline row(s)",
+        daily.len(), hourly.len(), web.len(), windows.len(), times.len()
+    );
     // Every app with titles has hours in the range too.
     let apps: HashMap<i64, (String, i64)> =
         if windows.is_empty() { HashMap::new() } else { hourly.iter().map(|(_, a, _)| (a.id, (a.name.clone(), a.category_id))).collect() };
@@ -93,6 +98,21 @@ pub fn export(db: &Db, dir: &Path, start: NaiveDate, end: NaiveDate) -> Result<V
                 let (name, category) = apps.get(&app)?;
                 let title = title.map_or_else(|| tr("rs.otherWindows").to_string(), window_field);
                 Some(vec![t, name.clone(), title, s.to_string(), cat(*category)])
+            }),
+        )?;
+        out.push(p);
+    }
+
+    // No seconds: uses of a few seconds are not in it, so they would not add up to those of the hours.
+    if !times.is_empty() {
+        let apps: HashMap<i64, crate::models::App> = db.all_apps()?.into_iter().map(|a| (a.id, a)).collect();
+        let p = file("rs.export.timeline.file");
+        write_csv(
+            &p,
+            tr("rs.export.timeline.head"),
+            times.into_iter().filter_map(|r| {
+                let a = apps.get(&r.app)?;
+                Some(vec![fmt_dt(clock(r.start)), fmt_dt(clock(r.end)), a.name.clone(), a.description.clone(), cat(a.category_id)])
             }),
         )?;
         out.push(p);
@@ -250,6 +270,40 @@ mod tests {
         assert_eq!(read(7, 7).len(), 3, "no titles in the range");
         assert_eq!(window_field("-5 °C".into()), "'-5 °C");
         assert_eq!(window_field("a=b".into()), "a=b");
+    }
+
+    #[test]
+    fn exports_the_timeline_when_there_is_one() {
+        let db = Db::open_in_memory().unwrap();
+        let d = |n| NaiveDate::from_ymd_opt(2026, 1, n).unwrap();
+        let cat = db.create_category(&crate::models::Category { name: "Work".into(), ..Default::default() }).unwrap();
+        for (app, desc) in [("word", "Word, 2026"), ("chat", "")] {
+            db.ensure_app(app, desc, "", "").unwrap();
+        }
+        db.set_app_category(&[1], cat).unwrap();
+        db.record_app_duration("word", 600, d(4).and_hms_opt(9, 0, 0).unwrap()).unwrap();
+        db.set_timeline(true);
+        // over midnight, with a short use of the other one that has no row
+        db.record_app_duration("word", 7200, d(5).and_hms_opt(23, 0, 0).unwrap()).unwrap();
+        db.record_app_duration("chat", 2, d(6).and_hms_opt(1, 0, 0).unwrap()).unwrap();
+        db.record_app_duration("chat", 90, d(6).and_hms_opt(1, 30, 0).unwrap()).unwrap();
+        let read = |code: &str, from: u32, to: u32| {
+            let dir = tempfile::tempdir().unwrap();
+            let files = crate::i18n::with_lang(code, || export(&db, dir.path(), d(from), d(to))).unwrap();
+            files.iter().map(|p| (p.file_name().unwrap().to_str().unwrap().to_string(), std::fs::read_to_string(p).unwrap())).collect::<Vec<_>>()
+        };
+        assert_eq!(read("en", 4, 4).len(), 3, "nothing was kept on that day");
+        let all = read("en", 4, 6);
+        assert_eq!((all.len(), all[3].0.as_str()), (4, "Tai-apps-2026-01-timeline.csv"));
+        assert_eq!(
+            all[3].1,
+            "\u{feff}Start,End,App,Description,Category\n\
+             2026-01-05 23:00:00,2026-01-06 01:00:00,word,\"Word, 2026\",Work\n\
+             2026-01-06 01:30:00,2026-01-06 01:31:30,chat,,Uncategorized\n"
+        );
+        let one = read("zh-CN", 6, 6);
+        assert_eq!(one[3].0, "Tai数据(2026年01月)-时间线.csv");
+        assert!(one[3].1.starts_with("\u{feff}开始,结束,应用,描述,分类\n2026-01-06 00:00:00,2026-01-06 01:00:00,word,"), "{}", one[3].1);
     }
 
     /// #375: what 1.x left behind (too long, or twice) comes out as the pages show it.

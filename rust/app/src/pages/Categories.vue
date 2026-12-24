@@ -4,12 +4,13 @@
 //   layout  : left column WL (420 / < 1200: 330) = 分类列表 (height from the ledger fit, layout.ts) over 未分类 · 先归大头;
 //             right 2 × 2 = 时间花在哪几类 (55 %) | 近 13 个月 ; 分类大事记 | 每天用得最多的是哪类 (equal halves).
 //             Row 1 = 50.7 % of the usable height. No page scroll; every card sizes its drawing from its own box.
-// URL state: kind=app|site, p / d | s / e (period). Moves (drag & drop, 移到…, 一键移到) go through lib/categories
+// URL state: kind=app|site, p / d | s / e (period), h=work (list, share chart and 未分类 count only the working hours).
+// Moves (drag & drop, 移到…, 一键移到) go through lib/categories
 // moveTo and show the undo toast (lib/store toastUndo) over the 未分类 card; everything reloads after a move.
 import { computed, onMounted, ref, shallowRef, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { t } from "../i18n";
-import { api, dataGen, type UncHint } from "../lib/api";
+import { api, dataGen, type SortHint, type UncHint } from "../lib/api";
 import {
   catInfos,
   catOfId,
@@ -30,11 +31,13 @@ import {
   type ShareMonth,
 } from "../lib/categories";
 import { catalogRange } from "../lib/catalog";
+import { useWorkHours } from "../lib/workHours";
 import { appMenu, siteMenu } from "../lib/actions";
 import { hideTip } from "../lib/charts";
 import { fail, loadCategories, state, toast, toastUndo } from "../lib/store";
 import { confirmDeleteCategory } from "../lib/deleteCategory";
-import { sameSelQuery, selFromQuery, selToQuery, ymd, type Period, type Sel } from "../lib/time";
+import { batches, loadBatches } from "../lib/sorting";
+import { sameSelQuery, selFromQuery, selToQuery, today, ymd, type Period, type Sel } from "../lib/time";
 import CategoryEditor from "../components/CategoryEditor.vue";
 import PeriodNav from "../components/PeriodNav.vue";
 import { Skeleton } from "../components/ui";
@@ -86,10 +89,12 @@ watch(
   },
 );
 const W = computed(() => catWords(sel.value));
+const { work, hours, hoursKey, hoursQuery } = useWorkHours();
 
 // ------------------------------------------------------------------ data
 const page = shallowRef<CatPage | null>(null);
 const hints = shallowRef<UncHint[] | null>(null);
+const known = shallowRef<SortHint[]>([]);
 const months = shallowRef<ShareMonth[] | null>(null);
 const fallback = shallowRef<MekkoFallback | null>(null);
 const busy = ref(false);
@@ -106,9 +111,9 @@ async function load(withHints = true) {
   const s = sel.value;
   try {
     if (!state.categories.length && !state.webCategories.length) await loadCategories();
-    const pP = loadCatPage(k, s);
+    const pP = loadCatPage(k, s, hours());
     const mP = loadShareMonths(k, s);
-    const hP = withHints || !hints.value ? api.uncategorizedHints(k, ymd(new Date())) : Promise.resolve(hints.value);
+    const hP = withHints || !hints.value ? api.uncategorizedHints(k, ymd(today())) : Promise.resolve(hints.value);
     const p = await pP;
     if (my !== seq) return;
     page.value = p;
@@ -118,7 +123,7 @@ async function load(withHints = true) {
     months.value = m;
     hints.value = h;
     // 数据太少 (§4): the last 30 days for the mekko's right side
-    if (isLowData(s, p.period)) {
+    if (isLowData(s, p.period) && !p.range.hours) {
       const r = fallbackRange(p.range);
       const items = statsItems((await loadCatItems(k, r)).items);
       if (my !== seq) return;
@@ -133,6 +138,16 @@ async function load(withHints = true) {
     if (my === seq) busy.value = false;
   }
 }
+/** 分类整理: what can be taken back, and what the library knows. The second only for somebody who has used it. */
+async function loadSorting() {
+  await loadBatches();
+  const used = batches.value.length > 0 || !!state.config?.Sorting?.IsEnabled;
+  try {
+    known.value = used ? await api.sortHints() : [];
+  } catch (e) {
+    fail(e);
+  }
+}
 /** recorded days in [s, e] (any category time > 0), from the daily category series */
 async function recordedDays(k: CatalogKind, s: string, e: string): Promise<number> {
   const days = k === "app" ? await api.categorySeries("day", s, e) : await api.webCategorySeries(s, e);
@@ -142,6 +157,10 @@ watch([kind, sel], () => {
   hideTip();
   hints.value = null;
   void load(true);
+});
+watch(hoursKey, () => {
+  hideTip();
+  void load(false);
 });
 // tracker minute: reload only a live period (once more after it has ended), at most once a minute (like AppDetail);
 // the heat follows it
@@ -160,6 +179,7 @@ watch(
 );
 // Records deleted or moved by something that does not reload this page itself (撤销 clicked after coming back here)
 watch(dataGen, () => {
+  void loadSorting();
   const n = seq;
   setTimeout(() => {
     if (n !== seq) return;
@@ -167,7 +187,10 @@ watch(dataGen, () => {
     void load(true);
   }, 200);
 });
-onMounted(() => void load(true));
+onMounted(() => {
+  void load(true);
+  void loadSorting();
+});
 
 // ------------------------------------------------------------------ layout
 const root = ref<HTMLElement>();
@@ -193,7 +216,7 @@ const counts = computed(() => ({ app: state.categories.length, site: state.webCa
 const periodQuery = () => selToQuery(sel.value, "p", "week");
 function openCat(id: number) {
   hideTip();
-  router.push({ path: `/categories/${kind.value}/${id}`, query: periodQuery() });
+  router.push({ path: `/categories/${kind.value}/${id}`, query: { ...periodQuery(), ...hoursQuery() } });
 }
 function openItem(id: number) {
   hideTip();
@@ -304,6 +327,7 @@ const tbTitle = computed(() => t("cats.title", { period: W.value.tag }));
         <CatLedger
           v-if="page"
           v-model:kind="kind"
+          v-model:work="work"
           :sel="sel"
           :page="page"
           :fit="fit"
@@ -324,7 +348,9 @@ const tbTitle = computed(() => t("cats.title", { period: W.value.tag }));
           :sel="sel"
           :page="page"
           :hints="hints"
+          :known="known"
           :narrow="narrow"
+          :work="work"
           @move="move($event.ids, $event.to, $event.label)"
           @open="openItem"
           @item-menu="itemMenu"
@@ -340,7 +366,8 @@ const tbTitle = computed(() => t("cats.title", { period: W.value.tag }));
           :sel="sel"
           :page="page"
           :fallback="fallback"
-          :low="isLowData(sel, page.period)"
+          :low="isLowData(sel, page.period) && !page.range.hours"
+          :work="work"
           @open-cat="openCat"
           @open-item="openItem"
         />

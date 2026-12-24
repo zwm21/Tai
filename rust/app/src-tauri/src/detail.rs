@@ -1,8 +1,9 @@
 //! Tauri commands for the app / site detail pages (round-2 design A). Contract: `app/src/lib/api.ts`
 //! (`AppDetail`, `SiteDetail`) + `app/src/lib/detail.ts`. Dates `yyyy-MM-dd`, inclusive.
 
-use chrono::{Local, NaiveDate};
+use chrono::NaiveDate;
 use tai_core::detail::{AppDetail, DetailArgs, SiteDetail};
+use tai_core::timeutil::usage_now;
 use tauri::State;
 
 use crate::AppState;
@@ -20,7 +21,7 @@ fn args(start: &str, end: &str, prev_start: &str, prev_end: &str, prev_cut_hour:
         prev_start: d(prev_start)?,
         prev_end: d(prev_end)?,
         prev_cut_hour,
-        now: Local::now().naive_local(),
+        now: usage_now(),
     })
 }
 

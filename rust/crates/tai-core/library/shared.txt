@@ -1,0 +1,17 @@
+# File names and product names that belong to products of several classes. Every entry of such a name needs required words.
+#   class: name; name      the class that is suggested when no required word fits
+game.play: ares
+game.hub: ea
+design.cad: maxwell
+design.image: designer
+dev.code: tower
+dev.data: rstudio
+finance.market: ths
+learn.paper: prism; arena
+media.music: soda
+comm.work: qidian
+system.os: reflect; stellar
+system.remote: synergy
+system.util: seer
+web.browser: dia; epic; mercury; thorium; zen
+office.manage: basecamp

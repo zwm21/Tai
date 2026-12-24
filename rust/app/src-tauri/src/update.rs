@@ -1,5 +1,5 @@
 //! 检查更新 (#294): the button in 设置 › 关于 and the optional check after starting. The request itself is in
-//! `tai_core::update`, the dialog with the release notes in `lib/update.ts`.
+//! `tai_core::update`, the dialog with the release notes in `lib/update.ts`, 下载并更新 in `update_job.rs`.
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -8,18 +8,19 @@ use std::time::Duration;
 use chrono::Local;
 use parking_lot::Mutex;
 use tai_core::diag::scrub_urls;
-use tai_core::update::{fetch_latest, State, Update, STATE_FILE};
+use tai_core::update::{fetch_latest, Source, State, STATE_FILE};
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::diagnostics::{ipc_err, ipc_fail};
+use crate::update_job::{self, news, News};
 use crate::AppState;
 
-/// Payload: the [`Update`] found by the check after starting.
-const UPDATE_EVENT: &str = "tai://update";
+/// Payload: the [`News`] found by the check after starting.
+pub const UPDATE_EVENT: &str = "tai://update";
 /// Leaves the login rush and a slow network time to settle.
 const START_DELAY: Duration = Duration::from_secs(30);
 
-fn state_path(app: &AppHandle) -> PathBuf {
+pub fn state_path(app: &AppHandle) -> PathBuf {
     app.state::<AppState>().shared.data_dir.join("Data").join(STATE_FILE)
 }
 
@@ -27,12 +28,12 @@ fn check_on_start(app: &AppHandle) -> bool {
     app.state::<AppState>().shared.config.read().general.check_update_on_start
 }
 
-fn current(app: &AppHandle) -> String {
+pub fn current(app: &AppHandle) -> String {
     app.package_info().version.to_string()
 }
 
 /// Change what is remembered. When it cannot be written, it is forgotten at the next start.
-fn change(app: &AppHandle, f: impl FnOnce(&mut State)) -> State {
+pub fn change(app: &AppHandle, f: impl FnOnce(&mut State)) -> State {
     static ONE: Mutex<()> = Mutex::new(());
     let _one = ONE.lock();
     let path = state_path(app);
@@ -46,7 +47,7 @@ fn change(app: &AppHandle, f: impl FnOnce(&mut State)) -> State {
 
 /// Ask GitHub and remember the answer. A failed check does not count as today's.
 fn check(app: &AppHandle) -> anyhow::Result<State> {
-    let latest = fetch_latest()?;
+    let latest = fetch_latest(&Source::of_build())?;
     log::info!("update check: latest release {}, running {}", latest.version, current(app));
     Ok(change(app, |s| {
         s.checked = Some(Local::now().date_naive());
@@ -56,8 +57,8 @@ fn check(app: &AppHandle) -> anyhow::Result<State> {
 
 /// The newer release, also one that was skipped; None = up to date. Why a check failed goes to the log only.
 #[tauri::command]
-pub async fn check_update(app: AppHandle) -> Result<Option<Update>, String> {
-    let checked = tauri::async_runtime::spawn_blocking(move || check(&app).map(|s| s.newer_than(&current(&app))))
+pub async fn check_update(app: AppHandle) -> Result<Option<News>, String> {
+    let checked = tauri::async_runtime::spawn_blocking(move || check(&app).map(|s| s.newer_than(&current(&app)).map(|u| news(&app, u))))
         .await
         .map_err(ipc_err("check_update (task)"))?;
     checked.map_err(|e| {
@@ -66,13 +67,17 @@ pub async fn check_update(app: AppHandle) -> Result<Option<Update>, String> {
     })
 }
 
-/// The newer release found by the last check, without asking again; None while 启动时检查更新 is off.
+/// The newer release found by the last check, without asking again; None while 启动时检查更新 is off. Always the one that
+/// is being downloaded.
 #[tauri::command]
-pub fn known_update(app: AppHandle) -> Option<Update> {
-    if !check_on_start(&app) {
-        return None;
-    }
-    State::load(&state_path(&app)).to_tell(&current(&app))
+pub fn known_update(app: AppHandle) -> Option<News> {
+    let state = State::load(&state_path(&app));
+    let update = if update_job::is_busy() {
+        state.newer_than(&current(&app))
+    } else {
+        state.to_tell(&current(&app)).filter(|_| check_on_start(&app))
+    };
+    update.map(|u| news(&app, u))
 }
 
 /// The dialog about this version is open.
@@ -129,13 +134,14 @@ pub fn ask_update_check(app: AppHandle) -> bool {
 pub fn start(app: AppHandle) {
     let _ = std::thread::Builder::new().name("tai-update".into()).spawn(move || {
         std::thread::sleep(START_DELAY);
+        update_job::clean(&app);
         if !check_on_start(&app) || State::load(&state_path(&app)).checked == Some(Local::now().date_naive()) {
             return;
         }
         match check(&app) {
             Ok(state) => {
                 if let Some(update) = state.to_tell(&current(&app)) {
-                    let _ = app.emit(UPDATE_EVENT, update);
+                    let _ = app.emit(UPDATE_EVENT, news(&app, update));
                 }
             }
             Err(e) => log::warn!("update check failed: {}", scrub_urls(&format!("{e:#}"))),

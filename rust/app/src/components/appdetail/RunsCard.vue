@@ -4,6 +4,7 @@
 // The period's own runs are ticks above the 段数 row. A run = consecutive clock hours with >= 5 min each.
 import { computed } from "vue";
 import { t, tn } from "../../i18n";
+import { hoursText, onDay } from "../../i18n/fmt";
 import type { DetailRuns } from "../../lib/api";
 import { showTip, tip, tipRow, tipSub, tipTitle } from "../../lib/charts";
 import { dur, md, periodShort, periodWithin, RUN_IDLE_HOURS, runBins, splitHour, windowIn, windowWord } from "../../lib/detail";
@@ -157,9 +158,8 @@ const foot = computed<FootPart[]>(() => {
   if (pr.length) {
     const lg = pr.reduce((a, b) => (b.hours > a.hours ? b : a));
     const { day, hour } = splitHour(lg.start);
-    const e = (hour + lg.hours) % 24 || 24;
     if (out.length) out.push(" · ");
-    const at = { period: psp(props.sel), a: hour, b: e };
+    const at = { period: psp(props.sel), at: onDay(hour, hoursText(hour, hour + lg.hours)) };
     out.push(...say(props.sel.period === "day" ? tn("detail.runs.longestDay", lg.hours, at) : tn("detail.runs.longest", lg.hours, { ...at, date: md(day) })));
     if (lg.hours >= RUN_IDLE_HOURS && lg.secs / lg.hours >= 3000) out.push(t("detail.runs.idle"));
   } else {

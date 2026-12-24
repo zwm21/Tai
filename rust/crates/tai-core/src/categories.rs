@@ -22,7 +22,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::OnceLock;
 
 use anyhow::Result;
-use chrono::{Duration, NaiveDate, NaiveDateTime, Timelike};
+use chrono::{Datelike, Duration, NaiveDate, NaiveDateTime, Timelike};
 use regex::Regex;
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
@@ -33,6 +33,8 @@ use crate::filter::{is_installer, is_local_site};
 use crate::models::{App, WebSite};
 use crate::site_share::DayMove;
 use crate::store::{row_app, DAY_CAP, HOUR_CAP};
+use crate::timeutil::usage_time;
+use crate::usage_days::{usage_in, usage_sql, usage_to};
 use crate::web::{row_site, SITE_COLS};
 
 /// A category "was used" on a day with at least this many seconds (§6.1, §7.1).
@@ -490,10 +492,23 @@ fn day_cached(cache: &mut HashMap<[u8; 10], Option<NaiveDate>>, ts: &[u8]) -> Op
     *cache.entry(key).or_insert_with(|| std::str::from_utf8(&key).ok().and_then(|s| NaiveDate::parse_from_str(s, "%Y-%m-%d").ok()))
 }
 
+/// The day a stored hour counts for ([`crate::usage_days`]), reading each distinct hour once.
+fn usage_day_cached(cache: &mut HashMap<[u8; 13], Option<NaiveDate>>, ts: &[u8]) -> Option<NaiveDate> {
+    let mut key = [0; 13];
+    let n = ts.len().min(13);
+    key[..n].copy_from_slice(&ts[..n]);
+    *cache.entry(key).or_insert_with(|| {
+        let s = std::str::from_utf8(&key[..n]).ok()?;
+        let day = NaiveDate::parse_from_str(s.get(..10)?, "%Y-%m-%d").ok()?;
+        let hour = s.get(11..13).and_then(|h| h.parse().ok()).filter(|h| *h < 24).unwrap_or(0);
+        Some(usage_time(day.and_hms_opt(hour, 0, 0)?).date())
+    })
+}
+
 /// App day rows, each app-day capped at 24 h like [`crate::store::merged_days`] (1.x left oversized day rows, #375).
 fn app_day_rows(c: &Connection, lo: &str, hi: &str) -> Result<Vec<(NaiveDate, i64, i64)>> {
     let mut s = c.prepare(&format!(
-        "SELECT substr(Date,1,10), AppModelID, MIN(SUM(Time), {DAY_CAP}) FROM DailyLogModels
+        "SELECT substr(Date,1,10), AppModelID, MIN(SUM(Time), {DAY_CAP}) FROM UsageDays
          WHERE Date >= ?1 AND Date <= ?2 AND AppModelID <> 0 AND Time > 0 GROUP BY 1, 2"
     ))?;
     let mut rows = s.query(params![lo, hi])?;
@@ -513,10 +528,11 @@ fn app_day_rows(c: &Connection, lo: &str, hi: &str) -> Result<Vec<(NaiveDate, i6
 /// Sites: one streaming pass in `(SiteId, LogTime)` order over the covering index (no temp sort): rows of one clock
 /// hour are summed and capped at 3600 s, hours of one day are summed.
 fn site_day_rows(c: &Connection, lo: &str, hi: &str) -> Result<Vec<(NaiveDate, i64, i64)>> {
-    let mut s = c.prepare(
+    let mut s = c.prepare(&format!(
         "SELECT SiteId, LogTime, COALESCE(Duration,0) FROM WebBrowseLogModels
-         WHERE SiteId <> 0 AND LogTime >= ?1 AND LogTime <= ?2 ORDER BY SiteId, LogTime",
-    )?;
+         WHERE SiteId <> 0 AND {} ORDER BY SiteId, LogTime",
+        usage_in("LogTime")
+    ))?;
     let mut rows = s.query(params![lo, hi])?;
     let mut cache = HashMap::new();
     let mut out: Vec<(NaiveDate, i64, i64)> = Vec::new();
@@ -525,7 +541,7 @@ fn site_day_rows(c: &Connection, lo: &str, hi: &str) -> Result<Vec<(NaiveDate, i
     let mut day: Option<(i64, NaiveDate, i64)> = None;
     let mut flush_hour = |h: (i64, Vec<u8>, i64), day: &mut Option<(i64, NaiveDate, i64)>, out: &mut Vec<(NaiveDate, i64, i64)>| {
         let v = h.2.min(HOUR_CAP);
-        let Some(d) = day_cached(&mut cache, &h.1) else { return };
+        let Some(d) = usage_day_cached(&mut cache, &h.1) else { return };
         match day {
             Some((id, dd, acc)) if *id == h.0 && *dd == d => *acc += v,
             _ => {
@@ -566,20 +582,24 @@ fn site_day_rows(c: &Connection, lo: &str, hi: &str) -> Result<Vec<(NaiveDate, i
 /// Last recorded day of a kind (<= `end`).
 fn last_day(c: &Connection, kind: Kind, end: NaiveDate) -> Result<Option<NaiveDate>> {
     let sql = match kind {
-        Kind::App => "SELECT MAX(Date) FROM DailyLogModels WHERE Date <= ?1 AND AppModelID <> 0 AND Time > 0",
-        Kind::Site => "SELECT MAX(LogTime) FROM WebBrowseLogModels WHERE LogTime <= ?1 AND SiteId <> 0 AND Duration > 0",
+        Kind::App => "SELECT MAX(Date) FROM UsageDays WHERE Date <= ?1 AND AppModelID <> 0 AND Time > 0".to_string(),
+        Kind::Site => format!(
+            "SELECT {} FROM WebBrowseLogModels WHERE {} AND SiteId <> 0 AND Duration > 0",
+            usage_sql("MAX(LogTime)"),
+            usage_to("LogTime", "?1")
+        ),
     };
-    let v: Option<String> = c.query_row(sql, [de(end)], |r| r.get(0))?;
+    let v: Option<String> = c.query_row(&sql, [de(end)], |r| r.get(0))?;
     Ok(v.as_deref().and_then(|s| s.get(..10)).and_then(|s| NaiveDate::parse_from_str(s, "%Y-%m-%d").ok()))
 }
 
 /// First recorded day of a kind.
 fn first_day(c: &Connection, kind: Kind) -> Result<Option<NaiveDate>> {
     let sql = match kind {
-        Kind::App => "SELECT MIN(Date) FROM DailyLogModels WHERE AppModelID <> 0 AND Time > 0",
-        Kind::Site => "SELECT MIN(LogTime) FROM WebBrowseLogModels WHERE SiteId <> 0 AND Duration > 0",
+        Kind::App => "SELECT MIN(Date) FROM UsageDays WHERE AppModelID <> 0 AND Time > 0".to_string(),
+        Kind::Site => format!("SELECT {} FROM WebBrowseLogModels WHERE SiteId <> 0 AND Duration > 0", usage_sql("MIN(LogTime)")),
     };
-    let v: Option<String> = c.query_row(sql, [], |r| r.get(0))?;
+    let v: Option<String> = c.query_row(&sql, [], |r| r.get(0))?;
     Ok(v.as_deref().and_then(|s| s.get(..10)).and_then(|s| NaiveDate::parse_from_str(s, "%Y-%m-%d").ok()))
 }
 
@@ -771,17 +791,16 @@ impl Db {
         let (recs, _) = records(&c, kind)?;
         let cat_of: HashMap<i64, i64> = recs.iter().map(|r| (r.id, r.cat)).collect();
         let years = {
-            let sql = match kind {
-                Kind::App => "SELECT DISTINCT substr(Date,1,4) FROM DailyLogModels WHERE AppModelID <> 0 AND Time > 0 AND Date <= ?1",
-                Kind::Site => "SELECT DISTINCT substr(LogTime,1,4) FROM WebBrowseLogModels WHERE SiteId <> 0 AND Duration > 0 AND LogTime <= ?1",
+            let mut v: Vec<i32> = match kind {
+                Kind::App => c
+                    .prepare("SELECT DISTINCT substr(Date,1,4) FROM UsageDays WHERE AppModelID <> 0 AND Time > 0 AND Date <= ?1")?
+                    .query_map([de(end)], |r| r.get::<_, Option<String>>(0))?
+                    .collect::<rusqlite::Result<Vec<_>>>()?
+                    .into_iter()
+                    .filter_map(|y| y.and_then(|y| y.parse().ok()))
+                    .collect(),
+                Kind::Site => all_day_rows(self, &c, kind, &de(end))?.iter().map(|r| r.0.year()).collect(),
             };
-            let mut s = c.prepare(sql)?;
-            let mut v = s
-                .query_map([de(end)], |r| r.get::<_, Option<String>>(0))?
-                .collect::<rusqlite::Result<Vec<_>>>()?
-                .into_iter()
-                .filter_map(|y| y.and_then(|y| y.parse::<i32>().ok()))
-                .collect::<Vec<_>>();
             v.sort_unstable();
             v.dedup();
             v

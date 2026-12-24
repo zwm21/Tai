@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, ref, watch } from "vue";
-import { openPopovers } from "./dialogs";
+import { inject, nextTick, onBeforeUnmount, provide, ref, watch } from "vue";
+import { openDialogs, openPopovers, popoverOutside, type InnerPopovers } from "./dialogs";
 
 const props = withDefaults(
   defineProps<{
@@ -21,6 +21,8 @@ const trigger = ref<HTMLElement>();
 const panel = ref<HTMLElement>();
 const pos = ref<{ left: number; top: number; width?: number }>({ left: -9999, top: -9999 });
 const side = ref(props.placement);
+/** Opened in a dialog: above it. */
+const layer = ref<string>();
 
 function toggle() {
   if (props.disabled) return;
@@ -78,14 +80,18 @@ function place() {
   };
 }
 
+// A Select in this popover has its list outside of it: a click there is not one outside, and Esc closes only the list.
+const inner: InnerPopovers = new Map();
+const outer = inject(popoverOutside, null);
+provide(popoverOutside, inner);
+const holds = (t: Node): boolean => !!(panel.value?.contains(t) || trigger.value?.contains(t)) || [...inner.values()].some((f) => f(t));
+
 function onDown(e: PointerEvent) {
-  if (!props.closeOnClickOutside) return;
-  const t = e.target as Node;
-  if (panel.value?.contains(t) || trigger.value?.contains(t)) return;
+  if (!props.closeOnClickOutside || holds(e.target as Node)) return;
   close();
 }
 function onKey(e: KeyboardEvent) {
-  if (e.key === "Escape") {
+  if (e.key === "Escape" && !inner.size) {
     e.stopPropagation();
     close();
   }
@@ -97,6 +103,8 @@ const me = Symbol();
 function bind(on: boolean) {
   if (on) openPopovers.add(me);
   else openPopovers.delete(me);
+  if (on) outer?.set(me, holds);
+  else outer?.delete(me);
   const f = on ? window.addEventListener : window.removeEventListener;
   f("pointerdown", onDown as EventListener, true);
   f("keydown", onKey as EventListener, true);
@@ -109,6 +117,7 @@ watch(
   open,
   async (v, old) => {
     if (v) {
+      layer.value = openDialogs.length ? `calc(var(--z-dialog) + ${openDialogs.length})` : undefined;
       pos.value = { left: -9999, top: -9999 };
       bind(true);
       await nextTick();
@@ -138,7 +147,7 @@ defineExpose({ reposition: place, close, toggle });
         ref="panel"
         class="ui-pop"
         :class="`p-${padding}`"
-        :style="{ left: pos.left + 'px', top: pos.top + 'px', width: pos.width ? pos.width + 'px' : undefined }"
+        :style="{ left: pos.left + 'px', top: pos.top + 'px', width: pos.width ? pos.width + 'px' : undefined, zIndex: layer }"
       >
         <slot :close="close" />
       </div>

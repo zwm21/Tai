@@ -11,6 +11,7 @@ use chrono::{Duration, NaiveDateTime, NaiveTime};
 
 use crate::app_names::Names;
 use crate::session::{Segment, State};
+use crate::timeutil::{clock_time, usage_time};
 use crate::tracker::Shared;
 
 /// A click on the taskbar, the desktop or Tai itself does not end the current use: it goes on when the same app is
@@ -103,7 +104,8 @@ impl Shared {
         let Some(run) = live.run.filter(|_| (now - live.tick).num_seconds() <= STALE_SECS) else {
             return Ok(Some(StripView::Word(State::Idle)));
         };
-        let Some((app, total)) = self.db.live_totals(&run.process, now.date())? else {
+        let today = usage_time(now).date();
+        let Some((app, total)) = self.db.live_totals(&run.process, today)? else {
             return Ok(None);
         };
         if self.live_seq.load(Ordering::SeqCst) != seq {
@@ -113,9 +115,9 @@ impl Shared {
         if let Some(from) = run.open_from {
             let end = now.min(live.tick + Duration::seconds(AHEAD_SECS)).max(from);
             open = (end - from).num_seconds();
-            let midnight = now.date().and_time(NaiveTime::MIN);
+            let start = clock_time(today.and_time(NaiveTime::MIN));
             // an app has at most 24 hours a day
-            extra = (end - from.max(midnight)).num_seconds().max(0).min((86400 - app).max(0));
+            extra = (end - from.max(start)).num_seconds().max(0).min((86400 - app).max(0));
         }
         Ok(Some(StripView::Time { session: run.closed + open, app_today: app + extra, screen_today: total + extra }))
     }
@@ -309,6 +311,28 @@ mod tests {
         };
         let v = s.shared.strip_view(next("00:00:20")).unwrap().unwrap();
         assert_eq!(v, StripView::Time { session: 170, app_today: 20, screen_today: 20 });
+    }
+
+    /// The counters of the day start over at the hour the user chose, not at midnight.
+    #[test]
+    fn the_start_of_the_day() {
+        let s = Sim::new("23:00:00");
+        crate::timeutil::with_day_start(5, || {
+            let next = |t: &str| at(t) + Duration::days(1);
+            s.shared.db.record_app_duration("a", 600, at("23:00:00")).unwrap();
+            s.shared.db.record_app_duration("a", 60, next("04:58:00")).unwrap();
+            let view = |tick: &str| {
+                *s.shared.live.lock() = LiveNow {
+                    state: State::Tracking,
+                    tick: next(tick),
+                    run: Some(RunNow { process: "a".into(), closed: 60, open_from: Some(next("04:59:00")) }),
+                };
+                s.shared.strip_view(next(tick)).unwrap().unwrap()
+            };
+            assert_eq!(view("00:00:20"), StripView::Time { session: 60, app_today: 660, screen_today: 660 });
+            assert_eq!(view("04:59:50"), StripView::Time { session: 110, app_today: 710, screen_today: 710 });
+            assert_eq!(view("05:00:20"), StripView::Time { session: 140, app_today: 20, screen_today: 20 });
+        });
     }
 
     #[test]

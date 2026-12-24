@@ -5,6 +5,8 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 
+use crate::timeutil::DAY_STARTS;
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "PascalCase", default)]
 pub struct General {
@@ -63,6 +65,10 @@ pub struct General {
 
 /// Smallest window size restored on start (the window's own minimum, `tauri.conf.json` minWidth / minHeight).
 pub const MIN_WINDOW_SIZE: (f64, f64) = (860.0, 560.0);
+/// The same for 极简: the window of 1.x.
+pub const MIN_WINDOW_SIZE_SIMPLE: (f64, f64) = (814.0, 585.0);
+/// How large the window of 1.x opens.
+const WINDOW_SIZE_SIMPLE: (f64, f64) = (815.0, 585.0);
 
 /// Range of `General.UiZoom`.
 pub const UI_ZOOM_RANGE: std::ops::RangeInclusive<u32> = 100..=125;
@@ -79,12 +85,27 @@ impl General {
         self.ui_zoom.clamp(*UI_ZOOM_RANGE.start(), *UI_ZOOM_RANGE.end())
     }
 
+    /// The pages of 1.x are chosen.
+    pub fn is_simple(&self) -> bool {
+        self.ui_mode == UI_SIMPLE
+    }
+
+    fn smallest(&self) -> (f64, f64) {
+        if self.is_simple() { MIN_WINDOW_SIZE_SIMPLE } else { MIN_WINDOW_SIZE }
+    }
+
     /// Smallest window size that gives the page the same room as [`MIN_WINDOW_SIZE`] does at 100 %, but never more
     /// than `screen` (the usable part of the monitor, logical).
     pub fn min_window_size(&self, screen: Option<(f64, f64)>) -> (f64, f64) {
         let f = self.zoom_percent() as f64 / 100.0;
-        let (w, h) = (MIN_WINDOW_SIZE.0 * f, MIN_WINDOW_SIZE.1 * f);
-        screen.map_or((w, h), |(sw, sh)| (w.min(sw), h.min(sh)))
+        let (w, h) = self.smallest();
+        screen.map_or((w * f, h * f), |(sw, sh)| ((w * f).min(sw), (h * f).min(sh)))
+    }
+
+    /// The size the window opens with every time, as in 1.x: only in 极简, and unless the size is kept.
+    pub fn opening_size(&self) -> Option<(f64, f64)> {
+        let f = self.zoom_percent() as f64 / 100.0;
+        (self.is_simple() && !self.is_save_window_size).then_some((WINDOW_SIZE_SIMPLE.0 * f, WINDOW_SIZE_SIMPLE.1 * f))
     }
 
     /// The font choice for the log, without the name.
@@ -121,7 +142,8 @@ impl General {
     pub fn set_window(&mut self, size: Option<(f64, f64)>, maximized: bool) -> bool {
         let mut changed = self.is_window_maximized != maximized;
         self.is_window_maximized = maximized;
-        if let Some((w, h)) = size.filter(|&(w, h)| w >= MIN_WINDOW_SIZE.0 && h >= MIN_WINDOW_SIZE.1) {
+        let least = self.smallest();
+        if let Some((w, h)) = size.filter(|&(w, h)| w >= least.0 && h >= least.1) {
             let (w, h) = ((w * 10.0).round() / 10.0, (h * 10.0).round() / 10.0);
             if (self.window_width - w).abs() > 0.05 || (self.window_height - h).abs() > 0.05 {
                 self.window_width = w;
@@ -133,13 +155,13 @@ impl General {
     }
 
     /// `(size to restore, maximize)` on start: None when `IsSaveWindowSize` is off; the size is None when the stored
-    /// one is below [`MIN_WINDOW_SIZE`] (the default 815×585 of 1.x is).
+    /// one is below the minimum (the default 815×585 of 1.x is, in 完整).
     pub fn window_to_restore(&self) -> Option<(Option<(f64, f64)>, bool)> {
         if !self.is_save_window_size {
             return None;
         }
-        let size = (self.window_width >= MIN_WINDOW_SIZE.0 && self.window_height >= MIN_WINDOW_SIZE.1)
-            .then_some((self.window_width, self.window_height));
+        let least = self.smallest();
+        let size = (self.window_width >= least.0 && self.window_height >= least.1).then_some((self.window_width, self.window_height));
         Some((size, self.is_window_maximized))
     }
 }
@@ -202,6 +224,28 @@ pub struct Behavior {
     pub title_ignore_process_list: Vec<String>,
     /// The user has been told that titles are recorded.
     pub is_title_notice_shown: bool,
+    /// Record from when to when each app is used. New in the Rust version, like the one below; see
+    /// [`Behavior::records_timeline`].
+    pub is_timeline_enabled: bool,
+    /// The user has been told that the timeline is recorded.
+    pub is_timeline_notice_shown: bool,
+    /// Apps that are also timed while they are not in front, see [`crate::background`]. New in the Rust version.
+    pub background_apps: Vec<BackgroundApp>,
+    /// Hour at which a day starts, see [`Behavior::day_start`]. New in the Rust version.
+    pub day_start_hour: u32,
+    /// The working hours of 分类 on the clock, see [`Behavior::work_hours`]. New in the Rust version, like the one below.
+    pub work_from: u32,
+    pub work_to: u32,
+}
+
+/// An entry of `Behavior.BackgroundApps`.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct BackgroundApp {
+    pub process: String,
+    /// "run" = while it runs, "sound" = while it plays sound. As text: with a value this version does not know the
+    /// file must still be readable, such an app is not timed.
+    pub when: String,
 }
 
 /// Default and allowed range of `Behavior.AwayMinutes`.
@@ -215,18 +259,33 @@ impl Behavior {
         m as u64 * 60 * 1000
     }
 
+    /// Use before this hour counts for the day before (`usage_days.rs`); a hand-edited value is clamped.
+    pub fn day_start(&self) -> u32 {
+        self.day_start_hour.min(*DAY_STARTS.end())
+    }
+
+    /// From when to when work lasts: at least an hour, not over midnight; hand-edited values are clamped.
+    pub fn work_hours(&self) -> (u32, u32) {
+        let from = self.work_from.min(23);
+        (from, self.work_to.clamp(from + 1, 24))
+    }
+
     /// Window titles are recorded only once the user knows about it.
     pub fn records_titles(&self) -> bool {
         self.is_window_title_enabled && self.is_title_notice_shown
     }
 
-    /// For the log.
-    fn titles_text(&self) -> &'static str {
-        match (self.is_window_title_enabled, self.is_title_notice_shown) {
-            (false, _) => "off",
-            (true, false) => "on (notice pending)",
-            (true, true) => "on",
-        }
+    /// The timeline, like the titles, is recorded only once the user knows about it.
+    pub fn records_timeline(&self) -> bool {
+        self.is_timeline_enabled && self.is_timeline_notice_shown
+    }
+
+    /// The user was told about everything that is on. False = nothing was new.
+    pub fn mark_told(&mut self) -> bool {
+        let told = (self.is_title_notice_shown, self.is_timeline_notice_shown);
+        self.is_title_notice_shown |= self.is_window_title_enabled;
+        self.is_timeline_notice_shown |= self.is_timeline_enabled;
+        told != (self.is_title_notice_shown, self.is_timeline_notice_shown)
     }
 }
 
@@ -245,6 +304,12 @@ impl Default for Behavior {
             is_window_title_enabled: true,
             title_ignore_process_list: vec![],
             is_title_notice_shown: false,
+            is_timeline_enabled: true,
+            is_timeline_notice_shown: false,
+            background_apps: vec![],
+            day_start_hour: 0,
+            work_from: 9,
+            work_to: 18,
         }
     }
 }
@@ -377,6 +442,25 @@ impl Live {
     }
 }
 
+/// Sorting by the category library (`sorter.rs`). New in the Rust version, and off for everybody.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct Sorting {
+    /// Sort new apps and websites.
+    pub is_enabled: bool,
+    /// What was chosen last, see [`crate::sorter::Choice`].
+    pub set: String,
+    pub own: Vec<String>,
+    pub count_sites: bool,
+}
+
+impl Sorting {
+    /// The choice for new apps and websites, None = they are left alone.
+    pub fn for_new(&self) -> Option<crate::sorter::Choice> {
+        self.is_enabled.then(|| crate::sorter::Choice { set: self.set.clone(), own: self.own.clone(), count_sites: self.count_sites })
+    }
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "PascalCase", default)]
 pub struct Config {
@@ -386,6 +470,7 @@ pub struct Config {
     pub reminders: Vec<Reminder>,
     pub backup: Backup,
     pub live: Live,
+    pub sorting: Sorting,
 }
 
 impl Config {
@@ -451,8 +536,9 @@ impl Config {
     pub fn summary(&self) -> String {
         let (g, b, l) = (&self.general, &self.behavior, &self.live);
         let on = |v: bool| if v { "on" } else { "off" };
+        let told = |v: bool, told: bool| if v && !told { "on (notice pending)" } else { on(v) };
         format!(
-            "web stats {}, sleep watch {} ({} min), whitelist {} ({} entries), url whitelist {} ({} entries), ignored apps {}, ignored urls {}, overlay apps {}, window titles {} ({} apps excluded), hide ignored in stats {}, links {} ({} active), reminders {} ({} on), auto backup {}, live strip {} (second line {}), desktop panel {}, live locked {}, autostart {}, tray icon {}, pages {}, language {}, zoom {}%, font {}, corners {}{}, update check {}, log level {}",
+            "web stats {}, sleep watch {} ({} min), whitelist {} ({} entries), url whitelist {} ({} entries), ignored apps {}, ignored urls {}, overlay apps {}, background apps {}, day starts at {}, office hours {}-{}, window titles {} ({} apps excluded), timeline {}, hide ignored in stats {}, links {} ({} active), reminders {} ({} on), auto backup {}, live strip {} (second line {}), desktop panel {}, live locked {}, sorting {}, autostart {}, tray icon {}, pages {}, language {}, zoom {}%, font {}, corners {}{}, update check {}, log level {}",
             on(g.is_web_enabled),
             on(b.is_sleep_watch),
             b.away_ms() / 60_000,
@@ -463,8 +549,13 @@ impl Config {
             b.ignore_process_list.len(),
             b.ignore_url_list.len(),
             b.overlay_process_list.len(),
-            b.titles_text(),
+            b.background_apps.len(),
+            b.day_start(),
+            b.work_hours().0,
+            b.work_hours().1,
+            told(b.is_window_title_enabled, b.is_title_notice_shown),
             b.title_ignore_process_list.len(),
+            told(b.is_timeline_enabled, b.is_timeline_notice_shown),
             on(g.hide_ignored_in_stats),
             self.links.len(),
             self.links.iter().filter(|l| l.process_list.len() >= 2).count(),
@@ -475,6 +566,7 @@ impl Config {
             if l.screen_line { "screen time" } else { "app" },
             on(l.panel),
             on(l.locked),
+            on(self.sorting.is_enabled),
             on(g.is_startatboot),
             on(g.show_tray_icon),
             g.mode_kind(),
@@ -492,8 +584,11 @@ impl Config {
     /// one an import began with).
     pub fn keep_switches(&mut self, now: &Config) {
         self.behavior.is_title_notice_shown |= now.behavior.is_title_notice_shown;
+        self.behavior.is_timeline_notice_shown |= now.behavior.is_timeline_notice_shown;
+        self.behavior.day_start_hour = now.behavior.day_start_hour;
         self.general.check_update_on_start = now.general.check_update_on_start;
         self.live = now.live.clone();
+        self.sorting = now.sorting.clone();
     }
 
     /// What changed from `old` to `self`, for the log: switches by value, lists by size only (never their contents).
@@ -512,6 +607,7 @@ impl Config {
         flag("whitelist", ob.is_white_list, nb.is_white_list);
         flag("url whitelist", ob.is_url_white_list, nb.is_url_white_list);
         flag("window titles", ob.is_window_title_enabled, nb.is_window_title_enabled);
+        flag("timeline", ob.is_timeline_enabled, nb.is_timeline_enabled);
         flag("hide ignored in stats", og.hide_ignored_in_stats, ng.hide_ignored_in_stats);
         flag("show window at startup", og.is_startup_show_main_window, ng.is_startup_show_main_window);
         flag("tray icon", og.show_tray_icon, ng.show_tray_icon);
@@ -522,6 +618,7 @@ impl Config {
         flag("live strip: screen time", old.live.screen_line, self.live.screen_line);
         flag("desktop panel", old.live.panel, self.live.panel);
         flag("live locked", old.live.locked, self.live.locked);
+        flag("sorting of new items", old.sorting.is_enabled, self.sorting.is_enabled);
         let mut list = |name: &str, a: &[String], b: &[String]| {
             if a != b {
                 out.push(format!("{name} {} -> {} entries", a.len(), b.len()));
@@ -533,8 +630,18 @@ impl Config {
         list("url whitelist entries", &ob.url_white_list, &nb.url_white_list);
         list("overlay apps", &ob.overlay_process_list, &nb.overlay_process_list);
         list("apps without titles", &ob.title_ignore_process_list, &nb.title_ignore_process_list);
+        if ob.background_apps != nb.background_apps {
+            out.push(format!("background apps {} -> {} entries", ob.background_apps.len(), nb.background_apps.len()));
+        }
         if ob.away_ms() != nb.away_ms() {
             out.push(format!("away after {} -> {} min", ob.away_ms() / 60_000, nb.away_ms() / 60_000));
+        }
+        if ob.day_start() != nb.day_start() {
+            out.push(format!("day starts at {} -> {}", ob.day_start(), nb.day_start()));
+        }
+        let ((of, ot), (nf, nt)) = (ob.work_hours(), nb.work_hours());
+        if (of, ot) != (nf, nt) {
+            out.push(format!("office hours {of}-{ot} -> {nf}-{nt}"));
         }
         if og.mode_kind() != ng.mode_kind() {
             out.push(format!("pages {} -> {}", og.mode_kind(), ng.mode_kind()));
@@ -641,6 +748,22 @@ mod tests {
         assert_eq!(old.general.window_to_restore(), Some((Some((1000.0, 700.0)), false)), "1.x config: not maximized");
     }
 
+    /// 极简 has the window of 1.x: its minimum, and its size at every start unless 保留窗口大小 is on.
+    #[test]
+    fn window_of_simple_mode() {
+        let mut g = General::default();
+        assert_eq!(g.opening_size(), None);
+        g.ui_mode = UI_SIMPLE.into();
+        assert_eq!((g.min_window_size(None), g.opening_size()), ((814.0, 585.0), Some((815.0, 585.0))));
+        g.ui_zoom = 125;
+        assert_eq!(g.min_window_size(Some((1000.0, 1000.0))), (1000.0, 731.25));
+        g.ui_zoom = 100;
+        g.is_save_window_size = true;
+        assert_eq!((g.opening_size(), g.window_to_restore()), (None, Some((Some((815.0, 585.0)), false))));
+        assert!(!g.set_window(Some((800.0, 585.0)), false));
+        assert!(g.set_window(Some((820.0, 585.0)), false));
+    }
+
     #[test]
     fn backup_settings() {
         let c: Config = serde_json::from_str("{}").unwrap();
@@ -658,8 +781,9 @@ mod tests {
     fn an_older_copy_keeps_the_switches() {
         let mut now = Config::default();
         now.general.check_update_on_start = true;
-        now.behavior.is_title_notice_shown = true;
+        assert!(now.behavior.mark_told());
         now.live.strip = !now.live.strip;
+        now.sorting.is_enabled = true;
         let mut old = Config::default();
         old.general.theme = 1;
         old.keep_switches(&now);
@@ -667,7 +791,73 @@ mod tests {
         old.general.theme = now.general.theme;
         assert_eq!(old, now);
         old.keep_switches(&Config::default());
-        assert!(!old.general.check_update_on_start && old.behavior.is_title_notice_shown, "the user stays told");
+        assert!(!old.general.check_update_on_start && old.behavior.is_title_notice_shown && old.behavior.is_timeline_notice_shown, "the user stays told");
+    }
+
+    #[test]
+    fn the_timeline_waits_for_the_notice() {
+        let old: Config = serde_json::from_str(r#"{"Behavior":{"IsTitleNoticeShown":true}}"#).unwrap();
+        assert!(old.behavior.is_timeline_enabled && !old.behavior.records_timeline());
+        assert!(old.summary().contains("window titles on (0 apps excluded), timeline on (notice pending), hide"), "{}", old.summary());
+        let mut new = old.clone();
+        assert!(new.behavior.mark_told() && new.behavior.records_timeline());
+        assert!(!new.behavior.mark_told(), "told once");
+        let text = serde_json::to_string(&new).unwrap();
+        assert!(text.contains(r#""IsTitleNoticeShown":true,"IsTimelineEnabled":true,"IsTimelineNoticeShown":true"#), "{text}");
+        assert_eq!(serde_json::from_str::<Config>(&text).unwrap(), new);
+        assert!(new.switch_diff(&old).is_empty());
+        // what is off is not told, and what was told stays so
+        let mut off = old.clone();
+        off.behavior.is_timeline_enabled = false;
+        assert!(!off.behavior.mark_told() && !off.behavior.is_timeline_notice_shown);
+        assert_eq!(off.switch_diff(&old), ["timeline on -> off"]);
+        assert!(off.summary().contains("timeline off, hide"));
+    }
+
+    #[test]
+    fn background_apps() {
+        let old: Config = serde_json::from_str(r#"{"Behavior":{"IsSleepWatch":true}}"#).unwrap();
+        assert!(old.behavior.background_apps.is_empty() && old.summary().contains("background apps 0, "), "{}", old.summary());
+        let mut new = old.clone();
+        new.behavior.background_apps = vec![BackgroundApp { process: "secretgame".into(), when: "run".into() }];
+        let text = serde_json::to_string(&new).unwrap();
+        assert!(text.contains(r#""BackgroundApps":[{"Process":"secretgame","When":"run"}]"#), "{text}");
+        assert_eq!(serde_json::from_str::<Config>(&text).unwrap(), new);
+        assert_eq!(new.switch_diff(&old), ["background apps 0 -> 1 entries"]);
+        assert!(new.summary().contains("background apps 1, ") && !new.summary().contains("secret"));
+        // what a later version may write does not cost the other settings
+        let later: Config = serde_json::from_str(r#"{"Behavior":{"AwayMinutes":7,"BackgroundApps":[{"Process":"a","When":"new","More":1},{}]}}"#).unwrap();
+        assert_eq!((later.behavior.away_minutes, later.behavior.background_apps.len()), (7, 2));
+    }
+
+    #[test]
+    fn start_of_the_day() {
+        let old: Config = serde_json::from_str(r#"{"Behavior":{"IsSleepWatch":false}}"#).unwrap();
+        assert_eq!((old.behavior.day_start_hour, old.behavior.day_start()), (0, 0));
+        let mut new: Config = serde_json::from_str(r#"{"Behavior":{"DayStartHour":5}}"#).unwrap();
+        assert!(serde_json::to_string(&new).unwrap().contains(r#""DayStartHour":5"#));
+        assert_eq!(new.switch_diff(&Config::default()), ["day starts at 0 -> 5"]);
+        assert!(new.summary().contains("day starts at 5"));
+        // only its own command changes it, not an older copy of the settings
+        let mut copy = Config::default();
+        copy.keep_switches(&new);
+        assert_eq!(copy.behavior.day_start_hour, 5);
+        new.behavior.day_start_hour = 99;
+        assert_eq!(new.behavior.day_start(), 6);
+    }
+
+    #[test]
+    fn working_hours() {
+        let old: Config = serde_json::from_str(r#"{"Behavior":{"IsSleepWatch":false}}"#).unwrap();
+        assert_eq!(old.behavior.work_hours(), (9, 18));
+        let mut new: Config = serde_json::from_str(r#"{"Behavior":{"WorkFrom":8,"WorkTo":17}}"#).unwrap();
+        assert!(serde_json::to_string(&new).unwrap().contains(r#""WorkFrom":8,"WorkTo":17"#));
+        assert_eq!(new.switch_diff(&Config::default()), ["office hours 9-18 -> 8-17"]);
+        assert!(new.summary().contains("office hours 8-17, "));
+        for (from, to, want) in [(0, 24, (0, 24)), (18, 9, (18, 19)), (9, 9, (9, 10)), (99, 99, (23, 24)), (9, 99, (9, 24)), (99, 0, (23, 24))] {
+            (new.behavior.work_from, new.behavior.work_to) = (from, to);
+            assert_eq!(new.behavior.work_hours(), want);
+        }
     }
 
     #[test]
@@ -712,7 +902,7 @@ mod tests {
         let new = Config { live: new, ..Config::default() };
         assert_eq!(serde_json::from_str::<Config>(&serde_json::to_string(&new).unwrap()).unwrap(), new);
         assert_eq!(new.switch_diff(&Config::default()), ["live strip off -> on", "desktop panel off -> on", "live locked off -> on"]);
-        assert!(new.summary().contains("live strip on (second line app), desktop panel on, live locked on, autostart"), "{}", new.summary());
+        assert!(new.summary().contains("live strip on (second line app), desktop panel on, live locked on, sorting off, autostart"), "{}", new.summary());
     }
 
     #[test]

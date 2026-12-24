@@ -1,7 +1,6 @@
 // Small pure helpers local to the Web page (duplicated per page dir by design — no new shared lib files).
 import { dateText } from "../../i18n/fmt";
 import { siteName } from "../../lib/actions";
-export const pad2 = (n: number) => String(n).padStart(2, "0");
 /**
  * Name for a favicon's letter fallback = the registrable label: "www.bilibili.com" → "bilibili",
  * "doc.rust-lang.org" → "rust-lang", "news.ycombinator.com" → "ycombinator", "bbc.co.uk" → "bbc".
@@ -16,10 +15,6 @@ export function avatarName(domain: string): string {
   if (i > 0 && parts[i].length <= 3 && /^(co|com|net|org|gov|edu|ac|or|ne|go)$/.test(parts[i])) i--;
   return parts[Math.max(0, i)] || domain;
 }
-export const hourSpan = (h: number) => `${pad2(h)}:00 – ${pad2(h + 1)}:00`;
-
-/** "yyyy-MM-dd HH:mm:ss" → "HH:00". */
-export const hourOf = (t: string) => Number(t.slice(11, 13)) || 0;
 
 /** "M月D日 周X" from "yyyy-MM-dd…". */
 export const dayTitle = (day: string): string => dateText("date.mdw", day);

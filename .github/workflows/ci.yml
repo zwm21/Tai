@@ -53,7 +53,7 @@ jobs:
         shell: bash
         run: |
           node rust/scripts/check-i18n.mjs
-          node --test rust/scripts/i18n.test.mjs
+          node --test rust/scripts/i18n.test.mjs rust/scripts/timeline.test.mjs rust/scripts/feed.test.mjs rust/scripts/hours.test.mjs
           node rust/scripts/i18n-golden.mjs compare
 
       - name: Typecheck frontend

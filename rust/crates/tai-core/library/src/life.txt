@@ -1,0 +1,514 @@
+# 生活购物 / Life & shopping. How a line is read: README.md in the folder above.
+
+[life.shop apps]
+# Shopping
+pinduoduo; 1688_buyer; AliExpress | 淘宝; 拼多多; 唯品会; 苏宁易购; Amazon Shopping; 什么值得买; 慢慢买; IKEA Place
+Taobao; JD; Amazon; eBay; Temu; SHEIN; Shopee; Lazada | 天猫; 京东; 闲鱼; 得物; 盒马; 当当 | need 淘宝/taobao/天猫/tmall/alibaba/京东/jd/jingdong/拼多多/pdd/闲鱼/唯品/苏宁/得物/dewu/amazon/ebay/值得买/慢慢买/盒马/当当/temu/shein/aliexpress/shopee/lazada
+
+[life.shop sites]
+taobao.com tmall.com tmall.hk world.taobao.com jd.com jd.hk pinduoduo.com yangkeduo.com mobile.yangkeduo.com pdd.com temu.com suning.com vip.com
+gome.com.cn dangdang.com kaola.com yanxuan.com you.163.com xiaomiyoupin.com smzdm.com manmanbuy.com goofish.com 2.taobao.com zhuanzhuan.com paipai.com
+aihuishou.com dewu.com poizon.com nice.cn mogu.com mogujie.com meilishuo.com jumei.com vancl.com mia.com beibei.com miyabaobei.com yhd.com
+freshippo.com hemaos.com benlai.com fruitday.com yiguo.com kongfz.com winxuan.com lamaison.com.cn ikea.com ikea.cn decathlon.com.cn decathlon.com
+uniqlo.com uniqlo.cn uniqlo.com.cn nike.com nike.com.cn adidas.com adidas.com.cn lululemon.com lululemon.cn zara.com zara.cn hm.com muji.com
+muji.com.cn sephora.com sephora.cn store.apple.com vmall.com hihonor.com oppo.com oppo.cn vivo.com.cn vivo.com oneplus.com oneplus.com.cn samsung.com
+samsung.com.cn lenovo.com.cn lenovo.com dell.com dell.com.cn hp.com asus.com asus.com.cn mi.com xiaomi.com meizu.com logitech.com logitech.com.cn
+dji.com sony.com.cn sony.com store.sony.com.cn costco.com costco.com.cn samsclub.cn samsclub.com amazon.com amazon.cn amazon.co.jp amazon.co.uk
+amazon.de amazon.fr amazon.ca amazon.in amazon.it amazon.es amazon.com.au amazon.com.mx amazon.com.br smile.amazon.com ebay.com ebay.co.uk ebay.de
+ebay.ca ebay.com.au etsy.com walmart.com target.com bestbuy.com newegg.com homedepot.com lowes.com wayfair.com macys.com nordstrom.com kohls.com
+overstock.com aliexpress.com aliexpress.us aliexpress.ru dhgate.com banggood.com gearbest.com shein.com shein.co.uk zalando.com zalando.de asos.com
+farfetch.com ssense.com net-a-porter.com mytheresa.com revolve.com yoox.com stockx.com goat.com grailed.com depop.com poshmark.com mercari.com
+jp.mercari.com vinted.com offerup.com craigslist.org gumtree.com gumtree.com.au kijiji.ca marktplaats.nl leboncoin.fr rakuten.com rakuten.co.jp
+shopping.yahoo.co.jp auctions.yahoo.co.jp auctions.yahoo.com yodobashi.com biccamera.com kakaku.com suruga-ya.jp mandarake.co.jp amiami.com amiami.jp
+hobbylink.jp animate-onlineshop.jp animate.cn buyee.jp doorzo.com meruki.cn shopee.com shopee.tw shopee.sg shopee.co.th shopee.vn shopee.co.id
+shopee.com.my shopee.ph lazada.com lazada.sg lazada.co.th lazada.com.my tokopedia.com coupang.com gmarket.co.kr 11st.co.kr musinsa.com momoshop.com.tw
+shopping.pchome.com.tw 24h.pchome.com.tw ruten.com.tw books.com.tw hktvmall.com price.com.hk flipkart.com myntra.com ozon.ru wildberries.ru avito.ru
+market.yandex.ru allegro.pl mercadolibre.com mercadolivre.com.br noon.com iherb.com cn.iherb.com chewy.com slickdeals.net dealmoon.com dealam.com
+camelcamelcamel.com pcpartpicker.com kickstarter.com indiegogo.com makuake.com zhongchou.modian.com modian.com barnesandnoble.com bhphotovideo.com
+adorama.com thomann.de sweetwater.com reverb.com ticketmaster.com stubhub.com damai.cn showstart.com piao.com bookschina.com jiushu.kongfz.com
+abebooks.com bookdepository.com thriftbooks.com bookshop.org waterstones.com blackwells.co.uk kinokuniya.com kinokuniya.co.jp eslite.com
+tenlong.com.tw sanmin.com.tw m.dangdang.com item.taobao.com detail.tmall.com detail.tmall.hk s.taobao.com list.tmall.com buyertrade.taobao.com
+cart.taobao.com order.tmall.com refund2.taobao.com login.taobao.com login.tmall.com item.jd.com search.jd.com cart.jd.com order.jd.com trade.jd.com
+list.jd.com detail.1688.com s.1688.com search.kongfz.com book.kongfz.com item.kongfz.com product.dangdang.com search.dangdang.com product.suning.com
+search.suning.com detail.vip.com category.vip.com post.smzdm.com search.smzdm.com apple.com! apple.com.cn! huawei.com! consumer.huawei.com honor.com
+realme.com nothing.tech iqoo.com motorola.com nokia.com lg.com philips.com panasonic.com canon.com bose.com jbl.com anker.com ugreen.com baseus.com
+midea.cn haier.com dyson.com dyson.cn roborock.com ecovacs.com ebay.it ebay.fr ebay.es ebay.com.hk ebay.at ebay.ch ebay.ie ebay.pl ebay.nl amazon.nl
+amazon.com.be amazon.se amazon.pl amazon.sg amazon.ae amazon.sa amazon.eg amazon.com.tr amazon.ie amazon.co.za allegro.cz allegro.sk allegro.hu
+allegrolokalnie.pl olx.pl olx.ua olx.ro olx.pt olx.bg olx.kz olx.uz olx.in olx.com.br olx.co.id olx.com.pk bol.com coolblue.nl coolblue.be wehkamp.nl
+cdiscount.com fnac.com darty.com boulanger.com rueducommerce.fr otto.de idealo.de idealo.fr idealo.it idealo.es idealo.co.uk geizhals.de geizhals.at
+billiger.de kleinanzeigen.de kaufland.de lidl.de lidl.fr lidl.es lidl.it lidl.pl lidl.nl lidl.cz lidl.be lidl.ro lidl.co.uk aldi-sued.de aldi-nord.de
+aldi.us aldi.co.uk rewe.de edeka.de dm.de rossmann.de douglas.de notino.de mediamarkt.de mediamarkt.es mediamarkt.nl mediamarkt.com.tr mediaexpert.pl
+mediaworld.it saturn.de conrad.de alternate.de notebooksbilliger.de cyberport.de thalia.de hugendubel.de aboutyou.de mercadolibre.com.ar
+mercadolibre.com.mx mercadolibre.com.co mercadolibre.cl mercadolibre.com.pe mercadolibre.com.uy mercadolibre.com.ve mercadolibre.com.ec vinted.fr
+vinted.de vinted.co.uk vinted.es vinted.it vinted.nl vinted.pl vinted.be vinted.cz vinted.hu vinted.lt vinted.pt vinted.ro vinted.at vinted.se
+vinted.dk vinted.fi vinted.sk vinted.gr zalando.fr zalando.it zalando.es zalando.nl zalando.pl zalando.be zalando.at zalando.ch zalando.cz zalando.dk
+zalando.fi zalando.no zalando.se zalando.co.uk zalando-lounge.de zalando-lounge.pl decathlon.fr decathlon.de decathlon.es decathlon.it decathlon.in
+decathlon.nl decathlon.pl decathlon.co.uk decathlon.com.tr decathlon.be decathlon.pt leroymerlin.fr leroymerlin.es leroymerlin.it leroymerlin.pl
+leroymerlin.pt leroymerlin.com.br bricodepot.fr castorama.fr castorama.pl manomano.fr manomano.it manomano.es obi.de obi.pl hornbach.de bauhaus.info
+subito.it milanuncios.com wallapop.com es.wallapop.com finn.no blocket.se tradera.com dba.dk tori.fi ricardo.ch willhaben.at 2dehands.be 2ememain.be
+jofogas.hu bazos.cz bazos.sk sbazar.cz njuskalo.hr bolha.com kupujemprodajem.com halooglasi.com trendyol.com hepsiburada.com n11.com sahibinden.com
+letgo.com dolap.com ciceksepeti.com akakce.com cimri.com migros.com.tr a101.com.tr teknosa.com vatanbilgisayar.com itopya.com emag.ro emag.bg emag.hu
+altex.ro alza.cz alza.sk alza.hu mall.cz heureka.cz heureka.sk czc.cz datart.cz ceneo.pl empik.com x-kom.pl morele.net komputronik.pl pepper.pl
+zbozi.cz arukereso.hu skroutz.gr public.gr plaisio.gr kotsovolos.gr bestprice.gr prom.ua rozetka.com.ua hotline.ua epicentrk.ua comfy.ua
+foxtrot.com.ua allo.ua makeup.com.ua dns-shop.ru mvideo.ru citilink.ru eldorado.ru lamoda.ru megamarket.ru vseinstrumenti.ru detmir.ru goldapple.ru
+sportmaster.ru lenta.com vkusvill.ru perekrestok.ru farpost.ru youla.ru kaspi.kz wildberries.by onliner.by kufar.by digikala.com torob.com divar.ir
+basalam.com sheypoor.com emalls.ir technolife.com meesho.com ajio.com nykaa.com croma.com reliancedigital.in bigbasket.com blinkit.com zeptonow.com
+jiomart.com tatacliq.com snapdeal.com firstcry.com lenskart.com pepperfry.com daraz.pk daraz.com.bd daraz.lk daraz.com.np priceoye.pk ryans.com
+startech.com.bd takealot.com makro.co.za checkers.co.za jumia.com.ng jumia.co.ke jumia.com.eg jumia.ma jumia.ci jiji.ng jiji.com.gh jiji.co.ke
+konga.com avito.ma opensooq.com dubizzle.com haraj.com.sa jarir.com extra.com sharafdg.com carrefouruae.com namshi.com lazada.co.id lazada.com.ph
+lazada.vn shopee.com.br shopee.com.mx shopee.com.co shopee.cl blibli.com bukalapak.com tiki.vn thegioididong.com dienmayxanh.com cellphones.com.vn
+fptshop.com.vn chotot.com carousell.sg carousell.com.hk carousell.com.my carousell.ph mudah.my kaidee.com jib.co.th powerbuy.co.th advice.co.th
+homepro.co.th falabella.com exito.com alkosto.com coppel.com liverpool.com.mx elektra.mx walmart.com.mx bodegaaurrera.com.mx sams.com.mx sears.com.mx
+homedepot.com.mx elcorteingles.es pccomponentes.com carrefour.es carrefour.fr carrefour.it carrefour.com.br carrefour.com.ar mercadona.es dia.es
+americanas.com.br magazineluiza.com.br casasbahia.com.br kabum.com.br pontofrio.com.br extra.com.br netshoes.com.br centauro.com.br dafiti.com.br
+zoom.com.br buscape.com.br pichau.com.br terabyteshop.com.br estantevirtual.com.br enjoei.com.br fravega.com paris.cl ripley.cl sodimac.cl
+plazavea.com.pe leclercdrive.fr e.leclerc auchan.fr intermarche.com monoprix.fr laredoute.fr veepee.fr showroomprive.com kiabi.com sephora.fr
+nocibe.fr backmarket.com backmarket.fr ldlc.com materiel.net dealabs.com mydealz.de pepper.com chollometro.com hotukdeals.com ozbargain.com.au
+esselunga.it unieuro.it euronics.it trovaprezzi.it ibs.it lafeltrinelli.it ah.nl jumbo.com hema.nl blokker.nl action.com gamma.nl praxis.nl
+elgiganten.dk elgiganten.se elkjop.no power.dk power.no komplett.no komplett.se webhallen.com inet.se verkkokauppa.com gigantti.fi prisjakt.nu
+prisjakt.no pricerunner.com pricerunner.dk pricerunner.se ica.se willys.se coop.se clasohlson.com jula.se biltema.se biltema.no boozt.com digitec.ch
+galaxus.ch galaxus.de migros.ch coop.ch argos.co.uk currys.co.uk johnlewis.com marksandspencer.com next.co.uk very.co.uk boots.com superdrug.com
+screwfix.com toolstation.com diy.com wickes.co.uk tesco.com sainsburys.co.uk asda.com morrisons.com ocado.com iceland.co.uk waitrose.com dunelm.com
+halfords.com sportsdirect.com jdsports.co.uk scan.co.uk overclockers.co.uk uk.webuy.com musicmagpie.co.uk costco.ca bestbuy.ca walmart.ca
+canadiantire.ca homedepot.ca loblaws.ca realcanadiansuperstore.ca shoppersdrugmart.ca memoryexpress.com canadacomputers.com redflagdeals.com
+bunnings.com.au jbhifi.com.au kmart.com.au coles.com.au woolworths.com.au bigw.com.au target.com.au officeworks.com.au harveynorman.com.au myer.com.au
+chemistwarehouse.com.au trademe.co.nz thewarehouse.co.nz pbtech.co.nz woolworths.co.nz jcpenney.com gap.com oldnavy.gap.com belk.com dillards.com
+bloomingdales.com saksfifthavenue.com neimanmarcus.com nordstromrack.com tjmaxx.tjx.com burlington.com academy.com michaels.com hobbylobby.com
+joann.com basspro.com cabelas.com dickssportinggoods.com rei.com menards.com harborfreight.com acehardware.com tractorsupply.com autozone.com
+oreillyauto.com advanceautoparts.com rockauto.com gamestop.com qvc.com hsn.com zappos.com ulta.com victoriassecret.com bathandbodyworks.com
+footlocker.com finishline.com jdsports.com fashionnova.com prettylittlething.com boohoo.com forever21.com ae.com hollisterco.com abercrombie.com
+urbanoutfitters.com anthropologie.com freepeople.com lulus.com staples.com officedepot.com microcenter.com crutchfield.com monoprice.com woot.com
+biglots.com dollartree.com dollargeneral.com familydollar.com fivebelow.com kroger.com publix.com heb.com safeway.com albertsons.com wegmans.com
+meijer.com shoprite.com traderjoes.com wholefoodsmarket.com hy-vee.com gianteagle.com foodlion.com cvs.com walgreens.com petco.com petsmart.com
+crateandbarrel.com potterybarn.com westelm.com williams-sonoma.com ashleyfurniture.com rh.com cb2.com bedbathandbeyond.com llbean.com landsend.com
+carhartt.com patagonia.com thenorthface.com columbia.com levi.com ralphlauren.com calvinklein.us tommy.com coach.com michaelkors.com gucci.com
+louisvuitton.com hermes.com dior.com chanel.com prada.com cartier.com tiffany.com rolex.com omegawatches.com swarovski.com pandora.net underarmour.com
+newbalance.com puma.com reebok.com converse.com vans.com crocs.com skechers.com asics.com hoka.com on.com salomon.com birkenstock.com ecco.com
+clarks.com lego.com hasbro.com mattel.com funko.com bricklink.com catawiki.com cardmarket.com tcgplayer.com chrono24.com invaluable.com
+liveauctioneers.com ha.com monotaro.com zozo.jp qoo10.jp p-bandai.jp toranoana.jp melonbooks.co.jp booth.pm snkrdunk.com buyma.com lohaco.yahoo.co.jp
+askul.co.jp nitori-net.jp cainz.com dospara.co.jp pc-koubou.jp ark-pc.co.jp sofmap.com nojima.co.jp joshinweb.jp ksdenki.com edion.com
+paypayfleamarket.yahoo.co.jp fril.jp bookoffonline.co.jp hmv.co.jp tower.jp gu-global.com shop-list.com danawa.com enuri.com ssg.com lotteon.com
+auction.co.kr wemakeprice.com oliveyoung.co.kr kurly.com yes24.com aladin.co.kr kyobobook.co.kr bunjang.co.kr daangn.com 29cm.co.kr zigzag.kr
+joongna.com shopping.naver.com smartstore.naver.com brand.naver.com biggo.com.tw feebee.com.tw pinkoi.com etmall.com.tw tw.buy.yahoo.com
+tw.bid.yahoo.com carrefour.com.tw kingstone.com.tw taaze.tw parknshop.com fortress.com.hk broadwaylifestyle.com vevor.com yami.com yamibuy.com
+sayweee.com casetify.com shopcider.com halara.com cupshe.com ubuy.com desertcart.com lightinthebox.com dx.com tomtop.com geekbuying.com aosom.com
+wish.com joom.com rakuten.com.tw groupon.com retailmenot.com joinhoney.com coupons.com rakuten.ca couponfollow.com topcashback.com topcashback.co.uk
+quidco.com eventim.de ticketmaster.co.uk ticketmaster.ca ticketmaster.de ticketmaster.fr ticketmaster.es ticketmaster.com.mx seatgeek.com
+vividseats.com axs.com viagogo.com livenation.com bookmyshow.com in.bookmyshow.com fandango.com amctheatres.com cinemark.com regmovies.com pathe.fr
+ugc.fr odeon.co.uk cineworld.co.uk eplus.jp l-tike.com t.pia.jp interpark.com ticket.interpark.com kham.com.tw tixcraft.com kktix.com buy.taobao.com
+buy.tmall.com trade.tmall.com h5.m.taobao.com details.jd.com comment.m.jd.com mall.bilibili.com show.bilibili.com item.rakuten.co.jp
+search.rakuten.co.jp books.rakuten.co.jp ranking.rakuten.co.jp store.shopping.yahoo.co.jp search.kakaku.com order.mandarake.co.jp shop.lashinbang.com
+ec.toranoana.jp ecs.toranoana.jp shop.lululemon.com store.nintendo.com.hk store.insta360.com insta360.com articulo.mercadolibre.com.ar
+articulo.mercadolibre.com.mx myaccount.mercadolibre.com.ar myaccount.mercadolibre.com.mx produto.mercadolivre.com.br myaccount.mercadolivre.com.br
+order.jd.hk item.vmall.com smythstoys.com hottopic.com guess.com torrid.com aloyoga.com lanebryant.com cottonon.com newlook.com riverisland.com
+matalan.co.uk therange.co.uk tkmaxx.com primark.com reserved.com sinsay.com jysk.de jysk.pl jysk.ro tchibo.de bonprix.de hse.de qvc.de notino.pl
+conforama.fr but.fr gifi.fr electrodepot.fr intersport.fr cultura.com blancheporte.fr vertbaudet.fr naturabuy.fr nespresso.com rituals.com
+debenhams.com deporvillage.com druni.es primor.eu obramat.es stradivarius.com lefties.com womensecret.com myspringfield.com intimissimi.com
+tezenis.com sklum.com worten.pt elpalaciodehierro.com falabella.com.co falabella.com.pe homecenter.com.co sodimac.com.pe promart.pe lider.cl
+solodeportes.com.ar havan.com.br madeiramadeira.com.br boticario.com.br lojasrenner.com.br gocase.com.br cashify.in tanishq.co.in rokomari.com
+nykaafashion.com 21vek.by ozon.by ozone.bg pepita.hu dedeman.ro e-jumbo.gr epey.com lcw.com tokmanni.fi euro.com.pl neptun.in.ua kupi.cz tecnomat.it
+palmettostatearmory.com scheels.com smokingpipes.com uline.com workman.jp store.world.co.jp yesstyle.com stylevana.com takashimaya.co.jp shopch.jp
+japanet.co.jp nissen.co.jp felissimo.co.jp bellemaison.jp belluna.jp baycrews.jp dot-st.com palcloset.jp crosset.onward.co.jp shop-shimamura.com
+jp.daisonet.com chiikawamarket.jp famikura-store.jp p-bandai.com nflshop.com fanatics.com arcteryx.com outlet.arcteryx.com montbell.com
+fragrantica.com azazie.com jjshouse.com shop.app payhip.com bigbadtoystore.com pokemoncenter-online.com tradeinn.com pricecharting.com hpoi.net
+myfigurecollection.net hmvmania.com adidas.com.hk casio.com cosme.net shop.com irecommend.ru list.am ss.com ss.lv skelbiu.lt ouedkniss.com ikman.lk
+meshok.net reklama5.mk alo.bg donedeal.ie ticketone.it ticketnew.com ingresso.com biletinial.com puntoticket.com feverup.com district.in
+hkticketing.com junaidjamshed.com stylo.pk zellbury.com
+
+[life.travel apps]
+# Travel and maps
+BaiduMap; Microsoft.Msn.Maps; 12306Bypass; Booking; Booking.com; Expedia; Tripadvisor; Flightradar24; FlightAware; Trainline
+| 高德地图; 百度地图; Google Maps; 携程旅行; 去哪儿; 同程旅行; 铁路12306; 分流抢票; 携程抢票; 智行火车票; Google Trips; Little Navmap; 航旅纵横; 飞常准; 马蜂窝
+Amap; Ctrip; 12306
+Maps; Airbnb | 携程; 飞猪; 滴滴 | need 高德/amap/autonavi/百度/baidu/microsoft/google/携程/ctrip/去哪/qunar/飞猪/fliggy/同程/12306/铁路/抢票/智行/滴滴/didi/booking/expedia/airbnb/trip/flight/navmap/航旅/飞常/马蜂窝/trainline
+# Timetables and routes
+BaseCamp_garmin; MapSource; Marble_map; OruxMaps; OrganicMaps
+| 路路通; 盛名时刻表; 盛名列车时刻表; 极品时刻表; 高铁管家; 铁路e卡通; 12306分流抢票; 12306订票助手; 订票助手.NET; 订票助手; 心蓝12306订票助手; 去哪儿旅行; 巴士管家; 车来了; 8684公交; 百度地图离线版; 国家地理; Garmin BaseCamp
+| Organic Maps; 两步路; 六只脚
+lltskb; smskb; GPXSee
+Bypass; Viking | 心蓝; 智行 | need 路路通/时刻/盛名/极品/高铁/铁路/12306/订票/抢票/心蓝/bypass/分流/去哪/巴士/车来/公交/地图/地理/智行/gpx/garmin/map/viking/kde/orux/organic/路/脚
+# Longer names that several products share
+BaseCamp | | need garmin
+map-download
+| josm; tomtom mydrive connect; 腾讯地图; 滴滴出行; 飞猪旅行; Bypass - 分流抢票
+
+[life.travel sites]
+12306.cn kyfw.12306.cn ctrip.com trip.com qunar.com fliggy.com alitrip.com ly.com tuniu.com lvmama.com mafengwo.cn mafengwo.com qyer.com breadtrip.com
+elong.com huazhu.com jinjiang.com bestwehotel.com homeinns.com tujia.com xiaozhu.com muniao.com zhixing.com ch.com airchina.com.cn airchina.com
+ceair.com csair.com hainanairlines.com hnair.com juneyaoair.com springairlines.com xiamenair.com sichuanair.com shenzhenair.com umetrip.com
+variflight.com flightaware.com flightradar24.com booking.com hotels.com agoda.com expedia.com airbnb.com airbnb.cn vrbo.com tripadvisor.com
+tripadvisor.cn kayak.com skyscanner.com skyscanner.net skyscanner.com.hk skyscanner.cn tianxun.com momondo.com hopper.com priceline.com orbitz.com
+travelocity.com hostelworld.com couchsurfing.com lonelyplanet.com wikivoyage.org viator.com getyourguide.com klook.com kkday.com rome2rio.com
+thetrainline.com trainline.com raileurope.com bahn.de sncf-connect.com jreast.co.jp eki-net.com japan-guide.com jalan.net travel.rakuten.co.jp
+navitime.co.jp jorudan.co.jp hyperdia.com smartex.jp delta.com united.com aa.com southwest.com jetblue.com alaskaair.com lufthansa.com
+britishairways.com airfrance.com klm.com emirates.com qatarairways.com singaporeair.com cathaypacific.com ana.co.jp jal.co.jp jal.com koreanair.com
+easyjet.com ryanair.com airasia.com hilton.com hilton.com.cn marriott.com marriott.com.cn hyatt.com ihg.com accor.com all.accor.com map.baidu.com
+ditu.baidu.com amap.com gaode.com ditu.amap.com map.qq.com ditu.google.cn maps.google.com maps.apple.com openstreetmap.org waze.com here.com
+wego.here.com mapquest.com what3words.com citymapper.com moovitapp.com map.naver.com map.kakao.com tianditu.gov.cn 8684.cn bus.8684.cn chelaile.net.cn
+didiglobal.com uber.com lyft.com grab.com bolt.eu dida.com hellobike.com flights.booking.com cars.booking.com taxis.booking.com account.booking.com
+secure.booking.com irctc.co.in makemytrip.com redbus.in goibibo.com ixigo.com cleartrip.com yatra.com easemytrip.com confirmtkt.com railyatri.in
+indianrail.gov.in goindigo.in airindia.com spicejet.com olacabs.com rapido.bike abhibus.com oyorooms.com booking.cn agoda.cn skyscanner.es
+skyscanner.it skyscanner.de skyscanner.fr skyscanner.ru skyscanner.jp skyscanner.co.kr skyscanner.pl skyscanner.pt skyscanner.com.tr skyscanner.com.br
+skyscanner.co.in skyscanner.com.au tripadvisor.it tripadvisor.es tripadvisor.fr tripadvisor.co.uk tripadvisor.de tripadvisor.com.br tripadvisor.com.mx
+tripadvisor.ca tripadvisor.in tripadvisor.jp tripadvisor.com.au tripadvisor.com.tw expedia.ca expedia.co.uk expedia.de expedia.co.jp expedia.fr
+airbnb.co.uk airbnb.fr airbnb.es airbnb.it airbnb.de airbnb.ca airbnb.com.br airbnb.mx airbnb.com.au airbnb.co.kr airbnb.jp airbnb.co.in airbnb.com.tw
+airbnb.com.hk kayak.co.uk kayak.fr kayak.es kayak.de kayak.it kayak.com.br kayak.com.mx kayak.co.kr hotels.cn trivago.com trivago.de trivago.in
+trivago.co.uk trivago.es trivago.it trivago.fr trivago.com.br hotwire.com cheapoair.com cheaptickets.com kiwi.com edreams.com edreams.es edreams.it
+edreams.fr opodo.de opodo.co.uk opodo.fr gotogate.com mytrip.com budgetair.com lastminute.com lastminute.de onthebeach.co.uk loveholidays.com
+tui.co.uk tui.com tui.nl tui.pl jet2holidays.com jet2.com check24.de urlaubspiraten.de holidaypirates.com ab-in-den-urlaub.de holidaycheck.de hrs.de
+hrs.com weg.de rainbowtours.pl itaka.pl wakacje.pl travelata.ru tutu.ru aviasales.ru aviasales.com ostrovok.ru rzd.ru ticket.rzd.ru aeroflot.ru s7.ru
+pobeda.aero utair.ru sutochno.ru tvil.ru level.travel onetwotrip.com tickets.ua uz.gov.ua booking.uz.gov.ua trenitalia.com italotreno.it
+italotreno.com renfe.com ouigo.com sncf.com oui.sncf garesetconnexions.sncf ratp.fr iledefrance-mobilites.fr blablacar.fr blablacar.com blablacar.es
+blablacar.de blablacar.it blablacar.pl blablacar.in flixbus.de flixbus.com flixbus.fr flixbus.it flixbus.es flixbus.pl alsa.es busbud.com omio.com
+checkmybus.com ns.nl 9292.nl belgiantrain.be sbb.ch oebb.at vor.at wienerlinien.at bvg.de mvg.de mvv-muenchen.de hvv.de vbb.de vrr.de vgn.de
+int.bahn.de fahrkarten.bahn.de deutschebahn.com sj.se sl.se vasttrafik.se vy.no entur.no ruter.no dsb.dk rejseplanen.dk vr.fi hsl.fi intercity.pl
+rozklad-pkp.pl jakdojade.pl e-podroznik.pl koleo.pl bilkom.pl cd.cz idos.cz regiojet.cz regiojet.com cp.sk mavcsoport.hu jegy.mav.hu bkk.hu
+menetrendek.hu cfrcalatori.ro bileteonline.cfrcalatori.ro nationalrail.co.uk nationalexpress.com tfl.gov.uk lner.co.uk avantiwestcoast.co.uk gwr.com
+southwesternrailway.com southeasternrailway.co.uk scotrail.co.uk northernrailway.co.uk realtimetrains.co.uk traveline.info firstbus.co.uk
+stagecoachbus.com irishrail.ie buseireann.ie eurostar.com aferry.com ferryhopper.com directferries.com brittany-ferries.co.uk dfds.com poferries.com
+stenaline.co.uk amtrak.com greyhound.com megabus.com wanderu.com mta.info new.mta.info njtransit.com septa.org wmata.com mbta.com transitchicago.com
+metra.com bart.gov viarail.ca translink.ca ttc.ca gotransit.com stm.info exo.quebec transitapp.com transportnsw.info ptv.vic.gov.au translink.com.au
+at.govt.nz e-zpassny.com sunpass.com turo.com enterprise.com hertz.com avis.com budget.com alamo.com nationalcar.com sixt.com sixt.de europcar.com
+europcar.fr rentalcars.com kayak.com.au discovercars.com zipcar.com getaround.com localiza.com parkwhiz.com spothero.com parkopedia.com justpark.com
+paybyphone.com easypark.com turkishairlines.com flypgs.com enuygun.com obilet.com biletall.com tcddtasimacilik.gov.tr ebilet.tcddtasimacilik.gov.tr
+sunexpress.com latamairlines.com voegol.com.br voeazul.com.br decolar.com despegar.com despegar.com.mx despegar.com.ar despegar.com.co clickbus.com.br
+123milhas.com maxmilhas.com.br buser.com.br avianca.com aeromexico.com vivaaerobus.com volaris.com aerolineas.com.ar jetsmart.com flybondi.com
+skyairline.com copaair.com ado.com.mx plataforma10.com.ar redbus.pe redbus.co recorrido.cl aircanada.com westjet.com flyporter.com flightcentre.com.au
+flightcentre.com qantas.com virginaustralia.com jetstar.com airnewzealand.co.nz airnewzealand.com webjet.com.au spirit.com flyfrontier.com
+allegiantair.com hawaiianairlines.com wizzair.com vueling.com iberia.com aireuropa.com tapairportugal.com flytap.com ita-airways.com swiss.com
+austrian.com brusselsairlines.com eurowings.com condor.com transavia.com norwegian.com norwegian.no sas.se flysas.com finnair.com icelandair.com
+lot.com aerlingus.com virginatlantic.com loganair.co.uk volotea.com etihad.com flydubai.com saudia.com flynas.com flyadeal.com omanair.com
+royaljordanian.com egyptair.com royalairmaroc.com ethiopianairlines.com kenya-airways.com flysaa.com flysafair.co.za vietnamairlines.com
+vietjetair.com bambooairways.com garuda-indonesia.com lionair.co.id malaysiaairlines.com batikair.com.my thaiairways.com nokair.com flyscoot.com
+cebupacificair.com philippineairlines.com flyasiana.com jejuair.net airbusan.com twayair.com jinair.com china-airlines.com evaair.com
+starlux-airlines.com tigerairtw.com hkexpress.com flypeach.com solaseedair.jp starflyer.jp skymark.co.jp airdo.jp traveloka.com tiket.com kai.id
+booking.kai.id gojek.com 12go.asia busonlineticket.com easybook.com railway.co.th dticket.railway.co.th dsvn.vn vexere.com letskorail.com korail.com
+srail.kr etk.srail.kr kobus.co.kr yanolja.com goodchoice.kr myrealtrip.com triple.guide hanatour.com modetour.com ybtour.co.kr airport.kr tmap.co.kr
+railway.gov.tw thsrc.com.tw irs.thsrc.com.tw tip.railway.gov.tw eztravel.com.tw liontravel.com settour.com.tw lifetour.com.tw colatour.com.tw
+metro.taipei mtr.com.hk kmb.hk citybus.com.hk hongkongairport.com hkairport.com jr-central.co.jp westjr.co.jp jr-odekake.net jrkyushu.co.jp
+jrhokkaido.co.jp jr-shikoku.co.jp transit.yahoo.co.jp ekitan.com tokyometro.jp mapion.co.jp map.yahoo.co.jp its-mo.com mapfan.com jtb.co.jp his-j.com
+ikyu.com knt.co.jp rurubu.jp rurubu.travel yukoyuko.net dormy-hotels.com toyoko-inn.com apahotel.com route-inn.co.jp superhotel.co.jp skyticket.jp
+airtrip.jp tour.ne.jp travel.yahoo.co.jp veltra.com asoview.com timescar.jp times-info.net highwaybus.com busbookmark.jp willerexpress.com
+kosokubus.com drivetraffic.jp jartic.or.jp driveplaza.com c-nexco.co.jp you.ctrip.com hotels.ctrip.com flights.ctrip.com trains.ctrip.com
+vacations.ctrip.com piao.ctrip.com piao.qunar.com flight.qunar.com hotel.qunar.com train.qunar.com hk.trip.com zuzuche.com flyert.com flyert.com.cn
+zuche.com 1hai.cn caocaokeji.cn t3go.cn didichuxing.com didi.cn caissa.com.cn aoyou.com cncn.com travelsky.com travelsky.cn feeyo.com
+shanghaiairport.com bcia.com.cn baiyunairport.com szairport.com bjsubway.com shmetro.com szmc.net gzmtr.com hzmetro.com gaotie.cn shike.gaotie.cn
+huochepiao.com tieyou.com bus365.com changtu.com atour.com yaduo.com dossen.com wyndhamhotels.com choicehotels.com bestwestern.com motel6.com
+radissonhotels.com fourseasons.com shangri-la.com mandarinoriental.com disneyland.disney.go.com disneyworld.disney.go.com tokyodisneyresort.jp
+shanghaidisneyresort.com universalorlando.com universalstudioshollywood.com usj.co.jp universalbeijingresort.com hongkongdisneyland.com
+disneylandparis.com seaworld.com sixflags.com royalcaribbean.com carnival.com ncl.com princess.com msccruises.com nps.gov recreation.gov
+reserveamerica.com koa.com campendium.com hipcamp.com thedyrt.com timeout.com fodors.com frommers.com roughguides.com ricksteves.com nomadicmatt.com
+thepointsguy.com seatguru.com wikitravel.org travelandleisure.com cntraveler.com visitlondon.com nycgo.com timeout.jp gotokyo.org jnto.go.jp
+marinetraffic.com vesselfinder.com airfleets.net planespotters.net flightconnections.com airnavradar.com adsbexchange.com globe.adsbexchange.com
+flightstats.com maps.me organicmaps.app 2gis.ru 2gis.kz mapy.cz mapy.com viamichelin.fr viamichelin.com viamichelin.it mappy.com tomtom.com
+petalmaps.com earth.google.com delhimetrorail.info gsrtc.in bustimes.org choiceadvantage.com jetphotos.com skylinewebcams.com
+
+[life.service apps]
+# Everyday services
+Meituan; Eleme; Microsoft.Msn.Weather; msn.weather; MojiWeather; HeWeather; RadarScope; FamilyTreeMaker; MyHeritage; StarFate
+| 支付宝生活; 饿了么; 大众点评; 58同城; 墨迹天气; 彩云天气; Family Tree Maker; RootsMagic; 下厨房; 顺丰速运; 菜鸟裹裹; 万年历; 老黄历
+Windy; Gramps; Legacy; Paprika; Mealie; Recipe | 美团; Weather; 天气; 星座; 八字; 占卜; 求测 | need 美团/meituan/weather/microsoft/天气/radar/windy/family/gramps/roots/heritage/legacy/paprika/meal/厨/recipe/历/星座/八字/占/测
+dreamset; easylpac; minilpa; nlpa2
+| 天气通; 中国天气; 我的天气; 中国移动; 中国联通; 中国电信; paprika recipe manager 3; paprika recipe manager; logos bible software; e-sword; bibletime; xiphos; propresenter
+| openlp; freeshow; 微读圣经; MiniLPA; EasyLPAC
+grampsw | RootsMagic 11; RootsMagic 10; MyHeritage Family Tree Builder
+
+[life.service sites]
+meituan.com waimai.meituan.com ele.me dianping.com 58.com 58.com.cn ganji.com baixing.com airtasker.com thumbtack.com taskrabbit.com angi.com yelp.com
+opentable.com resy.com doordash.com ubereats.com grubhub.com deliveroo.co.uk just-eat.co.uk foodpanda.com instacart.com starbucks.com starbucks.com.cn
+mcdonalds.com mcdonalds.com.cn kfc.com.cn kfc.com luckincoffee.com dominos.com dominos.com.cn tabelog.com hotpepper.jp gnavi.co.jp xiachufang.com
+douguo.com meishichina.com meishij.net meishi.cc xiangha.com haodou.com allrecipes.com foodnetwork.com seriouseats.com bonappetit.com epicurious.com
+cooking.nytimes.com tasty.co simplyrecipes.com budgetbytes.com cookpad.com kurashiru.com delishkitchen.tv marmiton.org chefkoch.de bbcgoodfood.com
+babytree.com ci123.com mama.cn pcbaby.com.cn yaolan.com qbaobei.com babyschool.com.cn iyaya.com babycenter.com whattoexpect.com parents.com
+mumsnet.com baobaowang.com? qinbaobao.com qbb6.com weather.com.cn weather.com accuweather.com wunderground.com windy.com windy.app ventusky.com
+caiyunapp.com moji.com tianqi.com tianqi.moji.com nmc.cn cma.cn weathercn.com qweather.com yr.no metoffice.gov.uk bom.gov.au weather.gov
+forecast.weather.gov tenki.jp weathernews.jp jma.go.jp cwa.gov.tw typhoon.nmc.cn zoom.earth earth.nullschool.net aqicn.org iqair.com sf-express.com
+kuaidi100.com kdniao.com cainiao.com guoguo-app.com zto.com yto.net.cn sto.cn yundaex.com jtexpress.com.cn jtexpress.cn best-inc.com deppon.com
+jdl.com ems.com.cn chinapost.com.cn 95338.com fedex.com ups.com dhl.com dhl.com.cn usps.com royalmail.com 17track.net parcelsapp.com aftership.com
+track.aftership.com 4px.com yunexpress.com yuntrack.com 10086.cn 189.cn 10010.com 10099.com.cn chinamobile.com att.com verizon.com t-mobile.com
+vodafone.com vodafone.co.uk o2.co.uk ee.co.uk docomo.ne.jp au.com softbank.jp 95598.cn 95598.com sgcc.com.cn? csg.cn? eventbrite.com huodongxing.com
+bagevent.com astro.com xzw.com xingzuo360.cn d1xz.net buyiju.com zhouyi.cc 1212.com boqii.com epet.com goumin.com petfinder.com ancestry.com
+myheritage.com familysearch.org 23andme.com kaiwind.com legacy.com tousu.sina.com.cn 12315.com 315online.com.cn cca.org.cn xiaofeibao.com.cn
+ts.21cn.com complaintsboard.com trustpilot.com bbb.org consumerreports.org which.co.uk consumerfinance.gov sitejabber.com commonsensemedia.org
+kidsinmind.com parentpreviews.com internetmatters.org familyeducation.com zerotothree.org parentmap.com fatherly.com raisingchildren.net.au nct.org.uk
+ohbaby.co.nz ertong.com jzb.com aarp.org ncoa.org ageuk.org.uk seniorplanet.org cncaprc.gov.cn laoren.com 51laoren.com lnrb.com.cn caregiver.org
+agingcare.com aplaceformom.com senior.com cnsf99.com hko.gov.hk weather.gov.hk gismeteo.ru gismeteo.com gismeteo.ua ilmeteo.it 3bmeteo.com meteo.it
+meteofrance.com meteo-paris.com aemet.es eltiempo.es tiempo.com wetter.com wetteronline.de dwd.de wetter.de weer.nl buienradar.nl buienradar.be
+knmi.nl meteoblue.com meteociel.fr windguru.cz windfinder.com theweathernetwork.com weather.gc.ca mgm.gov.tr havadurumu15gunluk.net dmi.dk smhi.se
+klart.se foreca.fi ilmatieteenlaitos.fi pogoda.interia.pl pogoda.onet.pl imgw.pl meteo.pl chmi.cz meteo.gr weatherzone.com.au willyweather.com.au
+metservice.com climatempo.com.br tempo.com smn.gob.ar imd.gov.in mausam.imd.gov.in bmkg.go.id tmd.go.th weathernews.com weather.yahoo.co.jp
+weather.naver.com kma.go.kr weather.go.kr tempest.earth radar.weather.gov spc.noaa.gov nhc.noaa.gov lightningmaps.org blitzortung.org rainviewer.com
+sat24.com pogoda.yandex.ru sinoptik.ua meteofor.com.ua weather.sina.com.cn weather.cma.cn dhl.de hermesworld.com myhermes.de dpd.com dpd.de
+gls-group.com gls-group.eu deutschepost.de laposte.fr colissimo.fr chronopost.fr mondialrelay.fr mondialrelay.com correos.es seur.com poste.it
+bpost.be postnl.nl postnord.se postnord.dk postnord.com posten.no bring.no posti.fi post.at post.ch poczta-polska.pl inpost.pl inpost.it ceskaposta.cz
+zasilkovna.cz packeta.com posta.hu foxpost.hu posta-romana.ro sameday.ro elta.gr novaposhta.ua ukrposhta.ua pochta.ru cdek.ru evri.com parcelforce.com
+anpost.com canadapost-postescanada.ca canadapost.ca purolator.com auspost.com.au nzpost.co.nz correios.com.br correoargentino.com.ar indiapost.gov.in
+delhivery.com bluedart.com japanpost.jp post.japanpost.jp kuronekoyamato.co.jp toi.kuronekoyamato.co.jp sagawa-exp.co.jp k2k.sagawa-exp.co.jp
+cjlogistics.com epost.go.kr jne.co.id jet.co.id ninjavan.co hongkongpost.hk singpost.com post.gov.tw t-cat.com.tw parcel2go.com shipito.com stamps.com
+pirateship.com shiptrack.com xfinity.com comcast.com spectrum.net cox.com optimum.net tmobile.com cricketwireless.com metrobyt-mobile.com
+boostmobile.com mintmobile.com visible.com uscellular.com rogers.com bell.ca telus.com fido.ca koodomobile.com virginplus.ca shaw.ca videotron.com
+telstra.com.au optus.com.au vodafone.com.au spark.co.nz bt.com three.co.uk sky.com virginmedia.com giffgaff.com telekom.de vodafone.de o2online.de
+1und1.de congstar.de freenet-mobilfunk.de sfr.fr bouyguestelecom.fr sosh.fr movistar.es orange.es vodafone.es yoigo.com masmovil.es tim.it vodafone.it
+windtre.it iliad.it iliad.fr fastweb.it ho-mobile.it kpn.com ziggo.nl odido.nl proximus.be telenet.be swisscom.ch sunrise.ch a1.net magenta.at
+telia.se telia.no telia.fi elisa.fi dna.fi telenor.no telenor.se play.pl plus.pl orange.pl t-mobile.pl t-mobile.cz o2.cz vodafone.cz telekom.hu
+yettel.hu digi.ro orange.ro vodafone.ro cosmote.gr turkcell.com.tr turktelekom.com.tr vodafone.com.tr mts.ru megafon.ru beeline.ru tele2.ru t2.ru
+rt.ru kyivstar.ua vodafone.ua lifecell.ua jio.com airtel.in myvi.in bsnl.co.in jazz.com.pk telkomsel.com xl.co.id viettel.vn vinaphone.com.vn ais.th
+true.th dtac.co.th globe.com.ph smart.com.ph maxis.com.my celcomdigi.com singtel.com starhub.com m1.com.sg claro.com.br vivo.com.br tim.com.br
+oi.com.br claro.com.ar movistar.com.ar personal.com.ar telcel.com telmex.com claro.com.co movistar.cl entel.cl claro.com.pe movistar.com.pe
+nttdocomo.co.jp ymobile.jp uqwimax.jp ntt-east.co.jp ntt-west.co.jp ocn.ne.jp mineo.jp iijmio.jp network.mobile.rakuten.co.jp tworld.co.kr kt.com
+lguplus.com cht.com.tw taiwanmobile.com fetnet.net smartone.com three.com.hk hkbn.net 1010.com.hk starlink.com esim.me airalo.com yelp.ca thefork.com
+thefork.fr thefork.it thefork.es quandoo.de lieferando.de lieferando.at just-eat.fr just-eat.es just-eat.it takeaway.com thuisbezorgd.nl deliveroo.fr
+deliveroo.it deliveroo.ie deliveroo.ae wolt.com glovoapp.com foodora.se foodora.no foodora.cz foodpanda.com.tw foodpanda.hk foodpanda.pk foodpanda.sg
+foodpanda.co.th foodpanda.my pyszne.pl yemeksepeti.com getir.com swiggy.com zomato.com eatsure.com ifood.com.br rappi.com rappi.com.br rappi.com.mx
+rappi.com.co pedidosya.com pedidosya.com.ar talabat.com hungerstation.com careem.com jahez.net demae-can.com gurunavi.com retty.me baemin.com
+yogiyo.co.kr openrice.com inline.app ichefpos.com opentable.co.uk opentable.ca postmates.com seamless.com toasttab.com order.toasttab.com chownow.com
+slicelife.com gopuff.com shipt.com hellofresh.com hellofresh.de hellofresh.co.uk blueapron.com factor75.com chick-fil-a.com tacobell.com wendys.com
+burgerking.com bk.com subway.com pizzahut.com pizzahut.com.cn papajohns.com littlecaesars.com chipotle.com panerabread.com dunkindonuts.com
+fiveguys.com olivegarden.com texasroadhouse.com crackerbarrel.com dairyqueen.com sonicdrivein.com arbys.com jackinthebox.com culvers.com
+mcdonalds.co.jp mcdonalds.fr mcdonalds.de mcdonalds.co.uk starbucks.co.jp starbucks.com.tw timhortons.ca nandos.co.uk greggs.co.uk
+akindo-sushiro.co.jp kurasushi.co.jp sukiya.jp yoshinoya.com matsuyafoods.co.jp skylark.co.jp haidilao.com heytea.com giallozafferano.it cucchiaio.it
+cookist.it lacucinaitaliana.it 750g.com cuisineaz.com cuisineactuelle.fr ptitchef.com recetasgratis.net directoalpaladar.com recetasnestle.com.mx
+tudogostoso.com.br panelinha.com.br eatsmarter.de lecker.de kochbar.de essen-und-trinken.de gutekueche.at bettybossi.ch 1000.menu russianfood.com
+povar.ru eda.ru iamcook.ru aniagotuje.pl kwestiasmaku.com przepisy.pl toprecepty.cz recepty.cz mindmegette.hu nosalty.hu bucataras.ro jamilacuisine.ro
+akispetretzikis.com argiro.gr nefisyemektarifleri.com yemek.com refikaninmutfagi.com hebbarskitchen.com vegrecipesofindia.com indianhealthyrecipes.com
+tarladalal.com archanaskitchen.com cooky.vn icook.tw ytower.com.tw erecipe.woman.excite.co.jp recipe.rakuten.co.jp orangepage.net sirogohan.com
+kikkoman.co.jp ajinomoto.co.jp park.ajinomoto.co.jp 10000recipe.com taste.com.au recipetineats.com food.com food52.com delish.com thekitchn.com
+eatingwell.com tasteofhome.com pillsbury.com bettycrocker.com kingarthurbaking.com sallysbakingaddiction.com loveandlemons.com cookieandkate.com
+minimalistbaker.com pinchofyum.com halfbakedharvest.com damndelicious.net gimmesomeoven.com natashaskitchen.com spendwithpennies.com thespruceeats.com
+smittenkitchen.com americastestkitchen.com jamieoliver.com nigella.com foodandwine.com thepioneerwoman.com supercook.com yummly.com samsungfood.com
+paprikaapp.com vivino.com untappd.com wine-searcher.com liquor.com horoscope.com cafeastrology.com astrology.com astro-seek.com horoscopo.com
+horoscope.fr astrotalk.com astrosage.com drikpanchang.com prokerala.com gotquestions.org biblegateway.com biblehub.com bible.com biblestudytools.com
+openbible.info jw.org churchofjesuschrist.org vatican.va quran.com sunnah.com islamqa.info islamweb.net muslimpro.com chabad.org sefaria.org
+catholic.org catholic.com aleteia.org ewtn.com desiringgod.org bibleproject.com nationalgrid.com pge.com sce.com coned.com duke-energy.com fpl.com
+georgiapower.com dominionenergy.com xcelenergy.com edf.fr engie.fr totalenergies.fr enedis.fr iberdrola.es endesa.com naturgy.es enel.it enel.com
+eon.de vattenfall.de britishgas.co.uk octopus.energy edfenergy.com ovoenergy.com eon.com tepco.co.jp tokyo-gas.co.jp kepco.co.jp geni.com
+findagrave.com ancestry.co.uk familytreedna.com geneanet.org wikitree.com findmypast.co.uk everydayhero.com dignitymemorial.com theknot.com
+weddingwire.com zola.com withjoy.com minted.com hitched.co.uk mariages.net matrimonio.com bodas.net zexy.net shutterfly.com snapfish.com
+photobox.co.uk mixbook.com evite.com partiful.com paperlesspost.com signupgenius.com punchbowl.com luma.com lu.ma allevents.in ticketleap.com
+eventbrite.co.uk eventbrite.ca eventbrite.com.au eventbrite.fr eventbrite.de connpass.com doorkeeper.jp allcpp.cn rover.com akc.org dogtime.com
+thesprucepets.com petmd.com vcahospitals.com adoptapet.com care.com sittercity.com urbansitter.com nextdoor.co.uk angieslist.com houzz.com
+homeadvisor.com bark.com checkatrade.com mybuilder.com trustatrader.com urbancompany.com justdial.com sulekha.com yellowpages.com whitepages.com
+truepeoplesearch.com fastpeoplesearch.com spokeo.com beenverified.com thatsthem.com 411.com pagesjaunes.fr paginasamarillas.es paginegialle.it
+dasoertliche.de gelbeseiten.de 11880.com eniro.se hitta.se 1881.no truecaller.com trustedreviews.com rtings.com test.de quechoisir.org
+60millions-mag.com ocu.org altroconsumo.it choice.com.au reclameaqui.com.br ripoffreport.com scamadviser.com pissedconsumer.com gardeningknowhow.com
+almanac.com thespruce.com bobvila.com familyhandyman.com hometalk.com marthastewart.com apartmenttherapy.com gardenersworld.com rhs.org.uk
+goodhousekeeping.co.uk bendibao.com bj.bendibao.com sh.bendibao.com gz.bendibao.com sz.bendibao.com wannianrili.bmcx.com bmcx.com rili.com.cn
+beauty.hotpepper.jp salonboard.com idokep.hu sinoptik.bg gismeteo.by gismeteo.kz meteored.cl meteored.com.ar meteored.mx tameteo.com
+weather.metoffice.gov.uk reg.bom.gov.au shmu.sk ipma.pt freemeteo.gr lachainemeteo.com bergfex.at myship.7-11.com.tw trackings.post.japanpost.jp
+trackcourier.io dtdc.com wol.jw.org docs.jw.org quran.nu.or.id surahquran.com bibliaonline.com.br azbyka.ru drawnames.com drawnames.com.mx
+s.tabelog.com r.gnavi.co.jp dtek-dnem.com.ua energy-ua.info tokubai.co.jp tci.ir irancell.ir mci.ir family.co.jp mcdvoice.com 16personalities.com
+ravelry.com furusato-tax.jp
+
+[life.home apps]
+HomeAssistant; EZStudio; EZVIZ; IPCManager; iVMS-4200; iVMS4200; SmartPSS; SADPTool; Hik-Connect; BlueIris
+| 贝壳找房; 安居客; 智能家居; Home Assistant; 涂鸦智能; 萤石云视频; iVMS-4200 Client; 海康互联; Blue Iris; Agent DVR; TP-LINK物联; 小米摄像机
+MiHome; Imou | 贝壳; 链家; 自如; 米家; Mi Home; Tuya; 萤石; 和目; 乐橙; 监控; 物联 | need 贝壳/链家/安居/自如/米家/mijia/xiaomi/家居/home/涂鸦/tuya/萤石/ezviz/和目/乐橙/imou/dahua/大华/hik/海康/ivms/psspp/监控/iris/dvr/ispy/tp-link/物联/摄像
+mihome-windows; synology surveillance station client
+| 小米智能家庭; hass.agent; 萤石工作室; smartpss lite; 乔安智联; reolink; 小蚁摄像机; hue sync; nanoleaf desktop; 华为智慧生活; 美的美居; 海尔智家; irscrutinizer; openhab; loxone config
+| 我爱我家; iVMS-4200 客户端; Synology Surveillance Station Client
+
+[life.home sites]
+ke.com lianjia.com anjuke.com fang.com ziroom.com danke.com zufang.com 5i5j.com loupan.com focus.cn leju.com jiaju.com to8to.com tubatu.com
+qizuang.com jia.com meilele.com haohaozhu.cn haohaozhu.com yidoutang.com zillow.com redfin.com realtor.com trulia.com apartments.com rightmove.co.uk
+zoopla.co.uk domain.com.au realestate.com.au suumo.jp homes.co.jp 591.com.tw home-assistant.io community.home-assistant.io bbs.hassbian.com
+hassbian.com esphome.io smartthings.com home.mi.com tuya.com hdb.com idealista.com idealista.it idealista.pt immobiliare.it casa.it
+immobilienscout24.de immowelt.de immonet.de wg-gesucht.de immoscout24.ch homegate.ch immobilienscout24.at fotocasa.es habitaclia.com pisos.com
+yaencontre.com funda.nl pararius.nl pararius.com kamernet.nl seloger.com logic-immo.com bienici.com pap.fr immoweb.be hemnet.se booli.se boligsiden.dk
+boliga.dk otodom.pl gratka.pl morizon.pl sreality.cz bezrealitky.cz ingatlan.com imobiliare.ro storia.ro spitogatos.gr xe.gr nehnutelnosti.sk cian.ru
+domclick.ru realty.yandex.ru dom.ria.com lun.ua krisha.kz emlakjet.com hepsiemlak.com zingat.com magicbricks.com 99acres.com housing.com nobroker.in
+commonfloor.com zameen.com bikroy.com property24.com privateproperty.co.za propertypro.ng propertyfinder.ae propertyfinder.eg bayut.com bayut.sa
+aqar.fm aqarmap.com.eg yad2.co.il madlan.co.il batdongsan.com.vn homedy.com rumah123.com 99.co propertyguru.com.sg propertyguru.com.my
+iproperty.com.my edgeprop.my ddproperty.com livinginsider.com lamudi.com.ph mamikos.com homes.com homefinder.com rent.com rentcafe.com zumper.com
+hotpads.com padmapper.com streeteasy.com compass.com coldwellbanker.com kw.com century21.com remax.com opendoor.com landwatch.com land.com loopnet.com
+crexi.com movoto.com apartmentguide.com forrent.com apartmentfinder.com realtor.ca zolo.ca housesigma.com rew.ca centris.ca duproprio.com rentals.ca
+zoocasa.com condos.ca realestate.co.nz allhomes.com.au flatmates.com.au onthehouse.com.au spareroom.co.uk openrent.co.uk onthemarket.com daft.ie
+myhome.ie rent.ie primelocation.com purplebricks.co.uk zapimoveis.com.br vivareal.com.br imovelweb.com.br quintoandar.com.br chavesnamao.com.br
+zonaprop.com.ar argenprop.com inmuebles24.com lamudi.com.mx vivanuncios.com.mx metrocuadrado.com fincaraiz.com.co portalinmobiliario.com urbania.pe
+adondevivir.com athome.co.jp chintai.net realestate.yahoo.co.jp homemate.co.jp minimini.jp able.co.jp apamanshop.com gaijinpot.com mansion-review.jp
+land.naver.com new.land.naver.com fin.land.naver.com zigbang.com dabangapp.com hogangnono.com kbland.kr asil.kr disco.re 28hse.com house730.com
+centanet.com hk.centanet.com ricacorp.com midland.com.hk squarefoot.com.hk spacious.hk yungching.com.tw sinyi.com.tw buy.houseprice.tw rakuya.com.tw
+houseprice.tw bj.ke.com sh.ke.com gz.ke.com sz.ke.com hz.ke.com cd.ke.com bj.lianjia.com sh.lianjia.com qfang.com zu.ke.com zu.anjuke.com house365.com
+house.qq.com house.sina.com.cn fangjia.com zhuge.com landchina.com creprice.cn cih-index.com aqara.com philips-hue.com govee.com wyze.com ring.com
+arlo.com eufy.com ecobee.com ezviz.com hik-connect.com ys7.com reolink.com blink.com nest.com home.google.com home.nest.com shelly.cloud sonoff.tech
+ewelink.cc openhab.org homey.app home-connect.com aruodas.lt nepremicnine.net gaoloumi.cc
+
+[life.auto sites]
+autohome.com.cn dongchedi.com yiche.com bitauto.com xcar.com.cn pcauto.com.cn guazi.com che168.com renrenche.com souche.com cheyipai.com newcars.com
+cars.com autotrader.com autotrader.co.uk cargurus.com carvana.com edmunds.com kbb.com caranddriver.com motortrend.com topgear.com tesla.com tesla.cn
+nio.com nio.cn xiaopeng.com lixiang.com byd.com bydauto.com.cn bmw.com.cn mercedes-benz.com.cn audi.cn vw.com.cn toyota.com.cn honda.com.cn 315che.com
+drom.ru auto.ru avto.ru drive2.ru drive.ru zr.ru autoreview.ru av.by auto.ria.com ria.com kolesa.kz mobile.de autoscout24.de autoscout24.it
+autoscout24.com autoscout24.fr autoscout24.es autoscout24.nl autoscout24.be autoscout24.ch autobild.de auto-motor-und-sport.de motor-talk.de adac.de
+kfzteile24.de autodoc.de autodoc.co.uk coches.net coches.com autocasion.com motor.es km77.com autofacil.es largus.fr lacentrale.fr caradisiac.com
+auto-moto.com turbo.fr feuvert.fr norauto.fr norauto.es oscaro.com automobile.it quattroruote.it alvolante.it gaspedaal.nl autoweek.nl autotrack.nl
+rdw.nl otomoto.pl autocentrum.pl moto.pl bilbasen.dk bilweb.se bytbil.com nettiauto.com hasznaltauto.hu totalcar.hu autovit.ro sauto.cz tipcars.com
+autobazar.eu car.gr mobile.bg polovniautomobili.com arabam.com otoshops.com sifiraracal.com cardekho.com carwale.com cartrade.com bikewale.com
+bikedekho.com zigwheels.com spinny.com cars24.com autocarindia.com team-bhp.com pakwheels.com oto.com mobil123.com carmudi.com.ph autodeal.com.ph
+oto.com.vn bonbanh.com one2car.com chobrod.com headlightmag.com carlist.my paultan.org wapcar.my sgcarmart.com 28car.com 8891.com.tw u-car.com.tw
+7car.tw yallamotor.com hatla2ee.com contactcars.com dubicars.com carfax.com carfax.ca kijijiautos.ca autotrader.ca carmax.com truecar.com cargurus.ca
+cargurus.co.uk carsdirect.com jdpower.com autolist.com iseecars.com carcomplaints.com vroom.com shift.com copart.com iaai.com bringatrailer.com
+carsandbids.com hemmings.com classiccars.com autotempest.com carscoops.com autoblog.com jalopnik.com thedrive.com motor1.com insideevs.com electrek.co
+autocar.co.uk carwow.co.uk carwow.de whatcar.com parkers.co.uk pistonheads.com cinch.co.uk cazoo.co.uk motors.co.uk theaa.com rac.co.uk drive.com.au
+carsales.com.au carsguide.com.au redbook.com.au autotrader.com.au turners.co.nz autotrader.co.za cars.co.za webuycars.co.za toyota.com toyota.jp
+toyota.co.jp honda.com honda.co.jp nissan.co.jp nissanusa.com mazda.com mazda.co.jp mazdausa.com subaru.com subaru.jp suzuki.co.jp
+mitsubishi-motors.co.jp ford.com chevrolet.com gmc.com cadillac.com buick.com dodge.com jeep.com ramtrucks.com hyundai.com hyundaiusa.com kia.com
+volkswagen.de vw.com volkswagen.co.uk audi.com audi.de audiusa.com bmw.com bmw.de bmwusa.com mercedes-benz.com mercedes-benz.de mbusa.com porsche.com
+volvocars.com renault.fr peugeot.fr citroen.fr fiat.it skoda-auto.cz skoda-auto.com seat.es cupraofficial.com dacia.fr lexus.com acura.com
+infinitiusa.com genesis.com rivian.com lucidmotors.com polestar.com harley-davidson.com yamaha-motor.com kawasaki.com marutisuzuki.com tatamotors.com
+cars.tatamotors.com mahindra.com hyundai.co.kr kia.co.kr carsensor.net goo-net.com minkara.carview.co.jp carview.yahoo.co.jp webcg.net response.jp
+autoc-one.jp bestcarweb.jp encar.com kbchachacha.com bobaedream.co.kr kcar.com getcha.kr webmotors.com.br icarros.com.br quatrorodas.abril.com.br
+autoesporte.globo.com mobiauto.com.br autocosmos.com.mx autocosmos.com.ar kavak.com tucarro.com.co neoauto.com chileautos.cl seminuevos.com
+chejiahao.autohome.com.cn club.autohome.com.cn car.autohome.com.cn k.autohome.com.cn db.auto.sohu.com auto.sohu.com auto.sina.com.cn auto.163.com
+auto.qq.com auto.ifeng.com price.pcauto.com.cn chexun.com cheshi.com 12365auto.com 16888.com xgo.com.cn newmotor.com.cn gasgoo.com auto.gasgoo.com
+d1ev.com 58che.com iautos.cn zeekrlife.com leapmotor.com aito.auto hima.auto xiaomiev.com lynkco.com geely.com cheryinternational.com chery.cn
+changan.com.cn gwm.com.cn gwm-global.com haval.com.cn saicmotor.com roewe.com.cn svw-volkswagen.com faw-vw.com ftms.com.cn gac-toyota.com.cn
+dongfeng-nissan.com.cn denza.com chargepoint.com plugshare.com evgo.com electrifyamerica.com teld.cn starcharge.com gasbuddy.com bama.ir turbo.az
+autoplius.lt autogidas.lt avto.net autohero.com beforward.jp partsouq.com partslink24.com vehicleinfo.app riyasewana.com rst.ua tvsmotor.com
+baza.drom.ru auto.drom.ru
+
+[life.health apps]
+HuaweiHealth; express_garmin; Fitbit; ZwiftApp; ZwiftLauncher; TrainerRoad; TrainingPeaks; WKO5; MyWhoosh; MyFitnessPal; Strava
+| 华为运动健康; Garmin Express; Fitbit Connect; 薄荷健康
+Health; Rouvy; Keep | Zwift | need huawei/华为/健康/garmin/fitbit/google/zwift/trainer/training/wko/rouvy/whoosh/strava/fitness/keep/薄荷
+| heartratemonitor; breaktimer; 护眼大师; tidepool uploader; 平安好医生; 好大夫; 春雨医生; 丁香医生; 京东健康; 阿里健康
+
+[life.health sites]
+39.net familydoctor.com.cn 120ask.com xywy.com haodf.com guahao.com weiyi.com chunyuyisheng.com 99.com.cn webmd.com healthline.com
+medicalnewstoday.com verywellhealth.com verywellfit.com everydayhealth.com 91160.com bjguahao.gov.cn 114yygh.com jkcsjd.com ihealth.cn boohee.com
+keep.com myfitnesspal.com strava.com garmin.com connect.garmin.com connect.garmin.cn garmin.com.cn fitbit.com whoop.com zwift.com bodybuilding.com
+muscleandfitness.com ncrc.nike.com hizh.cn codoon.com joyrun.com pharmacy.jd.com jianke.com 111.com.cn dayima.com meiyou.com nhs.uk
+healthychildren.org kidshealth.org silversneakers.com lnjk.com afb.org nfb.org visionaustralia.org rnib.org.uk blindcitizens.org doctolib.fr
+doctolib.de doctolib.it doctissimo.fr passeportsante.net santemagazine.fr vidal.fr ameli.fr monespacesante.fr netdoktor.de netdoktor.at onmeda.de
+apotheken-umschau.de shop-apotheke.com docmorris.de jameda.de gesundheit.de tk.de aok.de barmer.de dak.de my-personaltrainer.it humanitas.it
+paginemediche.it miodottore.it efarma.com 1000farmacie.it topfarmacia.it doctoralia.es doctoralia.com.mx doctoralia.com.br cuidateplus.marca.com
+mejorconsalud.as.com webconsultas.com sanitas.es topdoctors.es promofarma.com dosfarma.com infarmed.pt tuasaude.com minhavida.com.br drogaraia.com.br
+drogasil.com.br drauziovarella.uol.com.br consultaremedios.com.br paguemenos.com.br nhsapp.nhs.uk 111.nhs.uk patient.info patientaccess.com
+netdoctor.co.uk bupa.co.uk pharmacy2u.co.uk mychart.com mychart.org clevelandclinic.org my.clevelandclinic.org hopkinsmedicine.org health.harvard.edu
+medlineplus.gov cancer.org cancer.gov heart.org diabetes.org alz.org plannedparenthood.org verywellmind.com verywellfamily.com health.com
+prevention.com self.com shape.com womenshealthmag.com menshealth.com livestrong.com draxe.com goodrx.com zocdoc.com healthgrades.com vitals.com
+teladoc.com amwell.com doxy.me kaiserpermanente.org kp.org healthy.kaiserpermanente.org uhc.com aetna.com cigna.com humana.com anthem.com bcbs.com
+bluecrossma.org labcorp.com questdiagnostics.com myquest.questdiagnostics.com optumrx.com express-scripts.com caremark.com hims.com forhers.com ro.co
+noom.com weightwatchers.com headspace.com calm.com betterhelp.com talkspace.com 7cups.com loseit.com cronometer.com fatsecret.com fatsecret.com.br
+nutritionix.com eatthismuch.com trainingpeaks.com runkeeper.com runnersworld.de komoot.com komoot.de mapmyrun.com alltrails.com wikiloc.com
+garmin.co.jp polar.com suunto.com coros.com oura.com ouraring.com peloton.com onepeloton.com planetfitness.com lafitness.com anytimefitness.com
+24hourfitness.com crunch.com equinox.com goldsgym.com puregym.com thegymgroup.com davidlloyd.co.uk basic-fit.com mcfit.com fitx.de fitnessfirst.de
+smartfit.com.br gympass.com wellhub.com classpass.com mindbodyonline.com urbansportsclub.com crossfit.com hevyapp.com hevy.com strong.app
+muscleandstrength.com exrx.net t-nation.com jefit.com stronglifts.com barbend.com menshealth.de fitforfun.de intervals.icu runalyze.com concept2.com
+ridewithgps.com practo.com 1mg.com apollo247.com apollopharmacy.in netmeds.com pharmeasy.in lybrate.com medanta.org fortishealthcare.com halodoc.com
+alodokter.com klikdokter.com k24klik.com hellosehat.com vinmec.com youmed.vn suckhoedoisong.vn hellobacsi.com nhathuoclongchau.com.vn pharmacity.vn
+bumrungrad.com hd.co.th webteb.com altibbi.com vezeeta.com seha.sa clalit.co.il e-services.clalit.co.il maccabi4u.co.il infomed.co.il acibadem.com.tr
+memorial.com.tr medicalpark.com.tr enabiz.gov.tr mhrs.gov.tr prodoctorov.ru docdoc.ru napopravku.ru sberhealth.ru apteka.ru eapteka.ru gorzdrav.org
+uteka.ru zdravcity.ru stolichki.ru rlsnet.ru vidal.ru krasotaimedicina.ru probolezny.ru invitro.ru gemotest.ru helsi.me tabletki.ua apteka911.ua
+znanylekarz.pl medonet.pl poradnikzdrowie.pl doz.pl gemini.pl ktomalek.pl gdziepolek.pl pacjent.gov.pl hazipatika.com webbeteg.hu sfatulmedicului.ro
+medlife.ro catena.ro helpnet.ro ulekare.cz drmax.ro drmax.cz pilulka.cz lekarna.cz iatronet.gr onmed.gr doctoranytime.gr 1177.se apotea.se apoteket.se
+apotekhjartat.se kronansapotek.se helsenorge.no felleskatalogen.no apotek1.no vitusapotek.no sundhed.dk min.medicin.dk netdoktor.dk terveyskirjasto.fi
+kanta.fi mehilainen.fi terveystalo.com thuisarts.nl zorgdomein.nl apotheek.nl etos.nl kruidvat.nl farmaline.be medley.life byoinnavi.jp caloo.jp
+epark.jp qlife.jp mymc.jp doctorsfile.jp askdoctors.jp asken.jp kusurinomadoguchi.com matsukiyococokara-online.com sundrug-online.com
+welcia-yakkyoku.co.jp health.kdca.go.kr hidoc.co.kr goodoc.co.kr nhis.or.kr hira.or.kr commonhealth.com.tw helloyishi.com.tw edh.tw top1health.com
+kingnet.com.tw nhi.gov.tw myhealthbank.nhi.gov.tw ha.org.hk a-hospital.com dayi.org.cn miaoshou.net youlai.cn cndzys.com bohe.cn pkufh.com pumch.cn
+zs-hospital.sh.cn 301hospital.com.cn cd120.com rjh.com.cn yyk.99.com.cn alihealth.cn yaofangwang.com gotokeep.com healow.com doctoreto.com
+paziresh24.com nobat.ir medex.com.bd eyemedvisioncare.com khanoumi.com dxy.com
+
+[life.gov apps]
+# Public services
+| 国家政务服务平台; 个人所得税_app; 交管12123; 国家反诈中心; 粤省事; 浙里办; 随申办; 学习强国_gov; 电子营业执照
+12123 | 国税 | need 政务/个人所得/12123/交管/反诈/粤省/浙里/随申/营业执照/国税
+ausweisapp; autogram; datovka-portable; breitbandmessung
+| ausweisapp2; datovka; bankid säkerhetsprogram; digidoc4 client; autofirma; 北京通; 个人所得税; 移民局12367; 海关旅客指尖服务; e-gov電子申請; マイナポータル; 利用者クライアントソフト
+| jpki利用者ソフト; AusweisApp; Autogram; Breitbandmessung
+
+[life.gov sites]
+gov.cn gjzwfw.gov.cn zwfw.gov.cn zwfw.gd.gov.cn gdzwfw.gov.cn zjzwfw.gov.cn zwdt.sh.gov.cn banshi.beijing.gov.cn beijing.gov.cn shanghai.gov.cn
+sh.gov.cn gd.gov.cn gz.gov.cn sz.gov.cn hangzhou.gov.cn zj.gov.cn jiangsu.gov.cn shandong.gov.cn henan.gov.cn hubei.gov.cn hunan.gov.cn sc.gov.cn
+cq.gov.cn fujian.gov.cn ah.gov.cn hebei.gov.cn mohrss.gov.cn 12333.gov.cn si.12333.gov.cn nhsa.gov.cn fuwu.nhsa.gov.cn 122.gov.cn mps.gov.cn
+nia.gov.cn s.nia.gov.cn 12309.gov.cn spp.gov.cn mca.gov.cn moe.gov.cn moe.edu.cn miit.gov.cn beian.miit.gov.cn beian.gov.cn cac.gov.cn 12377.cn
+12315.cn samr.gov.cn mofcom.gov.cn customs.gov.cn ndrc.gov.cn mof.gov.cn audit.gov.cn mee.gov.cn mnr.gov.cn mot.gov.cn mwr.gov.cn moa.gov.cn
+mct.gov.cn nrta.gov.cn sport.gov.cn mem.gov.cn mfa.gov.cn cs.mfa.gov.cn mod.gov.cn creditchina.gov.cn cdpf.org.cn redcross.org.cn 12355.net
+12380.gov.cn ccdi.gov.cn npc.gov.cn cppcc.gov.cn scio.gov.cn sasac.gov.cn bjgjj.gov.cn shgjj.com gjj.gov.cn gwytb.gov.cn hmo.gov.cn ccgp.gov.cn
+ggzy.gov.cn cebpubservice.com ctbpsp.com bidchance.com chinabidding.cn chinabidding.com.cn chinabidding.mofcom.gov.cn okcis.cn zbytb.com qianlima.com
+jianyu360.com jianyu360.cn bidcenter.com.cn plap.mil.cn weain.mil.cn cbex.com.cn cbex.com e-bidding.org ebnew.com zycg.gov.cn zcygov.cn zfcg.sh.gov.cn
+sam.gov grants.gov usa.gov gov.uk canada.ca australia.gov.au ssa.gov uscis.gov state.gov travel.state.gov ceac.state.gov ustraveldocs.com
+vfsglobal.com vfsglobal.cn dmv.ca.gov dmv.org medicare.gov healthcare.gov va.gov congress.gov whitehouse.gov supremecourt.gov justice.gov dhs.gov
+nih.gov nasa.gov noaa.gov loc.gov europa.eu ec.europa.eu un.org unicef.org unesco.org imf.org? wto.org gov.hk gov.tw gov.sg singpass.gov.sg gov.mo
+e-gov.go.jp mofa.go.jp nta.go.jp gosuslugi.ru gov.kr change.org redcross.org worldwildlife.org gofundme.com shuidichou.com qschou.com gongyi.qq.com
+gongyi.alipay.com go.jp gov.br acesso.gov.br sso.acesso.gov.br meu.inss.gov.br inss.gov.br tse.jus.br cnj.jus.br tjsp.jus.br detran.sp.gov.br
+caixa.gov.br! sus.gov.br gov.in uidai.gov.in myaadhaar.uidai.gov.in digilocker.gov.in passportindia.gov.in parivahan.gov.in mygov.in epfindia.gov.in
+unifiedportal-mem.epfindia.gov.in eci.gov.in voters.eci.gov.in india.gov.in umang.gov.in pmkisan.gov.in gem.gov.in nic.in gob.mx imss.gob.mx
+issste.gob.mx infonavit.org.mx curp.gob.mx cdmx.gob.mx gob.pe reniec.gob.pe gob.ar argentina.gob.ar anses.gob.ar mi.argentina.gob.ar
+buenosaires.gob.ar gov.co gob.cl chileatiende.gob.cl registrocivil.cl gob.ec gub.uy gob.bo service-public.fr gouv.fr caf.fr ants.gouv.fr
+info-retraite.fr urssaf.fr francetravail.fr moncompteformation.gouv.fr franceconnect.gouv.fr interieur.gouv.fr education.gouv.fr parcoursup.fr
+lassuranceretraite.fr bund.de bundesregierung.de arbeitsagentur.de deutsche-rentenversicherung.de berlin.de service.berlin.de bayern.de nrw.de
+hamburg.de bamf.de auswaertiges-amt.de oesterreich.gv.at gv.at bmi.gv.at sozialversicherung.at admin.ch ch.ch gob.es administracion.gob.es
+sede.administracion.gob.es seg-social.gob.es sede.seg-social.gob.es seg-social.es dgt.gob.es sede.dgt.gob.es exteriores.gob.es sepe.es madrid.es
+barcelona.cat gencat.cat comunidad.madrid juntadeandalucia.es gva.es inps.it gov.it interno.gov.it anpr.interno.it spid.gov.it mef.gov.it
+comune.milano.it comune.roma.it regione.lombardia.it aci.it inail.it gov.pt autenticacao.gov.pt seg-social.pt sns24.gov.pt eportugal.gov.pt
+rijksoverheid.nl overheid.nl mijn.overheid.nl digid.nl duo.nl uwv.nl svb.nl ind.nl kvk.nl cbr.nl belgium.be mypension.be itsme-id.com gov.ie
+mygovid.ie citizensinformation.ie gov.pl obywatel.gov.pl epuap.gov.pl zus.pl login.gov.pl nfz.gov.pl gov.cz portal.gov.cz mojedatovaschranka.cz
+cssz.cz mvcr.cz slovensko.sk minv.sk magyarorszag.hu gov.hu tarhely.gov.hu ugyfelkapu.gov.hu kormany.hu gov.ro ghiseul.ro gov.gr efka.gov.gr
+dypa.gov.gr gov.si gov.hr euprava.gov.rs srbija.gov.rs gov.ua diia.gov.ua gov.il govt.nz forsakringskassan.se migrationsverket.se regeringen.se
+transportstyrelsen.se csn.se pensionsmyndigheten.se nav.no altinn.no udi.no vegvesen.no regjeringen.no borger.dk virk.dk mitid.dk suomi.fi kela.fi
+migri.fi traficom.fi poliisi.fi island.is turkiye.gov.tr giris.turkiye.gov.tr nvi.gov.tr sgk.gov.tr egm.gov.tr uyap.gov.tr meb.gov.tr iskur.gov.tr
+gov.tr mos.ru esia.gosuslugi.ru mvd.ru xn--90adear.xn--p1ai sfr.gov.ru gov.ru kremlin.ru gibdd.ru fssp.gov.ru egov.kz my.gov.uz gov.kz gov.by gov.sa
+absher.sa my.gov.sa moi.gov.sa qiwa.sa musaned.com.sa ejar.sa moj.gov.sa najiz.sa gov.ae u.ae icp.gov.ae uaepass.ae mohre.gov.ae gov.eg digital.gov.eg
+gov.ma gov.ng gov.gh ecitizen.go.ke go.ke gov.za sassa.gov.za services.sassa.gov.za gov.au my.gov.au servicesaustralia.gov.au homeaffairs.gov.au
+immi.homeaffairs.gov.au service.nsw.gov.au nsw.gov.au vic.gov.au vicroads.vic.gov.au qld.gov.au immigration.govt.nz realme.govt.nz nzta.govt.nz gc.ca
+cic.gc.ca servicecanada.gc.ca ontario.ca gov.bc.ca quebec.ca saaq.gouv.qc.ca alberta.ca statcan.gc.ca id.me login.gov secure.login.gov usajobs.gov
+usembassy.gov usvisascheduling.com usvisa-info.com ais.usvisa-info.com cbp.gov i94.cbp.dhs.gov esta.cbp.dhs.gov tsa.gov fema.gov dol.gov ed.gov
+hud.gov epa.gov archives.gov ftc.gov fcc.gov fbi.gov cia.gov defense.gov war.gov army.mil navy.mil af.mil marines.mil opm.gov gsa.gov house.gov
+senate.gov govinfo.gov regulations.gov benefits.gov studentaid.gov fafsa.gov my.uscis.gov egov.uscis.gov ca.gov ny.gov dmv.ny.gov nyc.gov texas.gov
+txdmv.gov flhsmv.gov myflorida.com illinois.gov pa.gov ohio.gov michigan.gov georgia.gov nc.gov nj.gov virginia.gov wa.gov mass.gov maryland.gov
+az.gov azdot.gov colorado.gov edd.ca.gov coveredca.com getcalfresh.org ebtedge.com connectebt.com gov.my jpj.gov.my imi.gov.my malaysia.gov.my
+kwsp.gov.my perkeso.gov.my gov.vn dichvucong.gov.vn vneid.gov.vn chinhphu.vn go.id indonesia.go.id bpjs-kesehatan.go.id bpjsketenagakerjaan.go.id
+imigrasi.go.id polri.go.id go.th moi.go.th dlt.go.th sso.go.th gov.ph sss.gov.ph philhealth.gov.ph pagibigfund.gov.ph psa.gov.ph lto.gov.ph dfa.gov.ph
+passport.gov.ph gov.pk nadra.gov.pk gov.bd bangladesh.gov.bd gov.lk gov.np go.kr hikorea.go.kr safekorea.go.kr epeople.go.kr mofa.go.kr g2b.go.kr
+nps.or.kr work24.go.kr moj.go.jp mhlw.go.jp mlit.go.jp myna.go.jp digital.go.jp nenkin.go.jp soumu.go.jp mext.go.jp meti.go.jp npa.go.jp
+keishicho.metro.tokyo.lg.jp metro.tokyo.lg.jp city.osaka.lg.jp pref.osaka.lg.jp kantei.go.jp lg.jp immd.gov.hk ica.gov.sg eservices.ica.gov.sg
+mom.gov.sg cpf.gov.sg my.cpf.gov.sg hdb.gov.sg lta.gov.sg onemotoring.lta.gov.sg weforum.org icrc.org ifrc.org iaea.org wfp.org ilo.org unhcr.org
+undp.org amnesty.org hrw.org greenpeace.org transparency.org gavi.org justgiving.com singlewindow.cn swapp.singlewindow.cn 12348.gov.cn 12339.gov.cn
+12388.gov.cn safe.gov.cn rsj.beijing.gov.cn hrss.gd.gov.cn rsj.sh.gov.cn zwykb.cq.gov.cn app.gjzwfw.gov.cn puser.zjzwfw.gov.cn tyrz.gd.gov.cn
+yct.sh.gov.cn poliziadistato.it iti.br patria.org.ve shcilestamp.com pagibigfundservices.com
+
+[life.job apps]
+# Jobs
+bosszhipin | BOSS直聘; 智联招聘; 前程无忧; 超级简历; 五百丁; 全民简历
+BOSSZP; Indeed | 猎聘; 拉勾; 脉脉 | need boss/直聘/智联/zhaopin/无忧/51job/猎聘/liepin/拉勾/lagou/脉脉/maimai/indeed/简历/五百丁
+Upwork | | need upwork global/upwork inc/time tracker
+
+[life.job sites]
+zhipin.com zhaopin.com 51job.com we.51job.com jobs.51job.com liepin.com lagou.com chinahr.com yingjiesheng.com shixiseng.com ciwei.net dajie.com
+iguopin.com ncss.cn 24365.smartedu.cn job.ncss.cn cjol.com jobcn.com job5156.com 528.com.cn doumi.com qingtuanshe.com jianzhimao.com 1010jz.com
+kanzhun.com jobui.com zhiyeapp.com hotjob.cn zhiye.com offershow.cn givemeoc.com wondercv.com 500d.me qmjianli.com jianlisheji.com jianli.com
+resume.io zety.com novoresume.com cvmaker.com.cn rezi.ai indeed.com cn.indeed.com jp.indeed.com glassdoor.com glassdoor.co.uk monster.com
+ziprecruiter.com careerbuilder.com simplyhired.com dice.com wellfound.com angel.co hired.com seek.com.au seek.co.nz reed.co.uk totaljobs.com
+cv-library.co.uk jobsdb.com hk.jobsdb.com jobstreet.com jobstreet.com.my stepstone.de xing.com welcometothejungle.com 104.com.tw 1111.com.tw
+yes123.com.tw cakeresume.com cake.me yourator.co wantedly.com rikunabi.com job.rikunabi.com mynavi.jp job.mynavi.jp doda.jp en-japan.com recruit.co.jp
+bizreach.jp green-japan.com openwork.jp saramin.co.kr jobkorea.co.kr wanted.co.kr hh.ru naukri.com weworkremotely.com remoteok.com remoteok.io
+flexjobs.com remote.co eleduck.com levels.fyi teamblind.com interviewbit.com pramp.com interviewing.io careercup.com greenhouse.io
+boards.greenhouse.io jobs.lever.co lever.co myworkdayjobs.com smartrecruiters.com jobs.ashbyhq.com moseeker.com campus.51job.com xiaoyuan.zhaopin.com
+xiaozhao.com gaoxiaojob.com qlrc.com hbrc.com jsrcsc.com upwork.com fiverr.com freelancer.com toptal.com guru.com peopleperhour.com zbj.com epwk.com
+proginn.com codemart.com yuanjisong.com mycareersfuture.gov.sg jobs.gov.hk hellowork.mhlw.go.jp uk.indeed.com fr.indeed.com de.indeed.com
+es.indeed.com it.indeed.com ca.indeed.com in.indeed.com br.indeed.com mx.indeed.com au.indeed.com nl.indeed.com pl.indeed.com smartapply.indeed.com
+secure.indeed.com myjobs.indeed.com hiring.cafe jobright.ai simplify.jobs joinhandshake.com app.joinhandshake.com snagajob.com theladders.com
+themuse.com jobcase.com talent.com jooble.org jobrapido.com adzuna.com adzuna.co.uk governmentjobs.com higheredjobs.com academicjobsonline.org
+jobs.ac.uk idealist.org clearancejobs.com builtin.com workatastartup.com jobs.apple.com careers.google.com amazon.jobs hiring.amazon.com
+metacareers.com careers.microsoft.com jobs.careers.microsoft.com stepstone.at stepstone.be jobware.de monster.de meinestadt.de ausbildung.de
+azubiyo.de karriere.at jobs.ch jobup.ch hellowork.com apec.fr cadremploi.fr meteojob.com jobteaser.com infojobs.net infojobs.it infojobs.com.br
+tecnoempleo.com jobtoday.com infoempleo.com net-empregos.com werk.nl nationalevacaturebank.nl vdab.be jobindex.dk ofir.dk jobnet.dk
+arbeidsplassen.nav.no arbetsformedlingen.se tyomarkkinatori.fi duunitori.fi tyopaikat.oikotie.fi pracuj.pl praca.pl gowork.pl rocketjobs.pl
+justjoin.it nofluffjobs.com theprotocol.it jobs.cz prace.cz profesia.sk profession.hu cvonline.hu ejobs.ro bestjobs.eu hipo.ro kariera.gr skywalker.gr
+jobs.bg zaplata.bg moj-posao.net poslovi.infostud.com work.ua robota.ua rabota.by superjob.ru rabota.ru zarplata.ru gorodrabot.ru trudvsem.ru hh.kz
+hh.uz kariyer.net eleman.net yenibiris.com secretcv.com isinolsun.com bayt.com naukrigulf.com gulftalent.com wuzzuf.net akhtaboot.com jobinja.ir
+jobvision.ir e-estekhdam.com foundit.in apna.co workindia.in internshala.com hirist.tech instahyre.com cutshort.io timesjobs.com shine.com
+freshersworld.com rozee.pk bdjobs.com jobs.bdjobs.com merojob.com jobstreet.co.id id.jobstreet.com my.jobstreet.com ph.jobstreet.com sg.jobstreet.com
+glints.com karir.com loker.id kitalulus.com vietnamworks.com topcv.vn itviec.com careerviet.vn vieclam24h.vn jobthai.com th.jobsdb.com jobbkk.com
+careers24.com pnet.co.za careerjunction.co.za myjobmag.com jobberman.com brightermonday.co.ke catho.com.br vagas.com.br gupy.io portal.gupy.io
+computrabajo.com co.computrabajo.com mx.computrabajo.com ar.computrabajo.com pe.computrabajo.com cl.computrabajo.com occ.com.mx elempleo.com
+bumeran.com.ar bumeran.com.pe zonajobs.com.ar trabajando.cl laborum.cl multitrabajos.com magneto365.com albamon.com alba.co.kr incruit.com work.go.kr
+rocketpunch.com jobplanet.co.kr linkareer.com catch.co.kr superookie.com jasoseol.com career.rememberapp.co.kr type.jp next.rikunabi.com
+tenshoku.mynavi.jp r-agent.com hatalike.jp townwork.net baitoru.com timee.co.jp job-medley.com xn--pckua2a7gp15o89zb.com stanby.com offerbox.jp
+onecareer.jp unistyleinc.com gaishishukatsu.com vorkers.com lapras.com findy-code.io crowdworks.jp lancers.jp coconala.com syukatsu-kaigi.jp
+en-gage.net employment.en-japan.com ten-navi.com talentio.com herp.careers 518.com.tw job.taiwanjobs.gov.tw taiwanjobs.gov.tw tasker.com.tw
+pro360.com.tw ctgoodjobs.hk cpjobs.com my.yingjiesheng.com q.yingjiesheng.com jobs.zhaopin.com i.zhaopin.com passport.zhaopin.com campus.liepin.com
+job1001.com buildhr.com yjbys.com xmrc.com.cn zjrc.com hzrc.com nbrc.com.cn jobonline.cn haitou.cc xyzp.haitou.cc m.zhipin.com app.zhipin.com
+resume-now.com resumegenius.com enhancv.com flowcv.com kickresume.com myperfectresume.com livecareer.com tealhq.com jobscan.co app.jobscan.co
+europass.europa.eu freejobalert.com majhinaukri.in riovagas.com.br pciconcursos.com.br onlinejobs.ph fullcast.jp dataannotation.tech
+app.dataannotation.tech microworkers.com sproutgigs.com ibps.in scpta.com.cn jobs.bilibili.com jobs.bytedance.com

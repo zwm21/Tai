@@ -8,7 +8,7 @@ import { dateText, wd } from "../../i18n/fmt";
 import Chart from "../Chart.vue";
 import type { Bucket } from "../../lib/api";
 import { dateTitle, heatPieces, heatRamp, pieceColor, rampFrom, tip, tipRow, tipSub, tipTitle, todayYmd, tokens, type ChartEvent, type HeatRampName } from "../../lib/charts";
-import { dur } from "../../lib/time";
+import { dur, today } from "../../lib/time";
 import { corner } from "../../lib/corners";
 
 const props = withDefaults(
@@ -73,7 +73,7 @@ const option = computed(() => {
   const t = tokens();
   const c = cell.value;
   const pieces = heatPieces(days.value.map((d) => d.seconds), rampColors.value);
-  const isThisYear = props.year === new Date().getFullYear();
+  const isThisYear = props.year === today().getFullYear();
   return {
     calendar: {
       range: String(props.year),

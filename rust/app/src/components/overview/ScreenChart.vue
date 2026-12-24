@@ -53,7 +53,8 @@ const LEFT = 32;
 const RIGHT = 6;
 /** icon row height under the hour labels (icon + 2px gap + 1.5px line) */
 const STRIP_H = 18;
-const showStrip = computed(() => props.hourly && props.strip.some(Boolean));
+/** a low card keeps the room for the bars: which app it was is in the timeline too */
+const showStrip = computed(() => props.hourly && props.height >= 90 && props.strip.some(Boolean));
 const root = ref<HTMLElement>();
 const { w: boxW } = useSize(root);
 const cellW = computed(() => (boxW.value - LEFT - RIGHT) / 24);

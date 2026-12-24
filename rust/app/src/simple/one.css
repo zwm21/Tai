@@ -1,0 +1,334 @@
+/* 极简 = Tai 1.x (C#, WPF, `UI/` in this repository), one to one. Everything of it lives inside `.t1` (Shell.vue), and every
+   class here starts with `o-`; nothing reaches 完整, and the look of 完整 (palette, skins, font, corners) does not reach in.
+   `one` is on <html> while 极简 is on. Colours: UI/Resources/Themes/{Light,Dark}.xaml; `--o-theme` and `--o-font` are set
+   in Shell.vue. A length of WPF is a CSS pixel, a line of text is 1.33 times its size high. */
+/* Chrome rounds the parts of a line of text down, WPF does not: with this part below the letters a text sits where 1.x put it */
+@font-face {
+  font-family: "Tai 1x";
+  src: local("Segoe UI");
+  ascent-override: 107.91%;
+  descent-override: 21.5%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Tai 1x";
+  font-weight: 700;
+  src: local("Segoe UI Bold");
+  ascent-override: 107.91%;
+  descent-override: 21.5%;
+  line-gap-override: 0%;
+}
+html.one {
+  --o-hover: #eaeaea;
+  --o-bg: #ffffff;
+  --o-window-line: #cccccc;
+  --o-window: #f3f3f3;
+  --o-text: #000000;
+  --o-sub: #7e7e7e;
+  --o-default: #5c5c5c;
+  --o-on-white: #5c5c5c;
+  --o-content: #f9f9f9;
+  --o-content-line: #cccccc;
+  --o-nav-on: #ffffff;
+  --o-nav: #5c5c5c;
+  --o-panel: #ffffff;
+  --o-panel-line: #ededed;
+  --o-split: #ededed;
+  --o-icon-bg: #f3f3f3;
+  --o-item: #f3f3f3;
+  --o-item-hover: #eaeaea;
+  --o-month: #f9f9f9;
+  --o-day: #fbfafa;
+  --o-pop: #ffffff;
+  --o-pop-line: #eaeaea;
+  --o-menu-line: #c4c4c4;
+  --o-separator: #ececec;
+  --o-axis: #eeeef2;
+  --o-count: #f9f9f9;
+  --o-input: #f3f3f4;
+  --o-input-hover: #eaeaea;
+  --o-input-focus: #ffffff;
+  --o-fold: #ffffff;
+  --o-fold-in: #f7f7f7;
+  --o-wait: #e0e0e0;
+  --o-flash: #ffffff;
+  --o-off: #cccccc;
+  --o-bar: #8a8a8a;
+  --o-gradient-end: 200%;
+  --o-danger: #f51837;
+  --o-progress: rgb(119 119 119 / 0.5);
+}
+html.one.dark {
+  --o-hover: #4d4d4d;
+  --o-bg: #3e3e3e;
+  --o-window-line: #323232;
+  --o-window: #161616;
+  --o-text: #ffffff;
+  --o-sub: #cccccc;
+  --o-default: #e7e7e7;
+  --o-on-white: #cccccc;
+  --o-content: rgb(56 54 54 / 0.5);
+  --o-content-line: #121010;
+  --o-nav-on: #313131;
+  --o-nav: #afafaf;
+  --o-panel: #323232;
+  --o-panel-line: #232323;
+  --o-split: #706f6f;
+  --o-icon-bg: #3e3e3e;
+  --o-item: #3e3e3e;
+  --o-item-hover: #4d4d4d;
+  --o-month: #5a5a5a;
+  --o-day: rgb(119 119 119 / 0.5);
+  --o-pop: #2b2b2b;
+  --o-pop-line: #3c3b3b;
+  --o-menu-line: #3c3b3b;
+  --o-separator: #525151;
+  --o-axis: #7e7e7e;
+  --o-count: #646464;
+  --o-input: #3e3e3e;
+  --o-input-hover: #4d4d4d;
+  --o-input-focus: #4f4e4e;
+  --o-fold: #323232;
+  --o-fold-in: #2e2e2e;
+  --o-wait: #323232;
+  --o-flash: #4d4d4d;
+  --o-off: #504f4f;
+  --o-bar: #a0a0a0;
+  --o-gradient-end: 120%;
+}
+.t1 {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  font-family: var(--o-font);
+  font-size: 12px;
+  line-height: 1.33;
+  font-weight: 400;
+  letter-spacing: normal;
+  text-rendering: auto;
+  color: var(--o-text);
+  cursor: default;
+  user-select: none;
+}
+html.one * {
+  corner-shape: round !important;
+}
+/* 1.x changes the theme at once */
+html.one.tai-palette-fade * {
+  transition: none !important;
+}
+.t1 ::selection {
+  background: #0078d7;
+  color: #ffffff;
+}
+.t1 button {
+  display: block;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: inherit;
+  cursor: default;
+}
+.t1 :focus-visible {
+  outline: 1px solid var(--o-theme);
+  outline-offset: 1px;
+  border-radius: 4px;
+}
+.t1 input:focus-visible {
+  outline: none;
+}
+.t1 a {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* the icon font of 1.x is part of Windows: Segoe Fluent Icons (11), Segoe MDL2 Assets (10) */
+.t1 .o-ic {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  min-width: 18px;
+  min-height: 18px;
+  font-family: "Segoe Fluent Icons", "Segoe MDL2 Assets";
+  font-style: normal;
+  font-weight: 400;
+  line-height: calc(1em + 0.5px);
+}
+
+/* ---- pages */
+.t1 .o-p {
+  padding: 20px;
+}
+.t1 .o-p.o-fill {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.t1 .o-h1 {
+  font-size: 18px;
+}
+.t1 .o-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 5px 0 20px;
+}
+.t1 .o-row {
+  display: flex;
+  align-items: center;
+}
+.t1 .o-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+.t1 .o-card {
+  background: var(--o-panel);
+  border-radius: 10px;
+}
+.t1 .o-tag {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 6px;
+  padding: 5px 10px;
+}
+.t1 .o-one {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.t1 .o-break {
+  overflow-wrap: anywhere;
+}
+
+/* ---- popups */
+.t1 .o-pop {
+  position: fixed;
+  z-index: 20;
+  border: 1px solid var(--o-pop-line);
+  border-radius: 10px;
+  background: var(--o-bg);
+  box-shadow: 1.4px 1.4px 10px rgb(128 128 128 / 0.1);
+}
+
+/* ---- settings: a line between the items of a card */
+.t1 .o-set {
+  border: 1px solid var(--o-panel-line);
+  border-radius: 6px;
+  background: var(--o-panel);
+}
+.t1 .o-set > * + * {
+  border-top: 1px solid var(--o-split);
+}
+
+/* ---- the dialogs that 1.x did not have (reminders, merging, updates, import, the editor of categories): shared with 完整,
+   drawn with the colours and controls of 1.x. On <body>, so that no palette or skin on <html> wins. */
+html.one body {
+  --corner: 1;
+  --corner-s: 1;
+  --font: var(--o-font);
+  --font-display: var(--o-font);
+  --background: var(--o-bg);
+  --foreground: var(--o-text);
+  --card: var(--o-panel);
+  --card-foreground: var(--o-text);
+  --card-border: var(--o-panel-line);
+  --popover: var(--o-pop);
+  --popover-foreground: var(--o-text);
+  --muted: var(--o-input);
+  --muted-foreground: var(--o-sub);
+  --subtle-foreground: #a3a3a3;
+  --border: var(--o-pop-line);
+  --border-soft: var(--o-split);
+  --separator: var(--o-split);
+  --input: var(--o-pop-line);
+  --input-strong: #cccccc;
+  --input-bg: var(--o-input);
+  --hover: var(--o-hover);
+  --hover-strong: var(--o-hover);
+  --pill-bg: var(--o-bg);
+  --secondary: var(--o-bg);
+  --secondary-foreground: var(--o-text);
+  --btn-primary: var(--o-theme);
+  --btn-primary-hover: var(--o-theme);
+  --btn-primary-foreground: #ffffff;
+  --primary-base: var(--o-theme);
+  --primary: var(--o-theme);
+  --primary-foreground: #ffffff;
+  --primary-text: var(--o-theme);
+  --primary-soft: rgb(from var(--o-theme) r g b / 0.2);
+  --primary-softer: rgb(from var(--o-theme) r g b / 0.1);
+  --accent: var(--o-theme);
+  --switch-on: var(--o-theme);
+  --ring: var(--o-theme);
+  --ring-soft: transparent;
+  --destructive: var(--o-danger);
+  --destructive-foreground: #ffffff;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 10px;
+  --shadow-xs: none;
+  --shadow-pop: 0 0 15px rgb(0 0 0 / 0.3);
+  --fs-tick: 10px;
+  --fs-xs: 10px;
+  --fs-sm: 12px;
+  --fs-desc: 12px;
+  --fs-section: 14px;
+  --fs-lg: 16px;
+  --fw-medium: 400;
+  --h-sm: 28px;
+  --h-md: 35px;
+  --h-lg: 37px;
+  color: var(--o-text);
+  font-family: var(--o-font);
+}
+html.one body .ui-btn {
+  border: 0;
+  border-radius: 4px;
+  box-shadow: 1.4px 1.4px 5px rgb(128 128 128 / 0.1);
+}
+html.one body .ui-dlg > .ft .ui-btn {
+  min-width: 100px;
+}
+html.one body .ui-btn:is(.v-secondary, .v-outline, .v-ghost) {
+  background: var(--o-bg);
+}
+html.one body .ui-btn:not(.v-link):hover {
+  background: var(--o-hover);
+}
+html.one body .ui-btn:not(.v-link):active {
+  background: var(--o-theme);
+}
+html.one body :is(.ui-input, .ui-sel) {
+  border: 2px solid transparent;
+  background: var(--o-input);
+}
+html.one body :is(.ui-input:focus-within, .ui-sel.open) {
+  border-color: var(--o-theme);
+  background: var(--o-input-focus);
+}
+html.one body .ui-switch .track {
+  width: 50px;
+  height: 22px;
+  border-radius: 10px;
+  background: #f5f5f5;
+}
+html.one body .ui-switch .thumb {
+  left: 5px;
+  top: 5px;
+  width: 12px;
+  height: 12px;
+  background: #5d5d5d;
+  box-shadow: none;
+}
+html.one body .ui-switch.on .track {
+  background: var(--o-theme);
+}
+html.one body .ui-switch.on .thumb {
+  background: #ffffff;
+  transform: translateX(28px);
+}

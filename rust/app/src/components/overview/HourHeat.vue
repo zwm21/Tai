@@ -10,9 +10,9 @@
 // A past day without records collapses into one dashed "无记录" bar; future days are outlined.
 import { computed, ref, watchEffect } from "vue";
 import { t } from "../../i18n";
-import { dateText } from "../../i18n/fmt";
+import { dateText, hourNum, hourRange, onDay } from "../../i18n/fmt";
 import { useSize } from "./useSize";
-import { hideTip, hourRange, quantileLevels, showTip, textPx, tip, tipAppRow, tipRow, tipSub, tipTitle } from "../../lib/charts";
+import { hideTip, quantileLevels, showTip, textPx, tip, tipAppRow, tipRow, tipSub, tipTitle } from "../../lib/charts";
 import { durShort } from "./fmt";
 import { topAppsAt } from "./load";
 
@@ -23,7 +23,7 @@ const props = defineProps<{
   /** rows × 24 seconds (bucket rows: per-day average); null = future row */
   values: (number[] | null)[];
   highlight?: number | null;
-  /** row labels (default: "12/14 一" from `days`) and the label column width (default 40) */
+  /** row labels (default: "12/14 一" from `days`, every row is a day then) and the label column width (default 40) */
   labels?: string[];
   labelW?: number;
   /** tooltip body under the title + 时长 row (default: the hour's top apps, fetched lazily per hour) */
@@ -94,7 +94,8 @@ watchEffect(() => {
   if (!h) return;
   const day = props.days[h.r];
   const v = grid.value[h.r]?.[h.c] ?? 0;
-  const head = tip(tipTitle(`${props.titles[h.r] ?? day} · ${hourRange(h.c)}`), tipRow(`var(--heat-${Math.max(1, level.value(v))})`, props.valueLabel ?? t("common.duration"), v > 0 ? durShort(v) : t("chart.noneDay")));
+  const at = props.labels ? hourRange(h.c) : onDay(h.c, hourRange(h.c));
+  const head = tip(tipTitle(`${props.titles[h.r] ?? day} · ${at}`), tipRow(`var(--heat-${Math.max(1, level.value(v))})`, props.valueLabel ?? t("common.duration"), v > 0 ? durShort(v) : t("chart.noneDay")));
   let tail = "";
   if (v > 0 && props.tipOf) {
     tail = props.tipOf(h.r, h.c);
@@ -146,7 +147,7 @@ function onClick(ev: MouseEvent, r: number, c: number) {
       </template>
       <span />
       <span class="ticks">
-        <span v-for="c in 24" :key="c">{{ (c - 1) % 6 === 0 ? c - 1 : "" }}</span>
+        <span v-for="c in 24" :key="c">{{ (c - 1) % 6 === 0 ? hourNum(c - 1) : "" }}</span>
       </span>
       <span />
     </div>

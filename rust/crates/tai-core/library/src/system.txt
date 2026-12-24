@@ -1,0 +1,470 @@
+# 系统工具 / System & tools. How a line is read: README.md in the folder above.
+
+[system.os apps]
+explorer | 文件资源管理器
+# Windows
+SystemSettings; ImmersiveControlPanel; control; SystemPropertiesAdvanced; rundll32; dllhost; msiexec; msinfo32; dxdiag; regedit; perfmon; resmon
+taskschd; services; cleanmgr; dfrgui; WerFault; consent; CredentialUIBroker; LogonUI; WinStore.App; WindowsStore; StoreDesktopExtension; PickerHost
+FileCoAuth; SecHealthUI; SecurityHealthSystray; MSASCui; WindowsSecurity; Widgets; WidgetService; WidgetBoard; GameBarPresenceWriter
+Microsoft.Windows.Photos_settings; msconfig; mstsc_cfg; hh; HelpPane; winver; charmap; fontview; osk; Magnify; Narrator; VoiceAccess; SpeechRuntime
+sndvol; mblctr; displayswitch; PrintDialog; SnippingTool_settings; CompPkgSrv; TextInputHost; ctfmon; ChsIME; ChtIME; JpnIME; InputPersonalization
+sihost; RuntimeBroker; smartscreen; UserOOBEBroker; SystemSettingsBroker; WindowsUpdate; wuauclt; MusNotifyIcon; Defrag; verclsid; optionalfeatures
+netplwiz; PerfWatson2; WWAHost; ShellHost; quickassist_settings; FirstLogonAnim; XboxGameCallableUI; PeopleExperienceHost; Win32WebViewHost
+mspaint_settings
+| LiveCaptions; Optional Features
+# Security and PC managers
+360Safe; 360sd; 360tray; ZhuDongFangYu; 360leakfixer; SoftMgr; 360SoftMgr; SoftManager; 360zip_mgr; 360TS; QHSafeMain; QHActiveDefense; QQPCMgr
+QQPCTray; QQPCSoftMgr; QQPCRTP; QQPCMgr_*; HipsMain; HipsTray; HipsDaemon; usysdiag; wsctrlsvc; huorong; kxetray; kxemain; KSafe; ksafetray
+kismain_db; RavMonD; RsTray; RsMain; BaiduSd; 2345SafeTray; 2345MPCSafe; 2345SoftMgr; KVMonXP; LenovoPcManager; LenovoPcManagerService; LenovoVantage
+LenovoTray; lenovo_tray; LenovoAppStore; LenovoNow; PCManager_hw; MateBookService; HwPCManager; HONORPCManager; XiaomiPCManager; MiPCManager
+MSPCManager; Microsoft.PCManager; ComputerZ; ComputerZ_CN; ComputerZTray; ludashi; DriverGenius; DTLSoft; DriveTheLife; DrvCeo; 360DrvMgr; Avast
+AvastUI; AVGUI; Avira; Avira.Systray; Avira.Spotlight.UI.Application; bdagent; seccenter; Bitdefender; egui; ekrn; ESET; ecmd; avp; avpui; Kaspersky
+ksde; mbam; MBAMService; mcui; McUICnt; McAfee; mcafee-security; McAfeeSecurity; NortonSecurity; NortonUI; Norton; Symantec; ccSvcHst; SymCorpUI
+SophosUI; TrendMicro; uiWinMgr; uiSeAgnt; PccNTMon; F-Secure; fshoster32; PSUAMain; Comodo; cistray; Webroot; WRSA; HitmanPro; hmpalert; AdwCleaner
+RogueKiller; SpybotSD2; SDScan; ZoneAlarm; zatray; TinyWall; simplewall; portmaster-app; NetLimiter_sys; CheckPoint; CrowdStrike; CSFalcon; SentinelUI
+360EntClient; TQClient; QAXClient; EDR; UniAccess; LeagView; IP-guard; CDGRegedit
+| 360安全卫士; 360杀毒; 腾讯电脑管家; 火绒; 火绒安全; 金山毒霸; 猎豹; 瑞星; 百度卫士; 百度杀毒; 2345安全卫士; 江民; 联想电脑管家; Lenovo Vantage; 华为电脑管家; PCManager; 荣耀电脑管家; 小米电脑管家; 微软电脑管家
+| Microsoft PC Manager; 鲁大师; 驱动精灵; 驱动人生; 驱动总裁; 360驱动大师; Malwarebytes; Sophos UI; Sophos Home; SUPERAntiSpyware; GlassWire; Portmaster; 奇安信; 天擎; 360天擎
+| 深信服EDR; 亚信安全; 北信源; 联软; 绿盾; 天锐绿盾; 亿赛通
+Vantage; Panda; cis | | ask
+# Hardware and maintenance
+procexp64; procexp; Procmon; procmon64; autoruns; Autoruns64; tcpview; tcpview64; vmmap; RAMMap; RAMMap64; Winobj; ProcessHacker; SystemInformer
+ProcessLassoLauncher; cpuz; cpuz_x64; cpuz_x32; GPU-Z; GPU-Z.*; HWiNFO64; HWiNFO32; HWMonitor_x64; HWMonitorPro; Speccy; Speccy64; aida64; Core Temp
+OpenHardwareMonitor; LibreHardwareMonitor; SpeedFan; ThrottleStop; XTU; Cinebench; Geekbench 6; geekbench; 3DMark; PCMark10; PCMark; UserBenchmark
+FurMark; FurMark_GUI; prime95; OCCT; MemTest; MemTestPro; CrystalDiskInfo64; DiskInfo64; DiskInfo32; DiskInfo64S; DiskMark64; DiskMark64S; DiskMark32
+AS SSD Benchmark; HDTune; HDSentinel; SamsungMagician; Dashboard_wd; IntelMAS; BurnInTest; PassMark; PerformanceTest64; BatteryInfoView
+BlueScreenView; WhoCrashed; tbtool; Tubatool; hardwaredog; AlphaPackPlus; TrafficMonitor; nvcplui; nvcontainer; nvidiaInspector
+nvidiaProfileInspector; RadeonSoftware; AMDRSServ; AMDRSSrcExt; amdow; CNEXT_amd; IntelGraphicsExperience; IGCC; igfxCUIServiceN
+IntelGraphicsSoftware; DSATray; Display Driver Uninstaller; ArmouryCrate.UserSessionHelper; ArmourySwAgent; asus_framework; GHelper; MyASUS
+AsusMyASUS; LightingService; DragonCenter; MSI.CentralServer; NahimicSvc; OMENCommandCenter; OmenCommandCenterBackground; HP.HPX; DellSupportAssist
+SupportAssist; SupportAssistAgent; Dell.D3.WinSvc; AWCC; AlienFX; AlienwareCommandCenter; NitroSense; PredatorSense; ACCStd; ControlCenter3
+GigabyteControlCenter; iCUE; Corsair.Service; OpenRGB; RazerAppEngine; LGHUB; lghub_agent; LCore; LogiOptionsPlus; logitechg_discord; SetPoint
+SteelSeriesGGClient; NGENUITY; ROCCAT; via-nativia; Keychron; WootilityV4; wootility; RK; qmk_toolbox; XboxAccessories; FanControl; FanControl.GUI
+TranslucentTB; RealtekAudioControl; RtkAudUService64; RAVCpl64; RtkNGUI64; EarTrumpet; BluetoothView; WacomCenterUI; WacomDesktopCenter; PenTablet
+TabletDriver; HuionTablet; OpenTabletDriver.UX.Wpf; XPPenTablet; ugee; GaomonTablet; HPSmart; HP.Smart; CNMNSST2; SCANUTILITY; BrStMonW
+ControlCenter4
+| ProcessLasso; CPU-Z; gpuz; TechPowerUp GPU-Z; HWiNFO; HWMonitor; CoreTemp; Geekbench 5; CrystalDiskInfo; CrystalDiskMark; HDTunePro; HD Sentinel
+| SeaTools; Samsung Magician; WD Dashboard; Crucial Storage Executive; Kingston SSD Manager; BatteryMon; 图吧工具箱; 入梦工具箱; 卡硬工具箱; 硬件狗狗; NVIDIA App
+| NVIDIA GeForce Experience; NVIDIA Control Panel; NVIDIA Share; NVIDIA Overlay; Intel Graphics Command Center; Intel Driver & Support Assistant; DDU
+| ArmouryCrate; MSI Center; HP Support Assistant; Acer Care Center; RGBFusion; NZXT CAM; SignalRgb; Razer Synapse 3; Razer Synapse; Razer Central
+| Razer Chroma; LogiOptions; Logi Options+; SteelSeriesGG; SteelSeriesEngine; HyperX NGENUITY; QMK Toolbox; 雷柏; 达尔优; 狼蛛; Xbox Accessories; Fan Control
+| Argus Monitor; AudioRelay; Wacom_Tablet; HP Smart; EPSON Scan; Epson Event Manager; Canon IJ Scan Utility; Printer Status
+everest; ATTO; Victoria; GCC; VIA; Vial; Brother | Aura | ask
+# Clean-up, setup and recovery
+CCleaner; ccleaner64; BleachBit; WiseCare365; WiseRegCleaner; ASCTray; IObit; WashAndGo; TuneUp; Dism++x64; Dism++x86; pcmaster; WindowsMaster
+WinaeroTweaker; UltimateWindowsTweaker; OOSU10; geek; RevoUnin; RevoUninPro; IObitUninstaler; BCUninstaller; HiBitUninstaller-Portable; DriverBooster
+SDI_x64; SDIO_x64; Rapr; UniGetUI; WingetUI; winget; scoop; choco; PatchMyPC; Ninite; WePE; EasyU; rufus; rufus-*; Ventoy2Disk; VentoyGUI; Etcher
+UltraISO; UNetbootin; YUMI; Win32DiskImager; MediaCreationTool; MediaCreationTool*; NTLite; WinNTSetup; WinNTSetup_x64; DiskGenius; PartAssist; AOMEI
+Backupper; partitionwizard; epmui; ParagonHFS; gparted; TrueImage; TrueImageLauncher; ReflectUI; reflectbin; Veeam; Veeam.EndPoint.Tray; BackupMainUI
+Ghost32; Ghost64; Clonezilla; SSD-Z; SpaceSniffer; WizTree; WizTree64; WinDirStat; TreeSizeFree; TreeSize; Defraggler; Defraggler64; Auslogics
+DiskDefrag; UltraDefrag; UltimateDefrag; PrimoCache; ImDisk; RamDisk; recuva64; recuva; DRW; DRWUI; Recoverit; testdisk_win; photorec_win
+qphotorec_win; EasyRecovery; drfone; Tenorshare; ReiBoot; UltData; 4uKey; PassFab; iMyFone; KMSAuto; KMS_VL_ALL; HEU_KMS_Activator
+| Wise Care 365; WiseDiskCleaner; Advanced SystemCare; Glary Utilities; AVG TuneUp; Ashampoo WinOptimizer; Dism++; 软媒魔方; 魔方; WinUtil; Winaero Tweaker
+| O&O ShutUp10; ShutUp10; Geek Uninstaller; Revo Uninstaller; RevoUninstallerPro; IObitUninstaller; Bulk Crap Uninstaller; Uninstall Tool
+| HiBit Uninstaller; Your Uninstaller; Total Uninstall; Ashampoo UnInstaller; Driver Booster; Snappy Driver Installer; Driver Easy; Double Driver
+| DriverStoreExplorer; ChocolateyGUI; Patch My PC; 腾讯软件中心; 联想软件商店; 应用商店; 小白一键重装; 小白一键重装系统; 老毛桃; 大白菜; 微PE; 优启通; Ventoy; balenaEtcher
+| Windows11InstallationAssistant; 分区助手; Partition Assistant; AOMEI Backupper; 傲梅; 傲梅轻松备份; MiniTool Partition Wizard; EaseUS Partition Master
+| Acronis True Image; Macrium Reflect; Hasleo Backup Suite; FolderSize; O&O Defrag; EaseUS Data Recovery Wizard; 易我数据恢复; 易我分区大师; 万兴恢复专家; 嗨格式数据恢复大师
+rstudio; rstudio64 | R-Studio | need r-tools/r-tt/data recovery
+| Disk Drill; 迷你兔数据恢复; 金山数据恢复; 转转数据恢复; 数据蛙; 互盾数据恢复; Wondershare Dr.Fone; 激活工具; HEU KMS Activator
+ASC; Optimizer; Tu; SUMo; epm; Reflect; DD; Stellar | Integrator; MAS | ask
+7ztm; 7tsp; adexplorer; adinsight; accessenum; autologon; autoruns64a; appgroup; batteryicon; batterycare; batterymode; bitsmanager; bloatynosy; ooapb
+ooregedt; c_cleaner_plus; centertaskbar; cmwtat_digital_edition; compactgui; crapfixer; devicecleanup; dfcontrol; disk-butler; diskcheckup
+diskcheckup64; diskbench; dism++arm64
+| custom resolution utility; O&O AppBuster; O&O RegEditor; C盘强力清理工具; Dependency Walker; Defender Control
+diskinfo64a; diskinfo32a; diskinfoa64a; diskinfo64k; diskinfo32k; diskinfo32s; diskinfoa64s; diskinfoa64k; diskinfoa64; diskmark32s; diskmarka64s
+diskmarka64; diskmark64a; diskmark32a; diskmarka64a; dismtools; driveck; energystar; energystarx; exhyperv; easywsl; efibooteditor; fab_x64; fcleaner
+filesystemanalyzer; firemin; fixspooler; flashtester; fluentcleaner.classic; fluenttaskscheduler; flyby11; flyoobe; flyo
+| easy service optimizer; Firewall App Blocker; DISMTools
+freemove; gimagex; gimagex_x64; gnwinfo; gsmartcontrol; gtweak; guiformat; hddllf; hddrawcopy; hibitstartupmanager-portable; hibitsysinfo-portable
+hideul; homedale; hotkeydetective; iiscrypto; imageusb; intelligent standby list cleaner islc; isocreator; folder2iso; imgdrive; imgdrivelite
+kcleaner; kbootopt; ksoftmgr; leomoon cpu-v; letrecovery
+| foldersizes; hibit startup manager; hibit system information; HDD LLF Low Level Format Tool; HDD Raw Copy Tool; NWinfo GUI; 金山开机加速; 金山软件管理
+lightc; lili usb creator; mangodisk; meinplatz; minimal.firewall; mooinfo; msedgeredirect; msklc; msrt; msert; multibootusb; mediawriter; multidrive
+mycomputermanager; mycomputermanager-x64; neohtop; newfiletime_x64; nirlauncher; nsudolg; nvcleanstall; ocat; office tool plus; ofgb
+openclosedriveeject; optimizerduck; patchcleaner; patheditor; pci-z; pinkbin; polseditx64; privacyeraser; privacyeraser64; privatewin10; privazer
+privacy.sexy; privatezilla; processko; pydebloatx
+| Privacy Eraser; Minimal Firewall; Fedora Media Writer; NVCleanstall; Microsoft Safety Scanner; Microsoft Keyboard Layout Creator
+quickcpu; rapidee; ratool; readysunvalley; reducememory; regedix; registryfinder; registryexplorer; regshot; regworkshop; totalreg; regjump; reicon
+reicon_x64; remove-edge; remove-edgeonly; remove-edge_gui; ridnacs; roguecleaner; rpi-imager; runastool; ryzentuner; ryzen controller; rammon64
+sandboxdiff; sd card formatter; sdio; sidebardiagnostics; sideslide; shadowexplorerportable; sharpapp; simplednscrypt; sophiapp; spaceradar
+squirreldisk
+| Remove Empty Directories; Raspberry PI Imager; Registry Workshop; Registry Finder; Snappy Driver Installer Origin; 流氓软件克星; Sophia Script
+storeat; storeat_x64; sysgau; sysspec; taskexplorer; thisiswin11; thumbcache_viewer; thumbs_viewer; tileiconifier; tiny11builder; tidyos; tmx64
+ucheck_portable64; ucheck_portable32; uefitool; usbdriveinfo; usbimager; usbtreeview; usb image tool; uwd; validrive; ventoyplugson_x64; ventoyvlnk
+ventoy2disk_x64; vhdmanager; vhdmanager_x64; vivetool_gui; w10privacy; w11classicmenu; waumanager; whynotwin11; whynotwin11_x86; wififilter
+wififilter_x64; wincontig
+| UCheck; USB Device Tree Viewer; Universal Watermark Disabler; ViVeTool GUI; SysGauge; VentoyPlugson; Windows 11 Classic Context Menu
+windowscleaner; windows11manager; windows11contextmenumanager; windowsspyblocker; winfi; winhance; winisodl; winmemorycleaner; winmute; winobjex64
+winosinfo; winscript; winsetview; wintogo; wintousb; winfrgui; wub; wub_x64; wumgr; wsmc; xd-antispy; yumi-exfat; yumi-uefi; zadig; zyperwin++
+tubawinui3; 图吧工具箱winui3; 图吧工具箱winui3兼容版
+| 图吧工具箱WinUI3; Windows Update Blocker; WTG Assistant; WhoShitsOnMyC; Windows 11 Manager
+mactray; macwiz; icarosconfig; lreditor; processthreadsview; allthreadsview; advancedrun; alternatestreamview; msi-kombustor-x64; geekbench_gui
+peerblock; tcp_ip_manager; dnsjumper; netpnc; hostsx; hostsfileeditor; hedit; hedit_x64; switchhosts; fastgithub.ui; fastgithub; dev-sidecar
+fetch-github-hosts; ghips
+| nsudo; MacType; MacType Tray; MacType Wizard; Locale Emulator; Locale Remulator Editor; Hosts Editor; BlueLife Hosts Editor; HostsMan
+adobegenp; jetbra-crack; winrar-keygen-gui; lky_officetools; mocreak; idm_pro_tool; fl-studiopather
+| Adobe GenP; IDMProTool
+dmt | | need optimizer (hellzerg)/hellzerg/samsung/dual monitor
+compactor; depends; kudu; red2; snitch | | ask
+
+[system.os sites]
+support.microsoft.com answers.microsoft.com account.microsoft.com account.live.com login.live.com login.microsoftonline.com microsoft.com!
+windows.com! apps.microsoft.com store.microsoft.com update.microsoft.com catalog.update.microsoft.com uupdump.net msdn.itellyou.cn next.itellyou.cn
+itellyou.cn hellowindows.cn sysin.org sysin.cn techbench.betaworld.cn tenforums.com elevenforum.com bleepingcomputer.com wilderssecurity.com kafan.cn
+bbs.kafan.cn huorong.cn 360.cn! 360.com! 360totalsecurity.com weishi.360.cn guanjia.qq.com ijinshan.com duba.net rising.com.cn kaspersky.com
+kaspersky.com.cn avast.com avg.com avira.com bitdefender.com eset.com norton.com mcafee.com malwarebytes.com qianxin.com sangfor.com.cn ludashi.com
+drivergenius.com 160.com drivethelife.com driverscloud.com nvidia.com! nvidia.cn! amd.com intel.com intel.cn msi.com msi.cn gigabyte.com gigabyte.cn
+realtek.com station-drivers.com guru3d.com techpowerup.com cpuid.com hwinfo.com userbenchmark.com cpubenchmark.net passmark.com notebookcheck.net
+tplogin.cn tplinkwifi.net melogin.cn tendawifi.com miwifi.com router.asus.com routerlogin.net falogin.cn leike.cc phicomm.me p.to massgrave.dev
+appleid.apple.com account.apple.com support.apple.com discussions.apple.com discussionschinese.apple.com checkcoverage.apple.com iforgot.apple.com
+getsupport.apple.com beta.apple.com support.google.com accounts.google.com! myaccount.google.com myactivity.google.com security.google.com
+admin.google.com contacts.google.com groups.google.com takeout.google.com policies.google.com android.com account.xiaomi.com i.mi.com
+id1.cloud.huawei.com id5.cloud.huawei.com cloud.huawei.com cloud.vivo.com.cn cloud.oppo.com cloud.heytap.com support.hp.com support.dell.com
+pcsupport.lenovo.com support.lenovo.com think.lenovo.com.cn newsupport.lenovo.com.cn iknow.lenovo.com.cn rog.asus.com acer.com acer.com.cn epson.com
+epson.com.cn epson.jp brother.com brother.co.jp support.brother.com xerox.com ricoh.com kyoceradocumentsolutions.com canon.com.cn ij.start.canon
+cweb.canon.jp usa.canon.com hpsmart.com 123.hp.com steelseries.com corsair.com logitechg.com logitechg.com.cn hyperx.com asrock.com colorful.cn
+galax.com zotac.com pny.com sapphiretech.com powercolor.com evga.com nzxt.com coolermaster.com thermaltake.com deepcool.com noctua.at bequiet.com
+kingston.com crucial.com wd.com westerndigital.com seagate.com sandisk.com wagnardsoft.com sordum.org winaero.com deskmodder.de askvg.com
+thewindowsclub.com forums.tomshardware.com forums.guru3d.com overclock.net linustechtips.com pcbeta.com bbs.pcbeta.com ventoy.net rufus.ie
+etcher.balena.io hirensbootcd.org aomeitech.com easeus.com diskgenius.cn diskgenius.com partitionwizard.com macrium.com acronis.com veeam.com
+ccleaner.com iobit.com revouninstaller.com wisecleaner.com wisecleaner.com.cn auslogics.com ashampoo.com glarysoft.com driverpack.io drp.su
+trendmicro.com sophos.com home.sophos.com f-secure.com webroot.com pandasecurity.com drweb.com drweb.ru gdata.de comodo.com zonealarm.com adguard.com
+ublockorigin.com emsisoft.com hitmanpro.com superantispyware.com lemon.qq.com signup.live.com account.samsung.com idmsa.apple.com
+adssettings.google.com i4.cn
+
+[system.files apps]
+# Cloud drives
+quark_cloud_drive; 阿里云盘小白羊版; BaiduPCS-Go; baidupcs; PanDownload; SpeedPan; mcloud; LenovoPersonalCloud; fangcloud; Gokuai; oatos; Filez; Degoo; Filen
+Jottacloud; Tresorit; SpiderOak; SpiderOakONE; Egnyte; EgnyteDrive; ShareFile; HiDrive; MagentaCLOUD; YandexDisk2
+| 迅雷云盘; 115网盘PC; 小飞机网盘; 网盘直链下载助手; 速盘; 移动云盘; 天翼网盘; 联想个人云; Lenovo Personal Cloud; 联想企业网盘; Lenovo Box; 亿方云; 够快云库; 燕麦云; 360亿方云; 巴别鸟; 联想FileZ; 群晖Drive
+| QNAP Qsync; TeraBox; Internxt; Internxt Drive; Citrix Files; Amazon Photos; Google Photos Backup; Yandex.Disk
+Thunder; ThunderX; XLLiveUD; ThunderPlatform; XLServicePlatform; XMP_dl | 迅雷
+# Downloads
+IEMonitor; ABDownloadManager; JDownloader; EagleGet; AriaNg Native; FlashGet; BitComet_x64; qbittorrent; uTorrent; uTorrentPro; BitTorrent
+transmission-qt; BiglyBT; Azureus; PicoTorrent; WebTorrent; easyMule; Soulseek; SoulseekQt; Nicotine+; FrostWire; LimeWire; RaiDrive.Service.x64
+yt-dlp-gui; Allavsoft; BiliDown; BBDownGUI; downkyi; res-downloader; N_m3u8DL-CLI-SimpleG; N_m3u8DL-RE; ClipGrab; HTTrack; WinHTTrack
+| InternetDownloadManager; Free Download Manager; Motrix Next; Neat Download Manager; AB Download Manager; Xtreme Download Manager; JDownloader2
+| Ant Download Manager; Persepolis; 比特彗星; BitComet; RaiDrive; 比特球云盘; Internet Download Accelerator; 唧唧Down; jijidown; youtube-dl-gui
+| Stacher; 4K Video Downloader; 4K Video Downloader+; 4kvideodownloaderplus; Tartube; VideoDownloader; 哔哩下载姬; 哔哩哔哩视频下载器; 爱享素材下载器
+| Offline Explorer; Teleport Pro; WebCopy; cyotek-webcopy
+IDMan; Motrix; NeatDM; Gopeed; abdm; uGet; aria2c; AriaNg; Tixati; tixati_*; Vuze; PikPak; eMule; eMule-*; aMule; yt-dlp; BBDown
+fdm; NDM; Imfile; XDM; xdm-app; AntDM; deluge; VeryCD; Downie; FLVCD; m3u8; Lulu | IDM; Varia; 快车; 电驴; 唧唧; 硕鼠 | need idm/tonec/internet download/fdm/free download/softdeluxe/motrix/neat/gopeed/ab /abdm/imfile/xdm/xtreme/jd/appwork/eagle/ant/uget/persepolis/aria/varia/flash/快车/彗星/comet/bit/torrent/transmission/deluge/tixati/bigly/vuze/azureus/pico/pikpak/mule/电驴/cd/soulseek/nicotine/frost/lime/raidrive/openboxlab/比特/accelerator/唧/jiji/yt/youtube/stacher/4k/downie/tartube/parabolic/allav/video/硕鼠/flv/bb/bili/哔/down/res/素材/m3u8/lulu/clip/httrack/offline/teleport/metaproducts/copy
+# Cloud drives and backup
+baidunetdisk; BaiduNetdiskUnite; baidunetdiskhost; BaiduYunGuanjia; BaiduYunDetect; aDrive; xbyyunpan; QuarkCloudDrive; eCloud; Cloud189; Weiyun
+WeiyunDisk; Nutstore; NutstoreClient; NutstoreLib; 115chrome; 115br; 123pan; ctfile; OneDrive; OneDriveStandaloneUpdater; Microsoft.SharePoint
+GoogleDriveFS; googledrivesync; Dropbox; iCloudDrive; iCloudHome; iCloudServices; iCloudPhotos; BoxDrive; MEGAsync; pCloud; Backblaze; bzbui; Koofr
+Icedrive; ProtonDrive; Nextcloud; ownCloud; seafile-applet; Syncthing; SyncTrayzor; syncthingtray; SynologyDrive; cloud-drive-ui; cloud-drive-daemon
+SynologyPhotos; DSAssistant; Qsync; Qfinder; QfinderPro; ZSpace; fnOS; CloudDrive; CloudDrive.UI; Alist; AlistHelper; OpenList; rclone; RcloneBrowser
+NetDrive; MultCloud; Resilio-Sync; FreeFileSync; FreeFileSync_x64; RealTimeSync; GoodSync; SyncBackFree; SyncBackPro; SyncToy; Duplicati.GUI.TrayIcon
+Kopia; KopiaUI; Vorta; FileHistory; fhmanagew
+| 百度网盘; 阿里云盘; AliyunDrive; 小白羊网盘; 夸克网盘; 天翼云盘; 和彩云; 中国移动云盘; 沃家云盘; 联通云盘; 腾讯微云; 微云; 腾讯微云同步助手; 坚果云; 115 chrome; 115浏览器; 115电脑版; 115生活; 115网盘; 123云盘; 蓝奏云
+| 蓝奏云管理; 城通网盘; 光鸭云盘; UC网盘; Google Drive; iCloud; Box Sync; IDrive; Proton Drive; Seafile; Synology Assistant; Synology Drive Client; Qfinder Pro
+| UGREEN NAS; 绿联云; 极空间; 飞牛; CloudDrive2; RcloneView; Air Explorer; Air Live Drive; Mountain Duck; Resilio Sync; SyncBack; Duplicati
+| Everyday Auto Backup; 移动硬盘; 文件同步
+115; Box; Sync | | ask
+# Archives
+NanaZip; NanaZip.Modern.FileManager; NanaZip.Modern; WINZIP64; WINZIP32; Bandizip; Bandizip.x64; 360ZipHelper; 2345Pic_zip; KuaiZip; BreeZip; kwinzip
+ZipExtractor; UniExtract
+| 360压缩; 2345好压; 小黑压缩; Ashampoo ZIP; 金山压缩; WPS压缩; UniversalExtractor
+7zFM; 7zG; WinRAR; UnRAR; 360zip; HaoZip; PeaZip; peazip_*; ALZip | WinZip; izarc
+7z; Rar; Explzh; wpszip | 7-Zip; 好压; 快压 | need zip/rar/7-/7z/压/peazip/izarc/explzh/extract/igor/bandisoft/360
+# File tools and launchers
+TOTALCMD; TOTALCMD64; doublecmd; dopus; dopusrt; XYplorer; XYplorerFree; FilesUWP; Files.App; OneCommander; Q-Dir; Q-Dir_x64; FreeCommander; salamand
+xplorer2_64; xplorer2; xplorer2_lite; MultiCommander; RX-Explorer; RX_Explorer; Tablacus; TE64; TE32; Spacedrive; TagSpaces; FileLocator
+FileLocatorPro; AgentRansack; dnGrep; Anytxt; ATGUI; ATService; Recoll; Everything; Everything64; Listary; Wox; Flow.Launcher; uTools; Keypirinha
+keypirinha-x64; Launchy; ueli; Raycast; Huochat; huochaisearch; Rolan; Maye; Maye Lite; VStart; CLaunch; WGestures; StrokesPlus; StrokesPlus.net
+MouseInc; ClickMonitorDDC; Lively_files; ARen; ReNamer; Bulk Rename Utility; dupeguru-win64; DuplicateCleaner; czkawka; czkawka_gui; Krokiet; AntiDupl
+Visipics; LockHunter; IObitUnlocker; FastCopy; HashTab; QuickHash; HashMyFiles; Kleopatra; Picocrypt; WinCDEmu; DTLite; DTAgent; DTShellHlp; StartNBR
+BurningROM; ImgBurn; cdbxpp; burnaware; AnyBurn; CloneBD
+| TotalCommander; DoubleCommander; Directory Opus; Altap Salamander; FileVoyager; Multi Commander; ExplorerPatcher; Sigma File Manager; TagLyst; 文件管理器
+| Agent Ransack; grepWin; AnyTXT Searcher; DocFetcher; Flow Launcher; ZTools; Raycast Beta; 火柴; 音速启动; WGestures 2; Advanced Renamer; BulkRenameUtility
+| Bulk Rename Command; 拖把更名器; dupeGuru; AllDup; Duplicate Cleaner; AntiDupl.NET; TeraCopy; Ultracopier; HashCheck; VeraCrypt; AxCrypt; gpg4win
+| VirtualCloneDrive; DAEMON Tools Lite; daemon tools; CDBurnerXP; Ashampoo Burning Studio; PowerISO; InfraRecorder; 光盘刻录大师
+Files; Explorer++; Clover; Far; Rubick; Quicker; Strokes; Lucy; Unlocker; Cryptomator; Alcohol; Nero | Hash | ask
+# Phones and file sharing
+iTunesHelper; AppleDevices; i4Tools; i4Tools8; i4Tools9; iCareFone; MiShare; vivoSuite; SmartSwitchPC; SamsungFlow; NearbyShare; nearby_share
+localsend_app; LANDrop; Snapdrop; PairDrop; SHAREit; AirDroid; kdeconnect-app; kdeconnect-indicator; wandoujia; 360MobileMgr; PPHelper; MiFlash
+XiaoMiFlash; miflash_unlock; flash_tool; ApkShellext; MobileTrans; Syncios; AnyTrans; iTools4; iFunbox; iexplorer; iExplorer_phone
+| Apple Devices; iMazing; 爱思助手; 华为手机助手; HiSuite; 小米助手; MiPhoneAssistant; 小米互联服务; 小米互联; 妙享中心; vivo手机助手; vivo办公套件; O+互联; 华为分享; 荣耀分享; Smart Switch
+| Samsung Flow; Quick Share; LocalSend; Send Anywhere; 茄子快传; 奶牛快传; 文叔叔; KDE Connect; 豌豆荚; 360手机助手; 应用汇; 腾讯应用宝_phone; 91助手; PP助手; 刷机大师; 刷机精灵; 线刷宝
+| SP Flash Tool; 搞机工具箱; WSATools; Droid Transfer; dr.fone toolkit; 换机助手; Phone Transfer
+Odin3; QFIL; iTools
+OPPO; Feem; Odin; APK; dr.fone | 沙漏; 互传; 快牙; 奇兔; 解锁; 传易 | need apple/苹果/imazing/digidna/爱思/i4/沙漏/icarefone/华为/huawei/小米/xiaomi/mi/妙享/vivo/oppo/互联/互传/荣耀/honor/samsung/switch/google/quick/share/send/landrop/drop/feem/快牙/airdroid/sand/茄子/奶牛/文叔叔/kde/豌豆/wandou/360/应用/助手/pp/刷/奇兔/flash/解锁/odin/qfil/qualcomm/工具箱/apk/wsa/droid/trans/dr.fone/wondershare/syncios/换机/itools/funbox/explorer
+# Longer names that several products share
+Transmission; Parabolic | | need torrent/transmissionbt/download/nickvision
+aliyunpan; 小白羊云盘; 小白羊 boxplayer; boxplayer; lanzou-gui; 蓝奏云盘; asterlink; baidupanfilestransfers; cloudreve; go-drive; maple_file; chfsgui; ftpserver
+carotdav; onionshare; nitroshare; warpinator; sharik; riftshare; rymdport; b0pass; altersend; flyingcarpet; echosync; cryptsync
+| 小白羊网盘 BoxPlayer; CuteHttpFileServer; Maple File; OnionShare
+aria2manager; arianggui; persepolis download manager; ghost-downloader-3; flux_down; http_downloader; hydra-gui; firedm-gui; vortexdm-gui; wxdfast
+variamain; xdown; yolx; arrowdl; misterdownloadmanager; rayburst
+| HTTP Downloader; Hydra Download Manager; FluxDown; FreeRapid Downloader; Persepolis Download Manager; Ghost Downloader
+yt-dlg; ytdlp-interface; ytdownloader; ytsage; ydl-ui; youtube-dl-wpf; youtubedownloader; media-downloader; nickvision.parabolic.winui; vidbee
+videdown; mediago; m3u8d-ui; fluent-m3u8; flybird-m3u8downloader; b23downloader; bili23; badownloaderui; jijidownforwpf; 鼠鼠下载器; douzy; xhs_downloader
+wx-video-download; wechatvideodownloader; wechatvideosniffer; cctvvideodownloader; 4kvideodownloaderportable; 4kvideodownloaderplusportable
+| bilibilivideodownload; Bili23 Downloader; Bili Audio Downloader UI; Cube YouTube Downloader; 微信视频号下载器; Universal Video Downloader
+tumblthree; x-spider; scrawler; pixivutil2; pixiv omina; iwaratool; docdownloader; wechatdownload; 微信公众号文章批量下载工具; discordchatexporter
+bandcampdownloader; libreget; omniget; workshopdl; cyowcopy; kemono.downloader
+| Pixiv Omina; Kemono Downloader; WinHTTrack Website Copier
+airdc; eiskaltdc++; shareaza; tribler; amulegui; liii; ratiomaster.net; torrent-file-editor; trackereditor; transgui; torrentcheck; sabnzbd; radarr
+jacketttray; pikatorrent; bencode editor; dottorrent-gui
+| sonarr; prowlarr; lidarr; jackett; AirDC++; Transmission Remote GUI; Bittorrent Tracker Editor; LIII BitTorrent Client
+nexusfile; mucommander; cfiler; xplorer; winfile; vifm; fenrirfs; tagstudio
+| qdir; one commander; 内骨格; Tablacus Explorer; FenrirFS
+arenc; renamerportable; flut-renamer; freerenamer; minirenamer; ffrenamepro; zrenamer; editrename; subtitle renamer; acmain; filebot; filebot.launcher
+dropit; alldupportable; dupeguru-win32; clonespy; vdf.gui; duplicatesearcher.launcher; mediatrace; fsi_ok
+| attributechanger; 菲菲更名宝贝; FileBot; Video Duplicate Finder; Find.Same.Images.OK
+fastfind; winfindr; textlocator; opensearcher; lertaro.app; astrogrep; baregrep; grepwin_portable; wizfile; wizfile64; fluentsearch; ultrasearch
+| Fluent Search; UltraSearch; Lertaro
+unison-gui; backrest; restic-browser; vykar-gui; choeazycopy; robocopygw; richcopy; richcopy64; hbr; mozbackup; fbackup; rclone-manager; rcui
+hyperbackupexplorer
+| kopia-ui; urbackupclient; Synology Hyper Backup Explorer; Hekasoft Backup and Restore; Rclone UI; Robocopy GUI; Choeazycopy
+freearc; pakka; exeinfope; innoextractor; innounpack; zip2dir; bandizip.a64; ezunlock; filelight; linuxreader64; linuxreader; hfsexplorer; dmde; iobit-undelete
+dvdisaster; dangerzone; cppcryptfs; sirikali; sshfs-win manager; slunkcrypt-gui; steganographiergui; filefriend; bctextencoder
+| DiskInternals Linux Reader; 隐写者; DMDE; HFSExplorer
+fileoptimizer64; fileoptimizer32; filee; flyingmouse format; fileconverter; ipfs desktop; simpletransfer desktop; idescriptor; apps2samsung
+linkandroid; nectarlink-desktop; blobsaver; symlinker; foldermonitor; snap2html
+| file converter; FileOptimizer; 飞鼠格式; IPFS Desktop; Simple Transfer; Ente Photos; NectarLink
+uvd | | need universal video downloader/deluge-torrent/bittorrent
+doublekiller; picgo; piclist | PicGo; PicList
+piko; hfs; webd; frd; bifrost; monolith; arke; koffee; bart; ente | fman | ask
+antidupl.net.winforms; picocrypt-ng
+
+[system.files sites]
+lanzoup.com pan.baidu.com yun.baidu.com aliyundrive.com alipan.com pan.quark.cn drive.uc.cn pan.xunlei.com xunlei.com 115.com 115cdn.com 123pan.com
+123pan.cn 123684.com 123865.com lanzou.com lanzoui.com lanzoux.com lanzouw.com lanzoub.com lanzouy.com lanzouu.com lanzouo.com lanzouj.com lanzouk.com
+lanzoum.com lanzouq.com lanzout.com lanzouv.com lanzouh.com lanzoue.com lanzouf.com lanzoug.com lanzn.com ctfile.com jianguoyun.com weiyun.com
+share.weiyun.com cloud.189.cn yun.139.com caiyun.139.com pan.wo.cn yunpan.com yunpan.cn yunpan.360.cn cowtransfer.com wenshushu.cn wss.cn wss.ink
+musetransfer.com tmp.link airportal.cn transfer.sh wetransfer.com send-anywhere.com pairdrop.net snapdrop.net localsend.org drive.google.com
+onedrive.live.com 1drv.ms sharepoint.com sharepoint.cn dropbox.com icloud.com icloud.com.cn box.com app.box.com mega.nz mega.io pcloud.com
+mediafire.com terabox.com 1024terabox.com terabox.app 4shared.com zippyshare.com rapidgator.net uploaded.net katfile.com nitroflare.com turbobit.net
+1fichier.com gofile.io pixeldrain.com krakenfiles.com workupload.com file.io catbox.moe filen.io internxt.com drive.proton.me koofr.eu mypikpak.com
+mypikpak.net pikpak.com nextcloud.com seafile.com syncthing.net synology.com synology.cn quickconnect.to quickconnect.cn qnap.com qnap.com.cn
+myqnapcloud.com ugnas.com zspace.cn fnnas.com alist.nn.ci alistgo.com oplist.org oplist.org.cn softonic.com download.cnet.com filehippo.com
+softpedia.com majorgeeks.com portableapps.com alternativeto.net fosshub.com ninite.com chocolatey.org community.chocolatey.org scoop.sh winget.run
+winstall.app apkpure.com apkmirror.com apkcombo.com uptodown.com aptoide.com f-droid.org play.google.com apps.apple.com chromewebstore.google.com
+addons.mozilla.org microsoftedge.microsoft.com crxsoso.com crx4chrome.com extfans.com greasyfork.org userscript.zone tampermonkey.net openuserjs.org
+onlinedown.net pc6.com crsky.com downza.cn duote.com pchome.net xiazaiba.com xiazai.zol.com.cn soft.360.cn pc.qq.com s.pcmgr.qq.com softmgr.qq.com
+sj.qq.com lestore.lenovo.com 423down.com carrotchou.blog 32r.com ddooo.com greenxf.com xitongzhijia.net xitongcheng.com cr173.com onlinedown.com
+mydown.com zhutix.com zhutix.net deskcity.org wandoujia.com apkgk.com pp.cn ghxi.com ypojie.com sleazyfork.org 423down.net haxmac.cc getintopc.com
+filecr.com crackingpatching.com nsaneforums.com taiwebs.com karanpc.com macked.app xclient.info macwk.com macwk.cn appstorrent.ru cmacked.com
+diakov.net lrepacks.net rsload.net liteapks.com apkmody.io modyolo.com happymod.com an1.com rexdl.com 4mirai.com downloadly.ir soft98.ir
+p30download.ir yasdl.com lunaticfiles.com pesktop.com audioz.download ssstik.io snaptik.app savefrom.net en.savefrom.net y2mate.com y2mate.nu ytmp3.nu
+ytmp3.cc ytmp3.as yt1s.com yt5s.com loader.to onlinevideoconverter.com snapsave.app fdown.net snapinsta.app snapinsta.to igram.world fastdl.app
+indown.io sssinstagram.com storiesig.info anonyig.com twitsave.com ssstwitter.com twittervideodownloader.com cobalt.tools musicaldown.com tikmate.app
+tikwm.com downsub.com greenvideo.cc snapany.com iiilab.com bilibili.iiilab.com youtube-dl.org jdownloader.org internetdownloadmanager.com
+freedownloadmanager.org aria2.github.io qbittorrent.org utorrent.com bittorrent.com transmissionbt.com deluge-torrent.org 1024tera.com teraboxapp.com
+freeterabox.com teraboxlink.com terasharelink.com nephobox.com uptobox.com ddownload.com k2s.cc keep2share.cc fileboom.me tezfiles.com filejoker.net
+hitfile.net alfafile.net filefactory.com depositfiles.com dfiles.eu mexa.sh fikper.com rg.to clicknupload.click dailyuploads.net userscloud.com
+mega4upload.net filespace.com uploadhaven.com megaup.net buzzheavier.com datanodes.to vikingfile.com send.cm sendspace.com sendgb.com transfernow.net
+fromsmash.com filemail.com swisstransfer.com we.tl transferxl.com wormhole.app file.pizza sharedrop.io toffeeshare.com filebin.net litter.catbox.moe
+files.catbox.moe real-debrid.com alldebrid.com premiumize.me debrid-link.com offcloud.com put.io app.put.io seedr.cc cloud.mail.ru disk.yandex.ru
+disk.yandex.com yadi.sk magentacloud.de icedrive.net sync.com cp.sync.com tresorit.com idrive.com backblaze.com secure.backblaze.com carbonite.com
+wasabi.com degoo.com jumpshare.com photos.google.com photos.app.goo.gl one.google.com 123912.com feijipan.com ilanzou.com eyun.baidu.com
+photo.baidu.com drive-m.quark.cn fast.uc.cn yun.uc.cn find.synology.com filehorse.com snapfiles.com nirsoft.net oldversion.com apkpure.net apkdone.com
+androidfilehost.com app.mi.com appgallery.huawei.com galaxystore.samsung.com rustore.ru cafebazaar.ir myket.ir farsroid.com chrome.google.com
+addons.opera.com scriptcat.org userstyles.org userstyles.world yxssp.com jokerps.com foxirj.com drive.usercontent.google.com fetchv.net
+downloadhelper.net hilldisk.com share.feijipan.com snapvid.net saveclip.app fdownloader.net fastvideosave.net tiktokio.com imagetwist.com
+dy.kukutool.com kukutool.com 4pda.to apkvision.org 5play.org platinmods.com vidmateapp.com snaptube.com appagg.com apkaward.com sfile.co
+
+[system.util apps]
+# Windows accessories
+CalculatorApp; Calculator; calc; win32calc; Microsoft.WindowsAlarms; ScreenClippingHost; ScreenSketch; SnippingTool; SoundRec
+Microsoft.WindowsSoundRecorder; PeopleApp; Microsoft.Photos; Photos; PhotosApp; PhotosService; dllhost_photo; WindowsCamera; Video.UI_util; FileViewer
+3DViewer; Print3D; View3D; StickyNotes_util; WhatsNew.Store; GetHelp; GetStarted; Microsoft.GetHelp; FeedbackHub; PilotshubApp; Clipchamp_util
+Microsoft.Whiteboard; MicrosoftWhiteboard; Whiteboard; WindowsPhotoViewer
+| PhotoViewer
+Camera; Tips | Time | ask
+# Screenshots and image viewers
+Snipaste; PixPin; ShareX; Greenshot; FSCapture; FSViewer; PicPick; Flameshot; HyperSnap; HprSnap8; Monosnap; Gyazo_util; Skitch; Shottr
+ScreenCapture_util; QuickLook; i_view64; i_view32; XnView; xnviewmp; ImageGlass; nomacs; JPEGView; qView; qimgv; 2345PicViewer; KanKan; BeeView
+PicView; Pictus; Picasa3; PhotoQt; FluentView; 7Photos; Eagle_view; MassiGra; Honeyview_util
+| Lightshot; FastStone Capture; FastStone Image Viewer; 截图; IrfanView; 2345看图王; 2345Pic; 看图王; 美图看看; 蜂蜜浏览器; 蜂蜜看图; Picasa; WildBit Viewer; 万能看图王
+| 爱奇艺万能联播看图; 光速看图; 小黄鸟看图
+Snipping | Seer | ask
+# Desktop helpers and passwords
+Ditto; CopyQ; PasteEx; Clipdiary; EcoPaste; ClipboardFusion; 1Clipboard; AutoHotkey64; AutoHotkey32; AutoHotkeyU64; AutoHotkeyU32; AutoHotkeyUX
+AutoIt3; QMScript; qmacro; MouseController; PowerToys; PowerToys.Settings; PowerToys.PowerLauncher; PowerToys.FancyZones; PowerToys.ColorPickerUI
+PowerToys.PowerOCR; PowerToys.Peek.UI; Microsoft.CmdPal.UI; PowerToys.*; espansod; Beeftext; PhraseExpress; Karabiner; SharpKeys; KeyTweak; keyviz
+Carnac; ZoomIt; ZoomIt64; EpicPen; gInk; ppInk; Rainmeter; wallpaper32; wallpaper64; wallpaperservice32; ui32; Lively.UI.WinUI; livelywpf; N0vaDesktop
+kwallpaper; HuoYing; ffwallpaper; FlyingFire; BingWallpaperApp; DynamicTheme; DeskGo; DesktopMgr64; DesktopMgr; Coodesker; 360DesktopLite
+360DesktopLite64; Fences; FencesMenu; Stardock; Start11; Start11Config; StartIsBackCfg; StartAllBackCfg; StartMenu; ObjectDock; ObjectDock64
+RocketDock; WinStep; MyDockFinder; Dock_64; mydock; TaskbarX; TaskbarXI; RoundedTB; SmartTaskbar; TranslucentFlyouts; 7+ Taskbar Tweaker
+ExplorerBlurMica; MicaForEveryone; MicaForEveryone.App; WindowBlinds; CursorFX; komorebi; glazewm; workspacer; FancyWM; AquaSnap.Daemon; MaxTo
+WindowGrid; DeskPins; OnTopReplica; LightBulb; Twinkle Tray; ClickMonitorDDC_7_2; CareUEyes; EyeLeo; Stretchly; Workrave; AutoDarkModeApp
+AutoDarkModeSvc; caffeine64; DontSleep_x64; ShutDown; PowerOff; DesktopClock; ClockX; DesktopDigitalClock; FluentClock; Clock64; TimeLeft
+NetSpeedMonitor; NetTraffic; BitMeter; KeePass; KeePassXC; Bitwarden; NordPass; Enpass; ProtonPass; Authy; WinAuth; yubikey; pwsafe; KeeWeb; Buttercup
+| ClipClip; Beaver Notes; 剪贴板; AutoHotkey; 按键精灵; MacroRecorder; 鼠标连点器; 连点器; Espanso; TextExpander; Kanata; Epic Pen; 屏幕画笔; Wallpaper Engine; 人工桌面; 元气壁纸
+CrosshairX; Desktop_Mate; DesktopMate; SoundVolumeView; Groupy; Groupy2; DeskScapes; WindowFX; DesktopGoose; Desktop Goose | Desktop Mate; Crosshair X
+| 元气桌面; 小鸟壁纸; 火萤; 火萤酱; 飞火动态壁纸; 飞火壁纸; Bing Wallpaper; 腾讯桌面整理; 腾讯桌面整理独立版; 酷呆桌面; 小智桌面; 360桌面助手; 360小鸟壁纸; 360画报; StartIsBack; StartAllBack; OpenShell
+| ClassicShell; Windhawk; DisplayFusion; DisplayFusion Settings; Actual Multiple Monitors; Actual Window Manager; UltraMon; Dual Monitor Tools; bug.n
+| AquaSnap; TurboTop; Always On Top; twinkle-tray; Monitorian; 护眼宝; 护眼卫士; Auto Dark Mode; Caffeine; Don't Sleep; Wise Auto Shutdown; 定时关机; NirCmd
+| T-Clock; ElevenClock; 倒计时; Snap Timer; Free Alarm Clock; XMeters; 流氓软件; DUMeter; 1Password; LastPass; Dashlane; RoboForm; keeperpasswordmanager
+| Proton Pass; Authy Desktop; ente_auth; Yubico Authenticator; PasswordSafe; 密码管家; Password Depot
+Lively; Nexus; Divvy; flux; Iris; Hourglass; Keeper; 2FAS; authenticator | | ask
+# Input methods
+SogouCloud; SogouImeBroker; SGTool; sgutil64; SogouPY; SogouComMgr; SogouPinyin; SGWangzai; SGBizLauncher; QQPYCloud; QQPinyin; QQPYConfig
+QQPYUserCenter; BaiduPinyin; bdpinyinhelper; iFlyInput; iFlyIME; iFlyVoice; WeType; wetype_*; DoubaoIme; 2345Pinyin; PalmInputService; PalmInput
+WeaselServer; WeaselDeployer; WeaselSetup; wbpy; freewb; wnwb; GooglePinyin; GooglePinyinDaemon; GoogleIMEJaConverter; GoogleJapaneseInput; Mozc
+mozc_tool; ATOK; Wispr; Voibe; VoiceInk; natspeak; Handy; CapsWriter
+| 搜狗输入法; QQ拼音; QQ输入法; 百度输入法; 讯飞输入法; 微信输入法; 豆包输入法; 2345拼音; 2345输入法; 手心输入法; 小狼毫; 五笔; 搜狗五笔; 极点五笔; 万能五笔; 王码五笔; 百度五笔; 小鹤音形; 小小输入法; 谷歌拼音; Typeless; Wispr Flow
+| Superwhisper; 闪电说; 智谱AI输入法; 秒言; 语音输入; Dragon NaturallySpeaking; 微软拼音
+Rime; yong; Dragon | | ask
+# Aids for sight, hearing and hands
+nvda_slave; NVDA_noUIAccess; ZoomText; ZoomTextAT; Fusion_aisquared; Dolphin_supernova; Window-Eyes; Sunlogin_reader; ZDSRMain
+Balabolka
+SunshineReader; YDReader; Tobii.EyeX.Interaction; EyeMouse; CameraMouse; Click-N-Type; OptiKey; OptiKeyPro; OptiKeyMouse; OptiKeyChat; Clicker8
+Boardmaker; NaturalReader; Read&Write; ReadAndWrite; Kurzweil; magnixi; nvda_uiAccess
+| System Access; 争渡读屏; 阳光读屏; 永德读屏; 晨光读屏; 保益悦听; 点明安全; Tobii Experience; Tobii Dynavox; Communicator 5; Camera Mouse; Precision Gaze Mouse
+| Hot Virtual Keyboard; Free Virtual Keyboard; Clicker 8; Immersive Reader; ClaroRead; Seeing AI; 搜狗听写; Live Transcribe; Virtual Magnifying Glass
+nvda; jfw; zdsr; ZDSRUI
+JAWS; talon; Grid; Tobii; FreeVK; Dasher; Magic; Sttng | Zt; 永德; 点明; Grid 3; 天坦 | need nvda/access/jaws/freedom/vispero/zoom/ai squared/nova/dolphin/eyes/争渡/zdsr/读屏/阳光/永德/晨光/保益/点明/talon/smartbox/tobii/dynavox/communicator/eye/camera/gaze/click/virtual/keyboard/optikey/dasher/crick/board/grid/natural/immersive/claro/read/texthelp/kurzweil/seeing/天坦/听写/transcribe/magni/glass/talon voice
+# Time tools
+tai-app_util; WorkTile_util; StayFree; FocusMe; Freedom_blocker; SelfControl; TomatoClock; Pomodoro
+| Screen Time; Cold Turkey Blocker; Cold Turkey; 番茄土豆_util; 番茄钟; Pomotroid; Focus Booster; Pomatez; 屏幕使用时间
+Tai_1x; YAPA | Tai; Freedom; YAPA2 | need tai/stay/screen/cold/focus/freedom/self/番茄/tomato/pomo/yapa/catch/waka/屏幕
+# Parental control
+WpcMon; Qustodio; QustodioApp | Microsoft Family Safety; Kaspersky Safe Kids; Norton Family
+# Longer names that several products share
+Catchme | | need mouse/keyboard
+SuperNova | | need dolphin computer/screen reader/magnifi
+altsnap; altdrag; alttaber; altbacktick; autohidedesktopicons; autohidemousecursor; autothememode; bluegauge; bluetoothlebatterymonitor; catime
+capslockindicator; classicvolumemixer; clickpaste; clickshow; clipkeep; clipboardx; quickclipboard; quickclipboard_portable; syncclipboard; pastebar
+tiez-app; unic-desktop; winpaste-app; zpaste
+| TieZ; UniClipboard; WinPaste
+contextmenumanager; contextmenumanager.net.4.0; contextmenumanagerplus; context-menu-manager; ecmenu; ecmenu_x64; customrp; dreamscene2; droppoint
+dwmblurglass; easytidy; esearch; e-search; everythingtoolbar.launcher; exifcleaner; exifglass; extractnow
+| Easy Context Menu; EverythingToolbar
+fadetop; falconxsettings; flyhk; folderpainter; folderpainter_x64; foldermarker; freeshooter; geekdesk; gopher360; hotkeyp; imtip; iograph; jcpicker
+jwno; keycastow; keyecho; keyfreeze; keyboardchatterblocker; keymousego; keyhac; ksnip; kalmuri
+| huntandpeck; just color picker
+lightscreen; lintalist; litemonitor; maxlauncher; maye nano; memreduct; mousejiggler; mousegesturel; mykeymap; modernflyouts; nohboard; nosleep
+novideo_srgb; openlogi; qkeymapper; pasteintofile; peekdesktop; pinwin; pointofix; pointerstick; pixwit
+| nilesoft shell; Novideo sRGB
+quickaccesspopup; quicktextpaste_p; quicktextpaste_x64_p; rbtray; regiontoshare; resizer2; retrobar; rectanglewin; rusty-twinkle-tray; sc_starter
+seelen-ui; setuna; showkeyboard; smartsystemmenu; smartcontextmenu; sniplite; snowair; snowshot; snow_shot; airsnip; soundswitch; systemtraymenu
+| SETUNA2; Snow Shot; QuickTextPaste
+switcheroo; tacky-borders; taskbarpopup; taskbarx configurator; textify; texteditoranywhere; theaeroclock; tinytask; topnotify; touchcursor; traymond
+traychrome; trayweather; trayy; verycapture; volume2; vitrite; vibrancegui; windowtop; windowsvirtualdesktophelper; windynamicdesktop; window-switcher
+wizmouse; winexit; xmousebuttoncontrol; yasb; yasocut; zebar; zerolaunch-rs; zmk-studio
+| Volume²; ZeroLaunch
+windows-terminal-quake; wtq; xsnip; 3rvx; actus-app; audioswitcher; audio router; autocursorlock; autoscreenshot; blankandsecure; boosterx
+browserpicker; clavier; dnok; dukto; easy cat timer; experienceindexok; ismylcdok; ismyhdok; quickviewer; picturecleaner
+| windowsterminalquake; desktopnoteok; Audio Router
+authme; authpass; openotp; proton-authenticator; pass-winmenu; quicksfv; rapidcrc; myhash64; hashcalc; pshashw; pwtech
+yubikey-personalization-gui; ykman-gui; keyguard; steam desktop authenticator; digicertutil
+| Proton Authenticator; Password Tech; YubiKey Manager; YubiKey Personalization Tool; MyHash
+speedcrunch; qalculate-gtk; qalculate-qt; free42binary; free42decimal; plus42binary; plus42decimal; preccalc; calctus; babelmap; unicodia; crosspaste
+clip_share; copicseal; freecolorpicker; colorcop; instanteyedropper; oneloupe; wnr; pinny notes; papertodo; floral-notepaper
+| Free42; Plus42; Precise Calculator
+imagesearch; 3dfixmanager; displaycal; colorcontrol; colorveil; sunsetscreen; win10_brightnessslider; monitorswitchergui
+openfreebuds; airpodsdesktop; quickbuds; betterjoyforcemu; 8bitdo ultimate software v2; onboardmemorymanager; lenovo legion toolkit; omenmon
+| monitorprofileswitcher; DisplayCAL; BetterJoy
+bkviewer; bkviewer.pro; jarkviewer; cpix; flysee; vii3; voidimageviewer; ppic; leafview; minimalimageviewer; quick-picture-viewer; vieas; imagine64
+imaginea64; diffractor64; diffractor32; tacentview; castle-image-viewer; cactusviewer; beeref
+| void Image Viewer; Pineapple Pictures; Diffractor; BeeRef
+wubilex; wubidicteditor; 深蓝词库转换; capswriter-offline-client; capswriter-offline-server; openwhispr; murmure; xiaochao; littletips; 图压; screenoff; swoff
+winoff; superf4; xkill; runany; 1keyrun; xrun; flashpad; copy++; clnch
+| WubiLex; 五笔码表助手; 五笔助手; CapsWriter-Offline; AMP WinOFF
+shell; autoclicker | opautoclicker | need nilesoft/auto clicker/opautoclicker
+skiv |
+kando; mahou; hasher; clippi; stickies; oculante; vibing | | ask
+drawpen; markeron; zoomit64a; pip-tool | 希沃批注
+
+[system.util sites]
+freedomscientific.com vispero.com nvaccess.org nvda-project.org nvdacn.com zdsr.net zdsr.cn sunshine-reader.cn cabp.com.cn tatans.net siaa.org.cn
+nuance.com talonvoice.com naturalreaders.com readspeaker.com voicedream.com texthelp.com speechify.com balabolka.site claroread.com
+dolphincomputeraccess.com yourdolphin.com zoomtext.com tobii.com tobiidynavox.com bemyeyes.com aiaccess.cn time.is tool.browser.qq.com uutool.cn
+toolwa.com tool.oschina.net 67tool.com 60tool.com tooltt.com easyicon.net? calculator.net calculatorsoup.com omnicalculator.com rapidtables.com
+unitconverters.net convertunits.com xe.com x-rates.com random.org wheelofnames.com timer.guru stopwatch.online online-stopwatch.com pomofocus.io
+studywithme.io pinetools.com qr-code-generator.com cli.im caoliao.com qrcode-monkey.com bitly.com tinyurl.com dwz.cn passwords.google.com
+1password.com my.1password.com bitwarden.com vault.bitwarden.com lastpass.com dashlane.com keepassxc.org keepass.info enpass.io nordpass.com
+haveibeenpwned.com temp.sh pastebin.com paste.ubuntu.com ghostbin.com privatebin.net rentry.co justpaste.it ip138.com ip.cn family.microsoft.com
+families.google.com familylink.google.com qustodio.com inchcalculator.com unixtimestamp.com epochconverter.com time.gov vclock.com pass.proton.me
+passbolt.com roboform.com keepersecurity.com authy.com gchq.github.io tinywow.com 123apps.com online-video-cutter.com mp3cut.net freeconvert.com
+online-convert.com convertcase.net wordcounter.net lingojam.com yaytext.com emojipedia.org getemoji.com symbl.cc unicode-table.com coolsymbol.com
+i2ocr.com onlineocr.net newocr.com imagetotext.info snipaste.com pixpin.cn getsharex.com prnt.sc app.prntscr.com listary.com voidtools.com
+getquicker.net autohotkey.com rainmeter.net 4kwallpapers.com alphacoders.com wall.alphacoders.com wallpapercave.com desktophut.com moewalls.com
+pinyin.sogou.com srf.xunfei.cn rime.im goqr.me the-qrcode-generator.com me-qr.com rebrandly.com cutt.ly is.gd ow.ly shorturl.at t.ly 2fa.live
+ezgif.com 2fa.show iamwawa.cn emojicombos.com emojidb.org myinstants.com bit.ly ouo.io ouo.press zedge.net image.pi7.org pdf.pi7.org
+calculator.apps.chrome meiguodizhi.com justpaste.id
+
+[system.remote apps]
+# Company network access
+CorpLink; aTrustXtunnel; EnUES; UniSASE; EnlinkClient; Enlink; EagleCloud; EaglecloudClient; DataCloak; dacsVPN; TrustAccess; iOA; iOATray; iOABiz
+AliLang; AliEntSafe; WeAccess; Zscaler; ZSATray; ZSATunnel; Netskope; stAgentUI; PanPUA; Appgate; Island; nsload; Pritunl; Headscale; ExpressConnect
+eduVPN; AnyLink; TunnelBlick; WatchGuard; wgsslvpnc; scgui; SecuExtender; AzureVpn
+| 飞连; Feilian; 零信任客户端; 易安联; 亿格云; 亿格云枢; 数影; 数影办公空间; 指掌易; 派拉软件; 竹云; 深信服零信任; 奇安信零信任; 腾讯iOA; 阿里郎; 华为办公; 字节飞连; nsclient; Prisma Access; Prisma Browser
+| Cato Client; Perimeter 81; Harmony SASE; Appgate SDP; Citrix Secure Access; Akamai EAA; Netmaker; Firezone; OpenVPN GUI; Sophos Connect
+| Barracuda VPN Client; Zyxel SecuExtender; AWS VPN Client; Azure VPN Client
+# Remote control and shared screens
+SunloginClient; SunloginRemote; AweSun; AweSunRemote; ToDesk; ToDesk_Service; TeamViewer; TeamViewer_Desktop; AnyDesk; AnyDesk-*; RustDesk; rustdesk-*
+Splashtop; strwinclt; SRServer; UURemote; GameViewer; GameViewerServer; Moonlight; parsecd; mstsc; msrdc; msrdcw; RdClient.Windows; Windows365
+RemoteDesktopCompanion; QuickAssist; vncviewer; tvnviewer; RealVNC; winvnc; nxplayer; nxplayer.bin; Radmin; DameWare; LogMeIn; LMIGuardianSvc
+GoToMyPC; ScreenConnect.WindowsClient; ScreenConnect; Ammyy; AA_v3; AeroAdmin; DWAgent; DWService; rutview; rutserv; RemotePC; HopToDesk; Getscreen
+Unlink; OrayVPN; PgyVisitor; PgyVPN; HskDDNS; phtunnel; Deskflow; MouseWithoutBorders; PowerToys.MouseWithoutBorders; spacedesk; spacedeskViewer
+superDisplay; LetsView; ApowerMirror; LeboCast; lebo; AirServer; 5KPlayer_mirror; LonelyScreen; Vysor; QtScrcpy; Escrcpy; ScrcpyHub; Vectir
+RemoteServerWin; Citrix; CDViewer; wfica32; SelfService; CitrixWorkspaceApp; vmware-view; horizon-client; HorizonClient; WorkspacesClient; workspaces
+AccessClient; Workspace_hw; wuying; aliyunwuying; CtyunClouddeskUniversal; clouddesk; aDesk; VDIClient; SangforVDI
+| 向日葵; 向日葵远程控制; 贝锐向日葵; SplashtopBusiness; UU远程; 网易UU远程; Parsec; Steam Link; Microsoft Remote Desktop; Windows App; VNC Viewer; TightVNC; UltraVNC
+| NoMachine; Radmin Viewer; ConnectWise Control; Supremo; Zoho Assist; ISL Light; Remote Utilities; Iperius Remote; 无界趣连; 无界趣连2.0; 灰鸽子; 网络人; 腾讯会议Rooms
+| 连连控; 贝锐蒲公英; 蒲公英; 花生壳; Synergy 3; InputLeap; Mouse without Borders; ShareMouse; Lan Mouse; Duet Display; 幕享; 投屏; 乐播投屏; reflector4; 华为多屏协同
+| Unified Remote; Citrix Workspace; VMware Horizon Client; Omnissa Horizon Client; Amazon WorkSpaces; 华为云桌面; 无影; 无影云电脑; 天翼云电脑; 移动云电脑; 联通云电脑; 深信服桌面云
+| 锐捷云桌面; 云桌面; 青椒云桌面; 腾讯云桌面; Shadow PC
+sunshine; Barrier; Synergy; Duet; Reflector; Receiver; Shadow | | ask
+# VPN, proxies and network sign-in
+SangforCSClient; EasyConnect; ECAgent; aTrust; aTrustTray; aTrustAgent; aTrustCore; SangforPromote; vpnui; vpnagent; csc_ui; vpnclient; FortiClient
+FortiTray; FortiSSLVPNclient; GlobalProtect; PanGPA; PanGPS; PulseSecure; NetExtender; NEGui; SonicWall; TrGUI; tracsrvwrapper; f5fpclientW; Juniper
+dsNetworkConnect; SecoClient; UniVPN; iNodeClient; iNode; iNodeMon; TopSAP; VONE; TrustAgent; OpenVPN; openvpn-gui; OpenVPNConnect; tailscale-ipn
+Tailscale; tailscaled; zerotier_desktop_ui; ZeroTier; netbird; netbird-ui; hamachi-2-ui; RvRvpnGui; RvControlSvc; n2n; easytier-gui; SoftEther
+vpncmgr; vpncmgr_x64; vpnsmgr; NordVPN-service; expressvpn-client; ProtonVPN.Client; Dashboard_cg; pia-client; mullvad; HotspotShield; hsscp; hide.me
+PureVPN; VyprVPN; Astrill; LetsVPN; kuailian; Psiphon; psiphon3; warp-svc; Hiddify; HiddifyNext; Clash for Windows; clash-verge; Clash Verge
+Clash Nyanpasu; ClashN; Clash.Mini; mihomo; Clash Party; FlClash; FlClashX; v2rayN; v2rayN-*; v2ray; sing-box; SFW; GUI.for.Clash; GUI.for.SingBox
+GUI.for.Cores; Nekoray; nekobox; nekobox_core; Karing; Shadowsocks; ShadowsocksR; ShadowsocksR-dotnet4.0; ShadowsocksR-dotnet2.0; Qv2ray; Netch; SSTap
+SocksCap64; Proxifier; ProxyCap; pcapui; Quantumult; Trojan-Qt5; Outline-Client; WinXray; wxray; frpc; frps; frpc-desktop; SakuraLauncher; natapp
+ngrok; cpolar; OpenFrpLauncher; ChmlFrp; NATCross; RuijieSupplicant; 8021x; DrClient; drcom; DrMain; DrUpdate; Srun; SRun3000; rasphone; NetKeeper
+ESurfingClient
+| Cisco AnyConnect; Cisco Secure Client; Pulse Secure; Ivanti Secure Access Client; Check Point VPN; F5 VPN; BIG-IP Edge Client; iNode Client; H3C iNode
+| 天融信; 奇安信VPN; 零信任; OpenVPN Connect; wireguard; ZeroTier One; Twingate; hamachi; LogMeIn Hamachi; Radmin VPN; EasyTier; EasyTierGUI; NordVPN; ExpressVPN
+| Surfshark; ProtonVPN; CyberGhost; Private Internet Access; Mullvad VPN; Windscribe; TunnelBear; IPVanish; Atlas VPN; 快连; 快连VPN; 蓝灯; Cloudflare WARP
+| Cloudflare One; clash-verge-rev; clash-nyanpasu; ClashParty; mihomo-party; Outline Manager; Geph; FRP; SakuraFrpLauncher; 校园网; 锐捷; Ruijie Supplicant
+| 锐捷认证; 深澜; 宽带连接; 闪讯; 天翼校园; 天翼宽带; 联通宽带
+Pulse; Lantern; Sparkle; xray; Throne; Surge; trojan; Stash; Tor | clash; Outline | ask
+# Virtual machines
+vmware; vmplayer; vmware-vmx; vmware-kvm; vmware-tray; VirtualBox; VirtualBoxVM; VBoxSDL; vmconnect; qemu-system-x86_64; qemu-system-x86_64w
+qemu-system-i386; qemu-system-aarch64; QtEmu; prl_client_app; prlclient; vpc; VirtualPC; Hyper-V; vSphereClient; VpxClient; virt-viewer; remote-viewer
+WindowsSandbox; WindowsSandboxClient; WindowsSandboxRemoteSession; SandMan; SbieCtrl; Start_sbie; SandboxieDcomLaunch; DefenderDaemon; ShadowDefender
+DFServ; FrzState2k; PCem; 86Box; multipassd; multipass.gui; multipass; Vagrant; WinApps
+| VMware Workstation; Parallels Desktop; Virtual PC; Sandboxie; Sandboxie-Plus; Shadow Defender; 影子系统; Deep Freeze; 冰点还原
+Parallels; Turbo; UTM | | ask
+VirtualDesktop.Streamer; Virtual_Desktop; VirtualDesktop.Server | Virtual Desktop Streamer
+anyportal; bettbox; clashcross; clashmi; clash auto; clashwarden; clashxw64; clashxw32; clash-multiplatform; clashdotnet; clashweb; clashy; husi; incy
+lvory; oblivion-desktop; quincy-client-gui; singcast; stelliberty; swell proxy; ssrr-windows; brooklite; proxybridge; proxinjector; sheas-cealer
+snishaper; sniproxy; accesser; goodbyedpi; greentunnel; defyxvpn; i2psvc; i2pd; i2p-zero; ztm; cow-taskbar
+| koala-clash; flyclash; Clash .NET; ClashXW; SSRR; COW; Clash Mi
+awl-tray; goodlink; frpmgr; gostctl; loophole-desktop; hypomux; vpnc; nattypetester; nattypetester-x64; nattypetester-x86; dnsserverapp; acrylicui
+| FRP Manager; Anywherelan; Technitium DNS Server; Acrylic DNS Proxy; NatTypeTester
+1remote; crossdesk; deskreen; deskreen ce; freecontrol; mobilecontrolguru; guiscrcpy; scrcpy gui; scrcpygui; scrcpy-mask; weylus; subnetdesk
+tailremote; uulan; raylink; xt800; tvnserver; rvncconnect; teamviewerqs; multidesk; woterm; x2goclient; vcxsrv; superrdp2; remoteapp tool; iapdesktop
+sn.screenbroadcaster; remotecrab
+| tigervnc; ultraviewer; RealVNC Connect Viewer; TeamViewer QuickSupport; TightVNC Server; TightVNC Viewer; XT800服务端; 协通800个人版
+portable-virtualbox; vmservicetray; vhui; vhusbdwin; mobalivecd; windows95; macintosh.js; vagrant manager
+| VirtualHere Client; VirtualHere USB Server; QEMU
+brook; terminals | | ask
+fcast-receiver; fcast-sender; macast-debug | AirServerUniversal; AirParrot 3; 必捷投屏
+macast |  | ask
+
+[system.remote sites]
+sunlogin.oray.com oray.com todesk.com teamviewer.com teamviewer.cn login.teamviewer.com anydesk.com anydesk.com.cn rustdesk.com splashtop.com
+splashtop.cn realvnc.com tightvnc.com nomachine.com parsec.app uuyc.163.com logmein.com gotomypc.com screenconnect.com connectwise.com getscreen.me
+remotedesktop.google.com windows365.microsoft.com client.wvd.microsoft.com windows.cloud.microsoft guacamole.apache.org citrix.com cloud.com
+omnissa.com wuying.aliyun.com nordvpn.com expressvpn.com surfshark.com protonvpn.com mullvad.net privateinternetaccess.com cyberghostvpn.com
+windscribe.com tunnelbear.com purevpn.com ipvanish.com astrill.com tailscale.com login.tailscale.com zerotier.com my.zerotier.com wireguard.com
+openvpn.net netbird.io twingate.com vpngate.net softether.org ngrok.com natfrp.com cpolar.com natapp.cn openfrp.net frp.top torproject.org psiphon.ca
+getlantern.org letsvpn.world virtualbox.org parallels.com sandboxie-plus.com qemu.org vmware.com ikuuu.one justmysocks.net justmysocks6.net
+clashverge.dev shadowsocks.org v2fly.org xtls.github.io sing-box.sagernet.org getoutline.org nthlink.com hide.me hidemyass.com vyprvpn.com
+hotspotshield.com strongvpn.com ivpn.net airvpn.org torguard.net fastestvpn.com urban-vpn.com vpnunlimited.com browsec.com hola.org zenmate.com
+amnezia.org one.one.one.one! croxyproxy.com croxyproxy.net proxysite.com kproxy.com blockaway.net proxyium.com 4everproxy.com smartproxy.com
+oxylabs.io brightdata.com iproyal.com webshare.io dashboard.webshare.io proxy-seller.com proxy6.net kookeey.com ipfoxy.com 1024proxy.com
+proxy-cheap.com kuaidaili.com remotepc.com supremocontrol.com dwservice.net assist.zoho.com beyondtrust.com aeroadmin.com ultraviewer.net
+gameviewer.163.com hoptodesk.com meshcentral.com mac.getutm.app multipass.run support.broadcom.com ikuuu.top ikuuu.org shadow.tech

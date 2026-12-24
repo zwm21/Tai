@@ -54,7 +54,7 @@ export interface TopRow { key: string; from: string; to: string; hours: (TopCell
 export interface HourTops { rows: TopRow[]; apps: App[]; sites: WebSite[] }
 export type HourTopsKind = "app" | "site";
 export type HourTopsBucket = "day" | "week" | "month" | "quarter";
-export interface PageVisit { url: string; title: string; logTime: string; seconds: number }
+export interface PageVisit { id: number; url: string; title: string; logTime: string; seconds: number }
 export interface Summary {
   totalSeconds: number;
   appCount: number;
@@ -72,7 +72,7 @@ export interface WebSummary {
 }
 /** Tracker state. "paused" = recording paused by the user (runtime only; a restart records again). */
 /** `error`: the tracker's ticks keep failing (it keeps retrying; see the log). */
-export interface Status { state: "idle" | "tracking" | "away" | "locked" | "paused" | "error"; process: string | null }
+export interface Status { state: "idle" | "tracking" | "away" | "locked" | "paused" | "error"; process: string | null; /** An app has background time now. */ background?: boolean }
 export interface IgnoreState {
   ignored: boolean;
   byRegex: boolean;
@@ -114,8 +114,10 @@ export interface AppInfo {
   sandbox: boolean;
 }
 /** What 清空已忽略应用的记录 removes: apps with time + their seconds, sites with time + seconds (#383). */
-export interface IgnoredData { apps: number; appSeconds: number; sites: number; siteSeconds: number; urlRules: boolean }
+export interface IgnoredData { apps: number; appSeconds: number; /** Not part of `appSeconds`. */ backgroundSeconds: number; sites: number; siteSeconds: number; urlRules: boolean }
 
+/** What a database can hold beyond time per hour and day. */
+export type LegacyDetail = "titles" | "timeline" | "background";
 /** A Tai 1.x folder found on this machine (从 1.x 导入). Days are yyyy-MM-dd. */
 export interface LegacyCandidate {
   dir: string;
@@ -129,8 +131,7 @@ export interface LegacyCandidate {
   hasIcons: boolean;
   hasFavicons: boolean;
   hasConfig: boolean;
-  /** Window titles are recorded in it. */
-  hasTitles: boolean;
+  details: LegacyDetail[];
   /** A Tai.exe from this folder is running (import is refused until it exits). */
   running: boolean;
   /** The enabled 1.x autostart task starts this folder. */
@@ -139,8 +140,8 @@ export interface LegacyCandidate {
   error: string | null;
 }
 /** `state`: marker of an earlier decision; `fresh`: 2.0 has no records older than 7 days; `hasRows`: 2.0 has any
- *  records (then an import merges or replaces them); `hasTitles`: it has window titles, or rules made of them. */
-export interface LegacyStatus { state: "imported" | "dismissed" | null; fresh: boolean; hasRows: boolean; hasTitles: boolean }
+ *  records (then an import merges or replaces them); `details`: what it has, rules made of window titles count too. */
+export interface LegacyStatus { state: "imported" | "dismissed" | null; fresh: boolean; hasRows: boolean; details: LegacyDetail[] }
 export type ImportMode = "merge" | "replace";
 /** What a category file added, or would add. */
 export interface CategoryImport {
@@ -155,17 +156,122 @@ export interface CategoryImport {
   mappedSites: number;
   /** Apps and websites that were in a category before. */
   kept: number;
+  /** Of those that are in one now: Tai had sorted them into another one here. */
+  replaced: number;
 }
+/** Sorting by the category library, see tai-core `sorter.rs`. */
+export interface SortChoice {
+  set: string;
+  /** Classes with a category of their own. */
+  own: string[];
+  /** The time of sorted websites counts in app categories. */
+  countSites: boolean;
+}
+export interface SortOption { id: string; name: string; color: string }
+export interface SortOptions { sets: { id: string; name: string; categories: SortOption[] }[]; own: SortOption[] }
+/** `id` 0: it is made when something goes into it. */
+export interface SortLook { id: number; name: string; color: string; iconFile: string }
+/** The category of a target (`key`), or one that is there. */
+export interface SortGoal { key: string; category: number }
+export interface SortItem {
+  kind: CatalogKind;
+  id: number;
+  name: string;
+  /** Process name or domain. */
+  about: string;
+  iconFile: string;
+  seconds: number;
+  /** False: only a suggestion. */
+  sure: boolean;
+  class: string;
+  reason: string;
+  goal: SortGoal;
+}
+export interface SortPlan {
+  items: SortItem[];
+  targets: { key: string; app: SortLook; site: SortLook }[];
+  unknownApps: number;
+  unknownSites: number;
+}
+export interface SortPick { kind: CatalogKind; id: number; name: string; goal: SortGoal; class: string; reason: string; byHand: boolean }
+export interface SortHint { kind: CatalogKind; id: number; category: string }
+/** `batch` 0: nothing was sorted. */
+export interface Sorted { batch: number; items: number; skipped: number; categories: number }
+/** A run that can be taken back; `at` = yyyy-MM-dd HH:mm:ss, for `auto` when it began. */
+export interface SortBatch { id: number; kind: "unsorted" | "auto" | "import" | "all"; at: string; items: number }
+export interface SortUndone { kind: SortBatch["kind"]; items: number; kept: number; categories: number }
+export interface SortedBy { reason: string; byHand: boolean }
+/** 重新整理全部, see tai-core `resort.rs`. */
+export interface ResortGroup {
+  kind: CatalogKind;
+  /** `id` 0: what has no category. */
+  look: SortLook;
+  /** The new category it becomes as a whole; "" = its items go one by one. */
+  whole: string;
+  choose: boolean;
+}
+export interface ResortLine extends Omit<SortItem, "kind"> {
+  /** `share`: a website that counts in an app category. */
+  kind: CatalogKind | "share";
+  group: number;
+  from: number;
+  byHand: boolean;
+  /** The rule or folder it follows, in `owned`. */
+  follows: number | null;
+  canShare: boolean;
+}
+export interface ResortOwned {
+  what: "rule" | "folder" | "title" | "reminder";
+  group: number;
+  id: number;
+  text: string;
+  process: string;
+  minutes: number;
+  active: boolean;
+  goal: SortGoal;
+}
+export interface ResortPlan {
+  id: number;
+  choice: SortChoice;
+  groups: ResortGroup[];
+  lines: ResortLine[];
+  owned: ResortOwned[];
+  targets: SortPlan["targets"];
+  unknown: number;
+}
+/** What the user has changed, by the position in the plan. The own category as the goal = it stays. */
+export interface ResortChanges {
+  groups: Record<number, SortGoal>;
+  lines: Record<number, SortGoal>;
+  owned: Record<number, SortGoal>;
+  countSites: boolean;
+  keepEmpty: boolean;
+}
+/** What would come out; `lines` and `owned` as in the plan. */
+export interface Resolved {
+  lines: { goal: SortGoal; moves: boolean; byHand: boolean; share: boolean }[];
+  owned: { goal: SortGoal; moves: boolean; dropped: boolean }[];
+  renamed: { group: number; key: string }[];
+  removed: number[];
+  made: string[];
+  items: number;
+  seconds: number;
+}
+export interface Resorted { batch: number; items: number; skipped: number; made: number; renamed: number; removed: number }
 export interface MergeReport {
   /** App time and website time. */
   addedSeconds: number;
   addedWebSeconds: number;
+  /** Linked and background time. */
+  addedSideSeconds: number;
   addedDays: number;
   newApps: number;
   newSites: number;
   newCategories: number;
   /** Rules and folders another category here has already. */
   skippedRules: number;
+  /** Categories set by Tai that gave way to a choice by hand. */
+  replaced: number;
   /** A backup of this very database. */
   ownBackup: boolean;
   seenBefore: boolean;
@@ -194,7 +300,7 @@ export type ClearScope = { kind: "all" } | { kind: "range"; start: string; end: 
 /** Merging an app into another one: seconds of both before and of the one that stays afterwards (less than the sum when
  *  they overlap), window titles that move, and its category (0 = none) and icon afterwards. */
 export interface AppMerge { source: number; target: number; total: number; titles: number; categoryId: number; iconFile: string }
-export interface AppClear { seconds: number; linkSeconds: number; days: number }
+export interface AppClear { seconds: number; linkSeconds: number; backgroundSeconds: number; days: number }
 /** `siteIds`: the website, then its sub-domains; `subdomains`: how many of those have time. */
 export interface SiteClear { seconds: number; siteIds: number[]; subdomains: number }
 
@@ -203,9 +309,14 @@ export interface RuleHit { id: number; name: string; iconFile: string; rule: str
 export interface RulePreview { matched: number; hits: RuleHit[] }
 export interface SavedCategory { id: number; moved: number[] }
 
-/** A published version newer than the running one, and its download page (检查更新). */
-/** A newer version. `notes` = Markdown in both languages (lib/notes.ts); `told`: its dialog was open already. */
-export interface Update { version: string; url: string; notes: string; current: string; told: boolean; skipped: boolean }
+/** How this copy of Tai gets a new version: the setup, a new program for a portable copy, `scoop update`, or only the
+ *  download page. */
+export type UpdateHow = "setup" | "portable" | "scoop" | "page";
+/** A newer version. `notes` = Markdown in both languages (lib/notes.ts); `url` = its download page; `size` = bytes to
+ *  download; `told`: its dialog was open already. */
+export interface Update { version: string; url: string; notes: string; current: string; told: boolean; skipped: boolean; how: UpdateHow; size: number }
+/** 下载并更新 at work. `error`: see lib/err.ts. */
+export interface UpdateJob { version: string; phase: "downloading" | "ready" | "installing" | "failed"; done: number; total: number; error: string | null }
 
 export interface Link { Name: string; ProcessList: string[] }
 /** App and site categories are separate tables: `category` = app category, `siteCategory` = site category. */
@@ -241,6 +352,7 @@ export interface BackupStatus {
 /** The displays outside the window: the taskbar timer with its second line (this app, or all of today), the desktop
  *  panel; locked = clicks go through both. */
 export interface Live { Strip: boolean; ScreenLine: boolean; Panel: boolean; Locked: boolean }
+export interface Sorting { IsEnabled: boolean; Set: string; Own: string[]; CountSites: boolean }
 export interface Config {
   Links: Link[];
   /** New in 2.0. */
@@ -248,6 +360,8 @@ export interface Config {
   /** New in 2.0. `Folder` empty = not chosen. */
   Backup: { IsEnabled: boolean; Folder: string; EveryDays: number; KeepCount: number };
   Live: Live;
+  /** Sorting of new apps and websites, and the last choice in the dialog. `saveConfig` does not change it. */
+  Sorting: Sorting;
   General: {
     IsStartatboot: boolean;
     Theme: number;
@@ -307,8 +421,23 @@ export interface Config {
     TitleIgnoreProcessList: string[];
     /** The user was told that window titles are recorded. Never goes back to false. */
     IsTitleNoticeShown: boolean;
+    /** Record from when to when each app is used (default true), but only once IsTimelineNoticeShown is set. */
+    IsTimelineEnabled: boolean;
+    /** The day starts at this hour, 0 to 6 (lib/dayStart.ts has the one in force). Only `setDayStart` changes it. */
+    DayStartHour: number;
+    /** The user was told about it. Never goes back to false. */
+    IsTimelineNoticeShown: boolean;
+    /** Apps that are also timed while they are not in front (后台计时). */
+    BackgroundApps: BackgroundApp[];
+    /** 工作时间 of 分类, hours on the clock: 0 to 23 and 1 to 24 (lib/workHours.ts). */
+    WorkFrom: number;
+    WorkTo: number;
   };
 }
+/** `When`: while it runs, or while it plays sound. */
+export interface BackgroundApp { Process: string; When: "run" | "sound" }
+/** Background time per app and day, last day first; `apps` = every app in it, `ignored` = those the ignore list matches. */
+export interface BackDays { days: { day: string; id: number; seconds: number }[]; apps: App[]; ignored: number[] }
 
 // ------------------------------------------------------------------ Apps page catalogue (design 14 §7)
 /** "app" = 应用 tab, "site" = 网站 tab. */
@@ -353,6 +482,9 @@ export interface SiteCatalogRow {
 }
 /** 明细 feed (14 §13): one app's seconds in one clock hour. `hour` = "yyyy-MM-dd HH:00"; seconds 1..3600. */
 export interface AppHourCell { hour: string; id: number; seconds: number }
+/** One use of an app from its first to its last second: clock time as seconds since 1970, `end` = the second after the
+ *  last. `used` = the seconds really used in it. */
+export interface AppTime { id: number; start: number; end: number; used: number }
 /** Row visuals: `d30` = 30 daily seconds (oldest first, last = `end`), `hours` = 24 all-time seconds per hour of day. */
 export interface Spark { id: number; d30: number[]; hours: number[] }
 /** Ridgeline: `hours` = seconds at each hour summed over the window / `days`; `total` = seconds in the window. */
@@ -487,7 +619,10 @@ export interface ShareArgs {
   prevCutHour: number | null;
   dataEnd: string;
   monthsEnd: string;
+  hours: HourWindow | null;
 }
+/** Hours on the clock, `from` <= hour < `to`: only these count in `period` and `prev` of a catalogue. */
+export interface HourWindow { from: number; to: number }
 export interface SiteAppUsage { sites: { site: WebSite; catId: number; seconds: number }[]; browsers: { id: number; seconds: number }[] }
 /** Counts the windows of an app with this title in a category (0 = with the app). `*` = any text. */
 export interface TitleRule { id: number; process: string; pattern: string; categoryId: number }
@@ -610,6 +745,8 @@ export interface AppDetail {
   sites: WebSite[];
   /** 关联计时: seconds credited through a link group (period / all time). Never part of any total. */
   linked: { period: number; total: number };
+  /** 后台计时: it ran or played sound without being in front. In no total either, and can overlap with `linked`. */
+  backTime: { period: number; total: number };
 }
 export interface SiteMember { id: number; domain: string; secs: number }
 /** 新网页还是回头看: one column per month (10, or 9 + "period" for day / week periods; a year: its 12 months).
@@ -682,9 +819,11 @@ function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   return invoke<T>(cmd, args);
 }
 
-/** Bumped when records were deleted, apps merged or apps / websites moved to another category: numbers of past days
- *  change then, which nothing else does. Part of the key of every cache of past days (overview/load.ts). */
+/** Bumped when records were deleted, apps merged, apps / websites moved to another category or the day starts at another
+ *  hour: numbers of past days change then, which nothing else does. Part of the key of every cache of past days (overview/load.ts). */
 export const dataGen = ref(0);
+/** How many of those were new apps and websites that Tai sorted by itself while recording. */
+export const sortedGen = ref(0);
 async function change<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   const r = await call<T>(cmd, args);
   dataGen.value++;
@@ -697,9 +836,13 @@ export const api = {
   setPaused: (paused: boolean) => call<Status>("set_paused", { paused }),
   config: () => call<Config>("get_config"),
   uiLanguage: () => call<UiLanguage>("ui_language"),
-  /** Everything but `Live` and `General.CheckUpdateOnStart`. */
+  /** Everything but `Live`, `Sorting`, `General.CheckUpdateOnStart` and `Behavior.DayStartHour`. */
   saveConfig: (config: Config) => call<void>("save_config", { config }),
   setLive: (patch: Partial<Live>) => call<Live>("set_live", { patch }),
+  /** The hour the day starts at now. */
+  dayStart: () => call<number>("day_start"),
+  /** Works out all days again; returns the hour in force. Use setDayStart of lib/store. */
+  setDayStart: (hour: number) => call<number>("set_day_start", { hour }),
   reminderState: (rules: Reminder[]) => call<ReminderState>("reminder_state", { rules }),
   /** `retry`: start the extension server again first when it should run but does not. */
   info: (retry = false) => call<AppInfo>("app_info", { retry }),
@@ -790,8 +933,8 @@ export const api = {
   /** Every app ever recorded, newest `lastUsed` first. `prevCutHour` only for a live period (hours < cut of prevEnd). */
   appCatalog: (start: string, end: string, prevStart: string, prevEnd: string, prevCutHour?: number | null) =>
     call<CatalogRow[]>("app_catalog", { start, end, prevStart, prevEnd, prevCutHour: prevCutHour ?? null }),
-  siteCatalog: (start: string, end: string, prevStart: string, prevEnd: string, prevCutHour?: number | null) =>
-    call<SiteCatalogRow[]>("site_catalog", { start, end, prevStart, prevEnd, prevCutHour: prevCutHour ?? null }),
+  siteCatalog: (start: string, end: string, prevStart: string, prevEnd: string, prevCutHour?: number | null, hours?: HourWindow | null) =>
+    call<SiteCatalogRow[]>("site_catalog", { start, end, prevStart, prevEnd, prevCutHour: prevCutHour ?? null, hours: hours ?? null }),
   /** Batch for visible rows (~40 ids). Output in `ids` order. */
   catalogSparks: (kind: CatalogKind, ids: number[], end: string) => call<Spark[]>("catalog_sparks", { kind, ids, end }),
   hourProfiles: (kind: CatalogKind, ids: number[], start: string, end: string) =>
@@ -806,6 +949,10 @@ export const api = {
   /** 明细 feed, 应用 tab: every (clock hour, app) with >= 1 s in [start, end]; newest hour first, most seconds first.
    *  (网站 tab pages: insights.webHistory, paged.) */
   appHourCells: (start: string, end: string) => call<AppHourCell[]>("app_hour_cells", { start, end }),
+  /** From when to when the apps were used on a day, by start; empty when Tai kept no exact times (#243). */
+  appTimes: (day: string) => call<AppTime[]>("app_times", { day }),
+  /** Background time per app and day of the same feed; less than a minute is left out. */
+  backgroundDays: (start: string, end: string) => call<BackDays>("background_days", { start, end }),
   // ---- Detail pages (lib/detail.ts). Pass detailArgs(sel) from lib/detail.ts.
   appDetail: (appId: number, a: DetailQuery) => call<AppDetail>("app_detail", { appId, ...a }),
   siteDetail: (siteId: number, a: DetailQuery) => call<SiteDetail>("site_detail", { siteId, ...a }),
@@ -848,14 +995,16 @@ export const api = {
   clearRange: (start: string, end: string) => change<void>("clear_range", { start, end }),
   ignoredData: () => call<IgnoredData>("ignored_data"),
   clearIgnored: () => change<IgnoredData>("clear_ignored"),
-  /** The notice is on the screen: window titles are recorded from now on. Resolves with the settings. */
-  titleNoticeShown: () => call<Config>("title_notice_shown"),
+  /** The notice is on the screen: what it is about is recorded from now on. Resolves with the settings. */
+  noticeShown: () => call<Config>("notice_shown"),
   titleCount: () => call<number>("title_count"),
   appWindows: (appId: number, start: string, end: string) => call<AppWindows>("app_windows", { appId, start, end }),
   /** Its title and what belongs to it; the time of the app stays. */
   deleteWindow: (appId: number, name: string) => change<void>("delete_window", { appId, name }),
   /** Of one app, or of all. */
   clearTitles: (appId?: number) => change<void>("clear_titles", { appId }),
+  hasTimeline: () => call<boolean>("has_timeline"),
+  clearTimeline: () => change<void>("clear_timeline"),
   exportData: (dir: string, start: string, end: string) => call<string[]>("export_data", { dir, start, end }),
   /** Tab-separated text for the clipboard: a header line, then one row per app / site (`daily`: per day too). */
   usageTable: (start: string, end: string, daily: boolean) => call<string>("usage_table", { start, end, daily }),
@@ -864,7 +1013,28 @@ export const api = {
   exportCategories: (path: string) => call<void>("export_categories", { path }),
   /** `dryRun`: only count what the file would add. */
   importCategories: (path: string, dryRun: boolean) => call<CategoryImport>("import_categories", { path, dryRun }),
+
+  // ---- 分类整理 (lib/sorting.ts). The page hears of changes by `tai://changed`.
+  sortOptions: () => call<SortOptions>("sort_options"),
+  /** Writes nothing. */
+  sortPlan: (choice: SortChoice) => call<SortPlan>("sort_plan", { choice }),
+  /** What the library knows of the items without a category. */
+  sortHints: () => call<SortHint[]>("sort_hints"),
+  sortApply: (choice: SortChoice, picks: SortPick[]) => call<Sorted>("sort_apply", { choice, picks }),
+  setSorting: (enabled: boolean, choice?: SortChoice) => call<Sorting>("set_sorting", { enabled, choice: choice ?? null }),
+  /** Writes nothing. */
+  resortPlan: (choice: SortChoice) => call<ResortPlan>("resort_plan", { choice }),
+  /** Writes nothing. null: there is a newer plan. */
+  resortPreview: (plan: number, changes: ResortChanges) => call<Resolved | null>("resort_preview", { plan, changes }),
+  resortApply: (plan: number, changes: ResortChanges) => call<Resorted>("resort_apply", { plan, changes }),
+  resortClose: (plan: number) => call<void>("resort_close", { plan }),
+  sortBatches: () => call<SortBatch[]>("sort_batches"),
+  sortUndo: (batch: number) => call<SortUndone>("sort_undo", { batch }),
+  /** Why Tai has put it into its category; null when the user has. */
+  sortedBy: (kind: CatalogKind, id: number) => call<SortedBy | null>("sorted_by", { kind, id }),
+
   openPath: (path: string) => call<void>("open_path", { path }),
+  fileExists: (path: string) => call<boolean>("file_exists", { path }),
   revealInFolder: (path: string) => call<void>("reveal_in_folder", { path }),
   openUrl: (url: string) => call<void>("open_url", { url }),
   quit: () => call<void>("quit"),
@@ -874,6 +1044,15 @@ export const api = {
   knownUpdate: () => call<Update | null>("known_update"),
   updateTold: (version: string) => call<void>("update_told", { version }),
   skipUpdate: (version: string) => call<void>("skip_update", { version }),
+  updateJob: () => call<UpdateJob | null>("update_job"),
+  /** Download the newest version; `tai://update-job` tells how it goes. */
+  updateStart: () => call<void>("update_start"),
+  /** Stop the download, or forget the one that failed. */
+  updateCancel: () => call<void>("update_cancel"),
+  /** Put the downloaded version in place: Tai closes and opens again. */
+  updateInstall: () => call<void>("update_install"),
+  /** How the update went that this start of Tai comes from; told once. */
+  updateOutcome: () => call<{ ok: boolean; update: Update } | null>("update_outcome"),
   /** Whether to ask about 启动时检查更新 now; true only once. */
   askUpdateCheck: () => call<boolean>("ask_update_check"),
   /** 启动时检查更新; `saveConfig` does not change it. */

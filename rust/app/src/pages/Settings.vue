@@ -13,15 +13,17 @@ import { useRoute } from "vue-router";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { langs, t, tn } from "../i18n";
 import T from "../i18n/T";
-import { dateText } from "../i18n/fmt";
-import { api, type AppInfo, type CategoryImport, type Config } from "../lib/api";
+import { clockText, dateText, hourText } from "../i18n/fmt";
+import { api, type AppInfo, type Config } from "../lib/api";
 import { UI_MODES, simple } from "../lib/mode";
-import { state, applySkin, fail, loadCategories, saveConfig, setLive, SYSTEM_FONT, toast } from "../lib/store";
+import { state, applySkin, fail, saveConfig, setDayStart, setLive, SYSTEM_FONT, toast } from "../lib/store";
 import { applyCorners, canSquircle, CORNER } from "../lib/corners";
 import { effectiveSkin, skinFullName } from "../lib/skins";
 import { confirm, copyText } from "../lib/ui";
 import { openLegacyImport } from "../lib/legacy";
 import { backupLine, everyText, fileSize } from "../lib/backup";
+import { withDayStart } from "../lib/actions";
+import { dayStart } from "../lib/dayStart";
 import { ymd, today, addDays, dur } from "../lib/time";
 import { Button, EmptyState, IconButton, Input, SearchInput, Segmented, Select, Skeleton, Slider, Switch, type SegOption, type SelectOption } from "../components/ui";
 import { durShort } from "../lib/charts";
@@ -36,14 +38,17 @@ import SkinPicker from "../components/settings/SkinPicker.vue";
 import DateRange from "../components/settings/DateRange.vue";
 import LinkGroups from "../components/settings/LinkGroups.vue";
 import SettingsGlance from "../components/settings/SettingsGlance.vue";
+import BackgroundApps from "../components/settings/BackgroundApps.vue";
 import ReminderRules from "../components/settings/ReminderRules.vue";
 import RuleStats from "../components/settings/RuleStats.vue";
+import SortSection from "../components/settings/SortSection.vue";
 import UsageHistory from "../components/settings/UsageHistory.vue";
 import RangeBars from "../components/settings/RangeBars.vue";
 import CardTrend from "../components/settings/CardTrend.vue";
+import { importCategoryFile } from "../components/settings/categoryFile";
 import { startPages, statusName, themeName } from "../components/settings/names";
 import { reloadUsage, sliceDays, useUsage } from "../components/settings/usage";
-import { checkNow, openUpdate, setUpdateCheck, updateNews } from "../lib/update";
+import { checkNow, installUpdate, openUpdate, setUpdateCheck, updateNews } from "../lib/update";
 import { QUERY_KEY, VIS_KEY } from "../components/settings/context";
 import { useWindowWidth } from "../components/apps/useWindowWidth";
 
@@ -162,6 +167,8 @@ const range = (n: number): SelectOption<number>[] => Array.from({ length: n }, (
 const FREQ = range(10); // C# GeneralModel Options "1..10" (stored as index 0–9)
 const MORE = range(30);
 const awayMinutes = computed<SelectOption<number>[]>(() => [1, 3, 5, 10, 15, 30].map((n) => ({ value: n, label: t("common.nMin", { n }) })));
+const dayStarts = computed<SelectOption<number>[]>(() => [0, 1, 2, 3, 4, 5, 6].map((h) => ({ value: h, label: clockText(h) })));
+const pickDayStart = (h: string | number | null) => setDayStart(Number(h)).then(() => void reloadUsage());
 
 const ZOOMS: SegOption<number>[] = [100, 110, 125].map((v) => ({ value: v, label: `${v}%` }));
 const uiModes = computed<SegOption[]>(() => UI_MODES.map((v) => ({ value: v, label: t(`mode.${v}`) })));
@@ -276,6 +283,7 @@ const SECTIONS = [
   { id: "overview", icon: "home" },
   { id: "web", icon: "globe" },
   { id: "behavior", icon: "eyeoff" },
+  { id: "sort", icon: "layers" },
   { id: "reminders", icon: "bell" },
   { id: "links", icon: "link" },
   { id: "data", icon: "database" },
@@ -293,6 +301,7 @@ const SECTION_ACCENT: Record<SectionId, string> = {
   overview: "var(--chart-1)",
   web: "var(--web)",
   behavior: "var(--chart-3)",
+  sort: "var(--chart-1)",
   reminders: "var(--chart-6)",
   links: "var(--chart-4)",
   data: "var(--chart-2)",
@@ -320,6 +329,7 @@ const indexDetail = computed<Partial<Record<SectionId, { t: string; c?: string; 
             : { t: t("set.srv.off"), c: "var(--destructive)", dot: true }
         : { t: "…" },
     behavior: { t: String(b.IgnoreProcessList.length + b.IgnoreURLList.length) },
+    sort: { t: t(state.config?.Sorting?.IsEnabled ? "set.idx.on" : "set.idx.off") },
     reminders: { t: String(c.Reminders.filter((r) => r.Enabled).length) },
     links: { t: c.Links.length ? `${liveLinks.value}/${c.Links.length}` : "0" },
     data: c.Backup.IsEnabled && state.backup?.error ? { t: t("set.idx.backupFailed"), c: "var(--destructive)", dot: true } : undefined,
@@ -379,11 +389,11 @@ function attachScroll() {
 }
 async function jumpToHash() {
   const h = (route.hash || "").replace(/^#/, "");
-  // One row, not a section: from the notice about window titles.
-  if (h === "titles") {
+  // One row, not a section: from the notice about what is recorded.
+  if (h === "titles" || h === "timeline") {
     query.value = "";
     await nextTick();
-    return void requestAnimationFrame(() => pickRule("titles", "auto"));
+    return void requestAnimationFrame(() => pickRule(h, "auto"));
   }
   if (!h || !sections.value.some((s) => s.id === h)) return;
   await nextTick();
@@ -396,6 +406,7 @@ onMounted(async () => {
   attachScroll();
   refreshInfo();
   countTitles();
+  findTimeline();
   if (!cfg.value) {
     try {
       const c = await api.config();
@@ -465,11 +476,16 @@ async function copyTable() {
     copyingTable.value = false;
   }
 }
+const exportNote = computed(() => {
+  if (!expDays.value) return t("set.range.invalid");
+  const note = tn("set.export.d", expDays.value);
+  return dayStart.value ? `${note} · ${t("set.export.dayStart", { at: hourText(0) })}` : note;
+});
 async function clearData() {
   if (clearStart.value > clearEnd.value) return toast(t("set.range.wrong"), "error");
   const ok = await confirm(
     t("set.clear"),
-    tn("set.clear.ask", clearDays.value, { a: dateText("date.iso", clearStart.value), b: dateText("date.iso", clearEnd.value) }),
+    withDayStart(tn("set.clear.ask", clearDays.value, { a: dateText("date.iso", clearStart.value), b: dateText("date.iso", clearEnd.value) })),
     { ok: t("common.clear"), danger: true },
   );
   if (!ok) return;
@@ -510,6 +526,29 @@ function setTitles(on: boolean) {
   b.IsWindowTitleEnabled = on;
   if (on) b.IsTitleNoticeShown = true;
 }
+/** From when to when each app was used: deleting all of it. */
+const hasTimeline = ref(false);
+const clearingTimeline = ref(false);
+const findTimeline = () => api.hasTimeline().then((v) => (hasTimeline.value = v), fail);
+async function clearTimeline() {
+  if (!(await confirm(t("set.clearTimeline"), t("set.clearTimeline.ask"), { ok: t("common.clear"), danger: true }))) return;
+  clearingTimeline.value = true;
+  try {
+    await api.clearTimeline();
+    await findTimeline();
+    state.tick++;
+    toast(t("common.cleared"));
+  } catch (e) {
+    fail(e);
+  } finally {
+    clearingTimeline.value = false;
+  }
+}
+function setTimeline(on: boolean) {
+  const b = cfg.value!.Behavior;
+  b.IsTimelineEnabled = on;
+  if (on) b.IsTimelineNoticeShown = true;
+}
 /** Category files (#207). */
 const JSON_FILES = [{ name: "JSON", extensions: ["json"] }];
 const catBusy = ref<"" | "in" | "out">("");
@@ -527,31 +566,12 @@ async function exportCats() {
     catBusy.value = "";
   }
 }
-function catsText(r: CategoryImport): string {
-  const items = [r.apps ? tn("common.nApps", r.apps) : "", r.sites ? tn("common.nSites", r.sites) : ""].filter(Boolean);
-  return [
-    r.categories && tn("set.cats.new", r.categories),
-    r.rules && tn("set.cats.rules", r.rules),
-    items.length && t("set.cats.sort", { what: items.length > 1 ? t("set.cats.both", { a: items[0], b: items[1] }) : items[0] }),
-    r.mappedSites && tn("set.cats.mapped", r.mappedSites),
-    r.kept && tn("set.cats.kept", r.kept),
-    r.skippedRules && tn("set.cats.skipped", r.skippedRules),
-  ]
-    .filter(Boolean)
-    .join("\n");
-}
 async function importCats() {
   try {
     const path = await open({ filters: JSON_FILES, multiple: false });
     if (typeof path !== "string") return;
     catBusy.value = "in";
-    const r = await api.importCategories(path, true);
-    if (!(r.categories || r.rules || r.apps || r.sites || r.mappedSites)) return toast(t("set.cats.nothing"));
-    if (!(await confirm(t("set.cats.ask"), catsText(r), { ok: t("common.import") }))) return;
-    await api.importCategories(path, false);
-    await loadCategories();
-    state.tick++;
-    toast(t("set.cats.imported"));
+    await importCategoryFile(path);
   } catch (e) {
     fail(e);
   } finally {
@@ -628,7 +648,12 @@ async function backupNow() {
 // ------------------------------------------------------------------ 检查更新 (#294)
 const checking = ref(false);
 const checked = ref<"latest" | "failed" | null>(null);
+/** 下载并更新 is at work. */
+const updating = computed(() => (state.updateJob && state.updateJob.phase !== "failed" ? state.updateJob : null));
 const updateText = computed(() => {
+  const j = updating.value;
+  if (j?.phase === "downloading") return t("set.update.getting", { v: j.version, p: Math.floor((j.done / (j.total || 1)) * 100) });
+  if (j) return t("update.readyBar", { v: j.version });
   if (checking.value) return t("set.update.checking");
   if (checked.value === "failed") return t("set.update.failed");
   if (state.update) return t("set.update.found", { v: state.update.version });
@@ -659,7 +684,11 @@ async function clearIgnored() {
   clearingIgnored.value = true;
   try {
     const d = await api.ignoredData();
-    const apps = d.apps ? tn("set.clearIgnored.apps", d.apps, { dur: dur(d.appSeconds) }) : "";
+    const apps = !d.apps
+      ? ""
+      : d.backgroundSeconds
+        ? tn("set.clearIgnored.appsBack", d.apps, { dur: dur(d.appSeconds), back: dur(d.backgroundSeconds) })
+        : tn("set.clearIgnored.apps", d.apps, { dur: dur(d.appSeconds) });
     const sites = d.sites ? tn("set.clearIgnored.sites", d.sites, { dur: dur(d.siteSeconds) }) : "";
     if (!apps && !sites) {
       toast(t("set.clearIgnored.nothing"));
@@ -945,6 +974,12 @@ const saveText = computed(() => t(saving.value ? "set.saving" : savedFlash.value
               <Select v-model="cfg.Behavior.AwayMinutes" :options="awayMinutes" size="sm" :width="88" placement="bottom-end" />
             </template>
           </SettingRow>
+          <BackgroundApps v-model="cfg.Behavior.BackgroundApps" />
+          <SettingRow icon="sunrise" :label="t('set.dayStart')" :description="t('set.dayStart.d')" :keywords="t('set.dayStart.kw')">
+            <template #control>
+              <Select :model-value="dayStart" :options="dayStarts" size="sm" :width="88" placement="bottom-end" @update:model-value="pickDayStart" />
+            </template>
+          </SettingRow>
           <SettingRow icon="filter" :label="t('set.hideIgnored')" :description="t('set.hideIgnored.d')" :keywords="t('set.hideIgnored.kw')">
             <template #control><Switch v-model="cfg.General.HideIgnoredInStats" size="sm" /></template>
           </SettingRow>
@@ -1026,6 +1061,9 @@ const saveText = computed(() => t(saving.value ? "set.saving" : savedFlash.value
               io
             />
           </SettingRow>
+          <SettingRow data-rule="timeline" icon="timeline" :label="t('set.timeline')" :description="t('set.timeline.d')" :keywords="t('set.timeline.kw')">
+            <template #control><Switch :model-value="cfg.Behavior.IsTimelineEnabled" size="sm" @update:model-value="setTimeline" /></template>
+          </SettingRow>
           <SettingRow
             data-rule="whitelist"
             icon="shield"
@@ -1065,6 +1103,9 @@ const saveText = computed(() => t(saving.value ? "set.saving" : savedFlash.value
           </SettingRow>
         </SettingSection>
 
+        <!-- 分类整理 -->
+        <SortSection :accent="SECTION_ACCENT.sort" />
+
         <!-- 提醒 -->
         <SettingSection
           id="reminders"
@@ -1101,7 +1142,7 @@ const saveText = computed(() => t(saving.value ? "set.saving" : savedFlash.value
           </template>
           <SettingRow icon="download" :label="t('set.export')" :keywords="t('set.export.kw')">
             <template #description>
-              <span class="tnum">{{ expDays ? tn("set.export.d", expDays) : t("set.range.invalid") }}</span>
+              <span class="tnum">{{ exportNote }}</span>
             </template>
             <template #control>
               <DateRange v-model:start="expStart" v-model:end="expEnd">
@@ -1135,6 +1176,11 @@ const saveText = computed(() => t(saving.value ? "set.saving" : savedFlash.value
           <SettingRow v-if="titles" icon="app" tone="danger" :label="t('set.clearTitles')" :description="t('set.clearTitles.d')" :keywords="t('set.titles.kw')">
             <template #control>
               <Button size="sm" variant="destructive" icon="trash" :loading="clearingTitles" @click="clearTitles">{{ t("common.clear") }}</Button>
+            </template>
+          </SettingRow>
+          <SettingRow v-if="hasTimeline" icon="timeline" tone="danger" :label="t('set.clearTimeline')" :description="t('set.clearTimeline.d')" :keywords="t('set.timeline.kw')">
+            <template #control>
+              <Button size="sm" variant="destructive" icon="trash" :loading="clearingTimeline" @click="clearTimeline">{{ t("common.clear") }}</Button>
             </template>
           </SettingRow>
           <SettingRow icon="history" :label="t('set.backup')" :keywords="t('set.backup.kw')">
@@ -1207,8 +1253,9 @@ const saveText = computed(() => t(saving.value ? "set.saving" : savedFlash.value
           </SettingRow>
           <SettingRow icon="refresh" :label="t('set.update')" :description="updateText" :keywords="t('set.update.kw')">
             <template #control>
-              <Button v-if="state.update" size="sm" variant="primary" @click="openUpdate(state.update)">{{ t("set.update.notes") }}</Button>
-              <Button size="sm" :loading="checking" @click="checkUpdate">{{ t("set.update") }}</Button>
+              <Button v-if="state.update" size="sm" :variant="updating && updating.phase !== 'downloading' ? 'outline' : 'primary'" @click="openUpdate(state.update)">{{ t("set.update.notes") }}</Button>
+              <Button v-if="updating && updating.phase !== 'downloading'" size="sm" variant="primary" :loading="updating.phase === 'installing'" @click="installUpdate">{{ t("update.restart") }}</Button>
+              <Button v-if="!updating" size="sm" :loading="checking" @click="checkUpdate">{{ t("set.update") }}</Button>
             </template>
           </SettingRow>
           <SettingRow icon="clock" :label="t('set.updateOnStart')" :description="t('set.updateOnStart.d')" :keywords="t('set.updateOnStart.kw')">

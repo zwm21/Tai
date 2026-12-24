@@ -1,0 +1,22 @@
+# A program and a website with the same name in different categories: looked at, and right this way. The build reports every other pair.
+# two products that only share the name
+abc.com abc.es abc.net.au acs.org action.com aha.video allegro.cz allegro.hu allegro.pl allegro.sk alpha.gr animate.cn animate.tv ansa.it arena.ai
+aspire.io bart.gov blink.com caffeine.tv cass.cn choice.com.au clash.gg clash.ninja cma.cn cocos.capital code.org comet.com copilot.money deadline.com
+delta.com dia.es diamond.jp dida.com digital.gov.eg discovery.co.za discovery.com divvy.com eeo.com.cn elisa.fi empower.com estar.jp expresso.pt
+fireworks.ai friday.tw gemini.com gemini.pl genesis.com gscloud.cn gsp.ro hbr.org health.kr hermes.com island.is juniper.net kankan.com kap.org.tr
+kompas.com lemonade.com lens.google leonardo.ai libero.it libero.pe logo.com.tr lulu.com maple.gg marvel.com mas.to max.co.il max.ru maya.ph mega.io
+mega.nz melon.com mercury.com moe.edu.cn moe.gov.cn moji.com momo.vn moomoo.io mtb.com mts.ru noi.cn notebook.google nova.cz octopus.com.hk
+octopus.energy openwork.jp opus.pro orange.es orange.fr orange.pl orange.ro orca.so origin.com ozone.bg pandora.net photo.net play.pl poe.ninja
+qianlong.com reason.com remote.co remote.com safe.gov.cn sam.gov sas.se saturn.de shift.com skylark.co.jp snap.fan spark.co.nz start.me start.ru
+storm.mg sts.pl synthesia.io tally.so tdx.cat tim.com.br tim.it time.com toutiao.io tower.jp turbo.az turbo.fr xingtu.cn yandex.cloud zoom.com.br
+zoom.earth zoomit.ir
+# the program is the terminal for traders, the site is a newspaper
+bloomberg.com
+# the program writes code, the sites are about electronics
+arduino.cc arduino.cn arduino.me
+# the program is the player that Daum makes, the site is a portal
+daum.net
+# the program plans rooms or connects a phone, the site is the shop of the maker
+ikea.cn ikea.com oppo.cn oppo.com
+# the program is for buyers, the site is for sellers from China
+shopee.cn

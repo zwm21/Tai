@@ -3,7 +3,7 @@ resolver = "2"
 members = ["crates/tai-core", "app/src-tauri"]
 
 [workspace.package]
-version = "2.7.0"
+version = "2.8.0"
 edition = "2021"
 license = "MIT"
 rust-version = "1.85"
@@ -21,6 +21,7 @@ rusqlite = { version = "0.37", features = ["bundled", "backup"] }
 parking_lot = "0.12"
 tungstenite = "0.27"
 ureq = "3"
+sha2 = "0.11"
 png = "0.17"
 tempfile = "3"
 
@@ -36,6 +37,7 @@ features = [
     "Win32_Media_Audio",
     "Win32_Media_Audio_Endpoints",
     "Win32_NetworkManagement_IpHelper",
+    "Win32_Security",
     "Win32_System_Com",
     "Win32_System_Com_StructuredStorage",
     "Win32_System_Variant",

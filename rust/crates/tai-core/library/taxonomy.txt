@@ -1,0 +1,78 @@
+# Categories and their classes.
+#   id | zh | en | colour | icon      a category, what the user sees. The icon is the number of one of Tai's emoji.
+#   a.b | zh | en                     a class: what an entry of the library belongs to
+# An id never changes its meaning and is never used again. Names, colours and icons may change: Tai links by id.
+# What belongs where, and where the border is, is in README.md.
+dev | 开发与数据 | Development & data | #5886f2 | 11
+  dev.code | 写代码 | Coding tools
+  dev.docs | 开发资料 | Developer sites
+  dev.ops | 运维网络 | Servers & networks
+  dev.data | 数据分析与计算 | Data analysis & computing
+office | 办公事务 | Office & business | #0097d2 | 33
+  office.docs | 文档表格 | Documents & sheets
+  office.notes | 笔记写作 | Notes & writing
+  office.manage | 计划与业务系统 | Planning & business systems
+  office.trans | 专业翻译 | Translation projects
+  office.shop | 开店经营 | Running a shop
+  office.publish | 内容运营 | Running channels
+design | 设计创作 | Design & creation | #be62c4 | 26
+  design.image | 图像设计 | Images & interfaces
+  design.av | 音视频制作 | Video & audio making
+  design.live | 直播录屏 | Streaming & recording
+  design.3d | 三维与动画 | 3D, animation & engines
+  design.cad | 工程制图 | Engineering & CAD
+  design.assets | 素材灵感 | Material & inspiration
+comm | 沟通会议 | Chat & meetings | #37a643 | 7
+  comm.chat | 聊天 | Chat
+  comm.work | 工作沟通 | Work chat & support desks
+  comm.mail | 邮件 | Mail
+  comm.meet | 会议通话 | Meetings & calls
+learn | 学习资料 | Learning & reference | #00a388 | 10
+  learn.course | 课程练习 | Courses & practice
+  learn.ref | 词典翻译百科 | Dictionaries, translation, encyclopedias
+  learn.paper | 论文科研 | Papers & research
+  learn.pro | 行业专业资料 | Law, medicine & business records
+ai | AI 助手 | AI assistants | #9572e7 | 22
+  ai.chat | AI 对话 | AI chat
+  ai.model | AI 模型平台 | AI models & platforms
+media | 影音阅读 | Video, music & books | #e15955 | 28
+  media.video | 视频 | Video
+  media.live | 看直播 | Live streams
+  media.music | 音乐电台 | Music & radio
+  media.read | 小说漫画电子书 | Novels, comics & e-books
+game | 游戏 | Games | #d36d00 | 25
+  game.play | 玩游戏 | Playing
+  game.hub | 游戏平台与辅助 | Launchers, stores & boosters
+  game.info | 游戏资讯社区 | Game news & communities
+  game.bet | 博彩彩票 | Betting & lotteries
+social | 社区资讯 | Social & news | #d85891 | 30
+  social.feed | 社交社区 | Social networks & forums
+  social.news | 新闻资讯 | News & articles
+  social.sport | 体育赛事 | Sport news & results
+life | 生活购物 | Life & shopping | #b08400 | 20
+  life.shop | 购物 | Shopping
+  life.travel | 出行地图 | Travel & maps
+  life.service | 生活服务 | Everyday services
+  life.home | 房产家居 | Housing & smart home
+  life.auto | 汽车 | Cars
+  life.health | 健康健身 | Health & fitness
+  life.gov | 政务公共 | Government & public services
+  life.job | 求职招聘 | Jobs
+adult | 成人内容 | Adult | #6a2b30 | 37
+  adult.video | 成人视频 | Adult video
+  adult.comic | 成人图片漫画 | Adult pictures & comics
+  adult.text | 成人小说音声 | Adult stories & audio
+  adult.game | 成人游戏 | Adult games
+  adult.social | 成人直播社区 | Adult live shows, creators & communities
+finance | 金融财务 | Finance | #8a9500 | 31
+  finance.market | 行情交易 | Markets & trading
+  finance.bank | 银行支付保险 | Banks, payment & insurance
+  finance.books | 记账财税 | Accounting & tax
+system | 系统工具 | System & tools | #7d8590 | 8
+  system.os | 系统与安全 | System & security
+  system.files | 文件下载网盘 | Files, downloads & cloud drives
+  system.util | 小工具 | Small tools
+  system.remote | 远程与虚拟机 | Remote access, VPN & virtual machines
+web | 浏览搜索 | Browsing & search | #009fac | 21
+  web.browser | 浏览器 | Browsers
+  web.search | 搜索导航 | Search & start pages

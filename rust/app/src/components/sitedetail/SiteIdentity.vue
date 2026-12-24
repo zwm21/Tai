@@ -16,6 +16,7 @@ import { copyText, openMenu } from "../../lib/ui";
 import CatPicker from "../apps/CatPicker.vue";
 import { catList } from "../apps/listCols";
 import Icon from "../Icon.vue";
+import SortedBy from "../SortedBy.vue";
 import { Avatar, Badge, IconButton, Popover, Skeleton } from "../ui";
 import { avatarName } from "../web/webUtil";
 import { useSize } from "../overview/useSize";
@@ -171,6 +172,7 @@ const fits = computed(() => (h.value > 0 ? Math.max(1, Math.floor(h.value / ROW)
       />
       <IconButton v-if="site" variant="outline" size="sm" icon="more" :title="t('common.more')" @click="moreMenu" />
     </div>
+    <SortedBy v-if="site && !bar" kind="site" :id="site.id" :category="cat.id" />
     <div v-if="!bar" class="fh"><span>{{ t("detail.allRecords") }}</span><span class="m">{{ t("detail.id.fixed") }}</span></div>
     <div v-if="!bar" ref="box" class="facts">
       <template v-if="!loading">

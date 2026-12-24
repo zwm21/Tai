@@ -11,6 +11,7 @@ use crate::app_names::find_app;
 use crate::cat_add::{folders_of, Adder, NewCategory, COLORS};
 use crate::db::Db;
 use crate::rules::{category_for, RuleKind};
+use crate::sort_log::{self, ItemKind, Origin};
 use crate::{site_share, url, web};
 
 const FORMAT: &str = "tai-categories";
@@ -31,6 +32,34 @@ pub struct CategoryFile {
     sites_in_app_categories: BTreeMap<String, String>,
     /// Windows sorted by their title.
     title_rules: Vec<TitleEntry>,
+    /// Which of the above Tai had sorted by itself: they go before nothing.
+    #[serde(skip_serializing_if = "ByTai::is_empty")]
+    sorted_by_tai: ByTai,
+}
+
+/// Process name or domain -> class and reason.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
+struct ByTai {
+    apps: BTreeMap<String, (String, String)>,
+    sites: BTreeMap<String, (String, String)>,
+    sites_in_app_categories: BTreeMap<String, (String, String)>,
+}
+
+impl ByTai {
+    fn is_empty(&self) -> bool {
+        self.apps.is_empty() && self.sites.is_empty() && self.sites_in_app_categories.is_empty()
+    }
+
+    fn origin(&self, kind: ItemKind, name: &str) -> Option<Origin> {
+        let of = match kind {
+            ItemKind::App => &self.apps,
+            ItemKind::Site => &self.sites,
+            ItemKind::Share => &self.sites_in_app_categories,
+        };
+        let (class, reason) = of.get(name)?.clone();
+        Some(Origin { batch: 0, class, reason, by_hand: false })
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -42,6 +71,9 @@ struct AppEntry {
     directory_match: bool,
     directories: Vec<String>,
     rules: Vec<String>,
+    /// The class of the library Tai has made it for. A name can be in another language there.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    class: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -51,6 +83,9 @@ struct SiteEntry {
     color: String,
     icon: String,
     rules: Vec<String>,
+    /// See [`AppEntry`].
+    #[serde(skip_serializing_if = "String::is_empty")]
+    class: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -79,6 +114,8 @@ pub struct CategoryImport {
     pub mapped_sites: usize,
     /// Apps and websites that were in a category before.
     pub kept: usize,
+    /// Of those that are in one now: Tai had sorted them into another one here.
+    pub replaced: usize,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -108,7 +145,12 @@ impl CategoryFile {
 
 /// The emoji of the category editor, as 1.x stores them.
 const EMOJI: (&str, &str) = ("pack://application:,,,/Tai;component/Resources/Emoji/(", ").png");
-const EMOJI_COUNT: u32 = 44;
+pub(crate) const EMOJI_COUNT: u32 = 44;
+
+/// `IconFile` of an emoji, 1 to [`EMOJI_COUNT`].
+pub(crate) fn emoji_file(n: u32) -> String {
+    format!("{}{n}{}", EMOJI.0, EMOJI.1)
+}
 
 /// `emoji:12` for an emoji; other icons are files of this computer and stay out.
 fn icon_out(file: &str) -> String {
@@ -118,7 +160,7 @@ fn icon_out(file: &str) -> String {
 
 fn icon_in(icon: &str) -> String {
     let n = icon.strip_prefix("emoji:").and_then(|n| n.parse().ok()).filter(|n| (1..=EMOJI_COUNT).contains(n)).unwrap_or(1);
-    format!("{}{n}{}", EMOJI.0, EMOJI.1)
+    emoji_file(n)
 }
 
 /// The colour goes into the style of the pages: anything else than `#rrggbb` and its kin becomes the `n`th fixed one.
@@ -132,11 +174,12 @@ fn color_in(color: &str, n: usize) -> String {
 struct Named(HashMap<String, NewCategory>);
 
 impl Named {
-    fn new<'a>(all: impl Iterator<Item = (&'a String, &'a String, &'a String)>) -> Self {
+    fn new<'a>(all: impl Iterator<Item = (&'a String, &'a String, &'a String, &'a String)>) -> Self {
         let mut out = HashMap::new();
-        for (i, (name, color, icon)) in all.enumerate() {
+        for (i, (name, color, icon, class)) in all.enumerate() {
             let name = name.trim();
-            out.entry(name.to_string()).or_insert_with(|| NewCategory { name: name.into(), color: color_in(color, i), icon_file: icon_in(icon) });
+            let new = || NewCategory { name: name.into(), color: color_in(color, i), icon_file: icon_in(icon), class: class.clone(), untouched: false };
+            out.entry(name.to_string()).or_insert_with(new);
         }
         Named(out)
     }
@@ -145,7 +188,7 @@ impl Named {
     fn get(&mut self, name: &str) -> Option<NewCategory> {
         let name = name.trim();
         let n = self.0.len();
-        let new = || NewCategory { name: name.into(), color: color_in("", n), icon_file: icon_in("") };
+        let new = || NewCategory { name: name.into(), color: color_in("", n), icon_file: icon_in(""), ..Default::default() };
         (!name.is_empty()).then(|| self.0.entry(name.to_string()).or_insert_with(new).clone())
     }
 }
@@ -169,6 +212,7 @@ pub fn export_categories(db: &Db) -> Result<CategoryFile> {
         Ok(v)
     };
     let mut out = CategoryFile { format: FORMAT.into(), version: VERSION, ..Default::default() };
+    let (mut app_classes, mut site_classes) = (sort_log::made_classes(&c, RuleKind::App)?, sort_log::made_classes(&c, RuleKind::Site)?);
     let mut s = c.prepare(
         "SELECT ID, TRIM(Name), COALESCE(Color,''), COALESCE(IconFile,''), COALESCE(IsDirectoryMath,0)<>0, Directories
          FROM CategoryModels WHERE TRIM(COALESCE(Name,''))<>'' ORDER BY ID",
@@ -182,6 +226,7 @@ pub fn export_categories(db: &Db) -> Result<CategoryFile> {
             directory_match: r.get(4)?,
             directories: folders_of(r.get(5)?),
             rules: rules(RuleKind::App, r.get(0)?)?,
+            class: app_classes.remove(&r.get(0)?).unwrap_or_default().0,
         });
     }
     let mut s = c.prepare(
@@ -194,6 +239,7 @@ pub fn export_categories(db: &Db) -> Result<CategoryFile> {
             color: r.get(2)?,
             icon: icon_out(&r.get::<_, String>(3)?),
             rules: rules(RuleKind::Site, r.get(0)?)?,
+            class: site_classes.remove(&r.get(0)?).unwrap_or_default().0,
         });
     }
     out.apps = pairs(
@@ -211,6 +257,11 @@ pub fn export_categories(db: &Db) -> Result<CategoryFile> {
         "SELECT i.Domain, TRIM(c.Name) FROM SiteAppCategoryModels m JOIN WebSiteModels i ON i.ID=m.SiteID JOIN CategoryModels c ON c.ID=m.CategoryID
          WHERE COALESCE(i.Domain,'')<>'' AND TRIM(COALESCE(c.Name,''))<>'' ORDER BY i.ID",
     )?;
+    out.sorted_by_tai = ByTai {
+        apps: sort_log::sorted_by_tai(&c, ItemKind::App)?,
+        sites: sort_log::sorted_by_tai(&c, ItemKind::Site)?,
+        sites_in_app_categories: sort_log::sorted_by_tai(&c, ItemKind::Share)?,
+    };
     let mut s = c.prepare(
         "SELECT r.Process, r.Pattern, TRIM(COALESCE(c.Name,'')) FROM CategoryRuleModels r LEFT JOIN CategoryModels c ON c.ID=r.CategoryID
          WHERE r.Kind='title' AND r.Process<>'' AND (r.CategoryID=0 OR TRIM(COALESCE(c.Name,''))<>'') ORDER BY r.ID",
@@ -229,8 +280,8 @@ pub fn import_categories(db: &Db, f: &CategoryFile, dry_run: bool) -> Result<Cat
     let mut c = db.conn();
     let tx = c.transaction()?;
     let mut to = Adder::new(&tx)?;
-    let mut app_cats = Named::new(f.app_categories.iter().map(|x| (&x.name, &x.color, &x.icon)));
-    let mut site_cats = Named::new(f.site_categories.iter().map(|x| (&x.name, &x.color, &x.icon)));
+    let mut app_cats = Named::new(f.app_categories.iter().map(|x| (&x.name, &x.color, &x.icon, &x.class)));
+    let mut site_cats = Named::new(f.site_categories.iter().map(|x| (&x.name, &x.color, &x.icon, &x.class)));
 
     for x in &f.app_categories {
         let Some(cat) = app_cats.get(&x.name) else { continue };
@@ -250,6 +301,10 @@ pub fn import_categories(db: &Db, f: &CategoryFile, dry_run: bool) -> Result<Cat
         }
     }
 
+    let sort = |to: &mut Adder, kind: ItemKind, name: &str, id: i64, cat: &NewCategory| match f.sorted_by_tai.origin(kind, name) {
+        Some(o) => to.sort_as_there(kind, id, cat, &o),
+        None => to.sort(kind, id, cat),
+    };
     for (name, cat) in &f.apps {
         let Some(cat) = app_cats.get(cat).filter(|_| !name.trim().is_empty()) else { continue };
         let id = match find_app(&tx, name)? {
@@ -259,7 +314,7 @@ pub fn import_categories(db: &Db, f: &CategoryFile, dry_run: bool) -> Result<Cat
                 tx.last_insert_rowid()
             }
         };
-        let done = to.sort(RuleKind::App, id, &cat)?;
+        let done = sort(&mut to, ItemKind::App, name, id, &cat)?;
         *(if done { &mut out.apps } else { &mut out.kept }) += 1;
     }
 
@@ -277,19 +332,20 @@ pub fn import_categories(db: &Db, f: &CategoryFile, dry_run: bool) -> Result<Cat
     };
     for (domain, cat) in &f.sites {
         let Some(cat) = site_cats.get(cat).filter(|_| is_domain(domain)) else { continue };
-        let done = to.sort(RuleKind::Site, site(domain)?, &cat)?;
+        let done = sort(&mut to, ItemKind::Site, domain, site(domain)?, &cat)?;
         *(if done { &mut out.sites } else { &mut out.kept }) += 1;
     }
     for (domain, cat) in &f.sites_in_app_categories {
         let Some(cat) = app_cats.get(cat).filter(|_| is_domain(domain)) else { continue };
-        out.mapped_sites += to.count_site_in(site(domain)?, &cat)? as usize;
+        out.mapped_sites += sort(&mut to, ItemKind::Share, domain, site(domain)?, &cat)? as usize;
     }
 
     for x in &f.title_rules {
         to.window_rule(&x.app, &x.title, app_cats.get(&x.category).as_ref())?;
     }
 
-    (out.categories, out.rules, out.skipped_rules) = (to.created, to.added, to.skipped);
+    to.finish()?;
+    (out.categories, out.rules, out.skipped_rules, out.replaced) = (to.created, to.added, to.skipped, to.replaced.len());
     if dry_run {
         return Ok(out); // dropping the transaction takes everything back
     }

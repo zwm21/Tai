@@ -27,6 +27,7 @@ use tai_core::live_panel::{PanelData, Version};
 use tai_core::live_place::{place, px, screen_at, screen_of, spot_at, strip_hidden, Anchor, Kind, LiveState, MonView, Placed, Screen};
 use tai_core::screens::{bar_above, desk_place, BarItems, DeskMove, light_themes, notify_state, screens, top_windows, STRIP_HEIGHT};
 use tai_core::session::State;
+use tai_core::timeutil::usage_today;
 use tai_core::tracker::Shared;
 use tauri::{AppHandle, Manager};
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
@@ -305,7 +306,7 @@ struct PanelWatch {
 impl PanelWatch {
     /// The newest numbers. Asks for others when something was written since.
     fn data(&mut self, shared: &Arc<Shared>) -> Option<Arc<PanelData>> {
-        let day = Local::now().date_naive();
+        let day = usage_today();
         if !self.busy.load(Ordering::SeqCst) {
             if let Some(now) = shared.db.version().map(|v| (v, day)).filter(|n| Some(n) != self.asked.as_ref()) {
                 self.ask(shared, now);

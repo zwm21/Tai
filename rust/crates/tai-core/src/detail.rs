@@ -32,7 +32,9 @@ use crate::db::{fmt_dt, parse_dt, Db};
 use crate::filter::{is_background_app, is_local_site};
 use crate::i18n::tr;
 use crate::models::{App, WebSite};
-use crate::store::{link_hour_rows, merged_days, merged_hours, row_app, HOUR_CAP};
+use crate::store::{merged_days, merged_hours, row_app, side_hour_rows, BACKGROUND, HOUR_CAP, LINKED};
+use crate::timeutil::{day_start, usage_time};
+use crate::usage_days::{usage_in, usage_sql};
 use crate::web::{row_site, SITE_COLS};
 use crate::web_insights::is_browser_process;
 
@@ -67,7 +69,7 @@ pub struct Band {
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Trend {
-    /// "hour" (one-day period: 30 slots = the day 00–23 + next day 00–05), "day" (<= 62 days), "month".
+    /// "hour" (one-day period: the 24 hours of the day, and those of the next one that [`axis`] adds), "day" (<= 62 days), "month".
     pub unit: String,
     /// hour: `yyyy-MM-dd HH`; day: `yyyy-MM-dd`; month: `yyyy-MM`.
     pub keys: Vec<String>,
@@ -148,7 +150,7 @@ pub struct Runs {
 pub struct GanttRow {
     /// `yyyy-MM-dd` (a day) or `yyyy-MM` (year view: a month summed per hour of day).
     pub key: String,
-    /// 24 values from 06:00 of that day to 05:00 of the next day.
+    /// 24 values from the first hour of [`axis`] on.
     pub hours: Vec<i64>,
     pub total: i64,
     /// Not part of the period (day view: the comparison days; week view: days before a short live week).
@@ -160,7 +162,7 @@ pub struct GanttRow {
 #[serde(rename_all = "camelCase")]
 pub struct Gantt {
     pub rows: Vec<GanttRow>,
-    /// Most common first / last+1 used hour (>= 5 min) per day on the 6→30 axis (25 = 次日 1 点).
+    /// Most common first / last+1 used hour (>= 5 min) per day on [`axis`] (25 = one hour into the next day).
     pub usual_start: Option<u32>,
     pub usual_end: Option<u32>,
     /// Window of `usual_*`: 30 days for periods <= 7 days else the period; 90 days when < 8 used days.
@@ -325,9 +327,12 @@ pub struct AppDetail {
     /// Time credited through a 关联 group (not part of any total).
     #[serde(default)]
     pub linked: LinkedTime,
+    /// Time it ran or played sound without being in front (not part of any total either).
+    #[serde(default)]
+    pub back_time: LinkedTime,
 }
 
-/// 关联计时 of one app: seconds credited while another app of its link group was in the foreground (issues #323 /
+/// Time of one app beside its screen time. For 关联计时: seconds credited while another app of its link group was in the foreground (issues #323 /
 /// #407). Not included in `period`, `facts`, the bars or any total; 1.x wrote such time into the normal tables, so
 /// history from before the Rust version cannot be told apart and stays in the normal totals.
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq)]
@@ -567,6 +572,21 @@ fn week_start(d: NaiveDate) -> NaiveDate {
     d - Duration::days(d.weekday().num_days_from_monday() as i64)
 }
 
+/// The hours of a day on the page: `(first hour, hours of the next day that are shown too)`. When the day starts at
+/// midnight the page shows it from 6 to 6 and its trend up to 6 the next morning, so that a late night stays together.
+/// Otherwise the user has said where the day ends.
+fn axis() -> (Hk, Hk) {
+    if day_start() == 0 { (6, 6) } else { (0, 0) }
+}
+
+/// The last second of `d` that the page can show.
+fn axis_end(d: NaiveDate) -> String {
+    match axis().1 {
+        0 => de(d),
+        tail => fmt_dt(hk_dt(hk_of(d, 24 + tail)) - Duration::seconds(1)),
+    }
+}
+
 /// Linear-interpolated quantile of an unsorted slice (numpy default, as in the mock).
 fn qt(v: &[i64], p: f64) -> f64 {
     if v.is_empty() {
@@ -607,8 +627,10 @@ fn site_hour_rows(c: &Connection, lo: &str, hi: &str, only: Option<&[i64]>) -> R
         None => "AND SiteId <> 0".into(),
     };
     let mut s = c.prepare(&format!(
-        "SELECT SiteId, LogTime, MIN(SUM(COALESCE(Duration,0)), {HOUR_CAP}) FROM WebBrowseLogModels
-         WHERE LogTime >= ?1 AND LogTime <= ?2 {extra} GROUP BY SiteId, LogTime"
+        "SELECT SiteId, {}, MIN(SUM(COALESCE(Duration,0)), {HOUR_CAP}) FROM WebBrowseLogModels
+         WHERE {} {extra} GROUP BY SiteId, LogTime",
+        usage_sql("LogTime"),
+        usage_in("LogTime")
     ))?;
     let mut q = s.query(params![lo, hi])?;
     let mut out = Vec::new();
@@ -846,7 +868,7 @@ fn trend_of(cx: &Ctx, it: &Item) -> (Trend, Option<i64>) {
     match unit {
         "hour" => {
             let d0 = a.start;
-            for h in 0..30i64 {
+            for h in 0..24 + axis().1 {
                 let k = hk_of(d0, h);
                 t.keys.push(ymdh(k));
                 t.values.push((k <= now_k).then(|| hour_secs(it, k)));
@@ -939,7 +961,7 @@ fn runs_of(cx: &Ctx, it: &Item) -> Runs {
     } else {
         (it.daily.keys().next().copied().unwrap_or(cx.a.start).min(cx.a.start), cx.pend)
     };
-    let tail = if to < cx.today { 6 } else { 0 };
+    let tail = if to < cx.today { axis().1 } else { 0 };
     let (k0, k1) = (hk_of(from, 0), hk_of(to, 24 + tail));
     let mut bins = vec![RunBin::default(); 5];
     let mut period_runs = Vec::new();
@@ -982,15 +1004,17 @@ fn runs_of(cx: &Ctx, it: &Item) -> Runs {
     Runs { from: ymd(from), to: ymd(to), bins, period_runs }
 }
 
-/// 24 values of a day on the 6→30 axis.
-fn row6(it: &Item, d: NaiveDate) -> Vec<i64> {
-    (6..30).map(|h| hour_secs(it, hk_of(d, h))).collect()
+/// 24 values of a day on the axis of the page ([`axis`]).
+fn day_row(it: &Item, d: NaiveDate) -> Vec<i64> {
+    let first = axis().0;
+    (first..first + 24).map(|h| hour_secs(it, hk_of(d, h))).collect()
 }
 
 fn gantt_of(cx: &Ctx, it: &Item) -> Gantt {
     let a = &cx.a;
+    let first = axis().0;
     let mut rows = Vec::new();
-    let mk = |d: NaiveDate, reference: bool| GanttRow { key: ymd(d), hours: row6(it, d), total: day_total(it, d), reference };
+    let mk = |d: NaiveDate, reference: bool| GanttRow { key: ymd(d), hours: day_row(it, d), total: day_total(it, d), reference };
     match cx.unit() {
         "hour" => {
             rows.push(mk(a.start, false));
@@ -1020,7 +1044,7 @@ fn gantt_of(cx: &Ctx, it: &Item) -> Gantt {
                 let mut hours = vec![0i64; 24];
                 for (&k, &v) in it.hours.range(hk_of(lo, 0)..hk_of(hi, 24)) {
                     let h = hk_dt(k).hour() as usize;
-                    hours[(h + 18) % 24] += v;
+                    hours[(h + 24 - first as usize) % 24] += v;
                 }
                 rows.push(GanttRow { key: ym(m), total: hours.iter().sum(), hours, reference: false });
                 m = add_months(m, 1);
@@ -1034,8 +1058,8 @@ fn gantt_of(cx: &Ctx, it: &Item) -> Gantt {
         days(f, t)
             .into_iter()
             .filter_map(|d| {
-                let hh: Vec<u32> = (6..30u32).filter(|h| hour_secs(it, hk_of(d, *h as i64)) >= cx.use_secs).collect();
-                Some((*hh.first()?, *hh.last()? + 1))
+                let hh: Vec<i64> = (first..first + 24).filter(|h| hour_secs(it, hk_of(d, *h)) >= cx.use_secs).collect();
+                Some((*hh.first()? as u32, *hh.last()? as u32 + 1))
             })
             .collect()
     };
@@ -1218,12 +1242,12 @@ fn facts_of(cx: &Ctx, it: &Item, year_rank: (Option<i64>, i64), rank_year: i32) 
     f
 }
 
-/// Day-view icon strip over the 30 trend slots: the top (>= 60 s) item of `idx` in each slot.
+/// Day-view icon strip over the hours of the trend: the top (>= 60 s) item of `idx` in each slot.
 fn lanes_of(cx: &Ctx, idx: &HourIndex, only_when: Option<&Item>, exclude: &dyn Fn(i64) -> bool) -> Vec<Option<LaneCell>> {
     if cx.unit() != "hour" {
         return Vec::new();
     }
-    (0..30)
+    (0..24 + axis().1)
         .map(|h| {
             let k = hk_of(cx.a.start, h);
             if only_when.is_some_and(|it| hour_secs(it, k) <= 0) {
@@ -1494,8 +1518,7 @@ impl Db {
         // every app's hours in the window the co-use list, lanes and share line need
         let share_from = if cx.unit() == "month" { cx.a.start } else { week_start(cx.pend) - Duration::weeks(11) };
         let lo = (cx.a.start.min(cx.pend - Duration::days(89)) - Duration::days(90)).min(share_from);
-        let hi = cx.pend + Duration::days(1);
-        let all_rows = app_hour_rows(&c, &ds(lo), &fmt_dt(hi.and_hms_opt(5, 59, 59).expect("t")), None)?;
+        let all_rows = app_hour_rows(&c, &ds(lo), &axis_end(cx.pend), None)?;
         // Apps left out of statistics (HideIgnoredInStats) are not in the share base or the ranking (this app always is).
         let stats_hidden = self.stats_hidden(&c)?;
         let mut idx: HourIndex = FastMap::default();
@@ -1644,16 +1667,19 @@ impl Db {
         let apps = apps_by_ids(&c, &app_ids, &totals)?;
         let sites = sites_by_ids(&c, &site_ids)?;
         // 关联计时: time credited through a link group, shown here only (never in totals, #323 / #407).
-        let (mut lp, mut la) = (0, 0);
-        for (t, v) in link_hour_rows(&c, app_id, ALL_LO, ALL_HI)? {
-            la += v;
-            if t.date() >= cx.a.start && t.date() <= cx.a.end {
-                lp += v;
+        let side = |table: &str| -> Result<LinkedTime> {
+            let mut out = LinkedTime::default();
+            for (t, v) in side_hour_rows(&c, table, app_id, ALL_LO, ALL_HI)? {
+                out.total += v;
+                if t.date() >= cx.a.start && t.date() <= cx.a.end {
+                    out.period += v;
+                }
             }
-        }
-        let linked = LinkedTime { period: lp, total: la };
+            Ok(out)
+        };
         Ok(AppDetail {
-            linked,
+            linked: side(LINKED)?,
+            back_time: side(BACKGROUND)?,
             app,
             browser,
             light,
@@ -1688,7 +1714,8 @@ impl Db {
         let v = c.query_row(
             &format!(
                 "SELECT COALESCE(SUM(h),0) FROM (SELECT MIN(SUM(COALESCE(Duration,0)), {HOUR_CAP}) h FROM WebBrowseLogModels
-                 WHERE LogTime>=?1 AND LogTime<=?2 AND SiteId IN ({}) GROUP BY LogTime)",
+                 WHERE {} AND SiteId IN ({}) GROUP BY LogTime)",
+                usage_in("LogTime"),
                 id_list(&ids)
             ),
             [crate::catalog::ds(day), crate::catalog::de(day)],
@@ -1725,19 +1752,20 @@ impl Db {
             *it.daily.entry(hk_day(k)).or_default() += v;
         }
         let data_end: Option<NaiveDateTime> =
-            c.query_row("SELECT MAX(LogTime) FROM WebBrowseLogModels", [], |r| r.get::<_, Option<String>>(0))?.as_deref().and_then(parse_dt);
+            c.query_row("SELECT MAX(LogTime) FROM WebBrowseLogModels", [], |r| r.get::<_, Option<String>>(0))?.as_deref().and_then(parse_dt).map(usage_time);
         let web_end = data_end.map_or(cx.today, |t| t.date());
         // all sites' hours in the window (co-use + lanes + period rank), by group
         let lo = cx.a.start.min(cx.pend - Duration::days(89)) - Duration::days(90);
-        let hi = cx.pend + Duration::days(1);
         let mut gh: FastMap<(i64, Hk), i64> = FastMap::default();
         // only the hours this site was open matter (co-use, lanes)
-        let (lo_s, hi_s) = (ds(lo), fmt_dt(hi.and_hms_opt(5, 59, 59).expect("t")));
+        let (lo_s, hi_s) = (ds(lo), axis_end(cx.pend));
         let mut other = c.prepare(&format!(
-            "SELECT SiteId, LogTime, MIN(SUM(COALESCE(Duration,0)), {HOUR_CAP}) FROM WebBrowseLogModels
-             WHERE LogTime IN (SELECT LogTime FROM WebBrowseLogModels WHERE LogTime >= ?1 AND LogTime <= ?2 AND SiteId IN ({}))
+            "SELECT SiteId, {}, MIN(SUM(COALESCE(Duration,0)), {HOUR_CAP}) FROM WebBrowseLogModels
+             WHERE LogTime IN (SELECT LogTime FROM WebBrowseLogModels WHERE {} AND SiteId IN ({}))
                AND SiteId <> 0
              GROUP BY SiteId, LogTime",
+            usage_sql("LogTime"),
+            usage_in("LogTime"),
             id_list(&mem)
         ))?;
         let mut orows = Vec::new();
@@ -1768,9 +1796,10 @@ impl Db {
         // and the rough share matter); this page's own total is the exact capped one.
         let ranks_of = |lo: NaiveDate, hi: NaiveDate| -> Result<HashMap<i64, i64>> {
             let mut m: HashMap<i64, i64> = HashMap::new();
-            let mut s = c.prepare(
-                "SELECT SiteId, SUM(Duration) FROM WebBrowseLogModels WHERE LogTime >= ?1 AND LogTime <= ?2 AND SiteId <> 0 GROUP BY SiteId",
-            )?;
+            let mut s = c.prepare(&format!(
+                "SELECT SiteId, SUM(Duration) FROM WebBrowseLogModels WHERE {} AND SiteId <> 0 GROUP BY SiteId",
+                usage_in("LogTime")
+            ))?;
             let mut q = s.query(params![ds(lo), de(hi)])?;
             while let Some(r) = q.next()? {
                 let sid: i64 = r.get(0)?;
@@ -1837,8 +1866,9 @@ impl Db {
                 id_list(&mem)
             ))?;
             let mut q = s.query([])?;
+            let shift = Hk::from(day_start());
             while let Some(r) = q.next()? {
-                let Some(k) = r.get_ref(0)?.as_str_or_null()?.and_then(hk_str) else { continue };
+                let Some(k) = r.get_ref(0)?.as_str_or_null()?.and_then(hk_str).map(|k| k - shift) else { continue };
                 let uid: i64 = r.get::<_, Option<i64>>(2)?.unwrap_or(0);
                 let n = uidx.len() as u32;
                 let u = *uidx.entry(uid).or_insert(n);
@@ -2120,7 +2150,11 @@ mod tests {
         db.record_link_duration("b", 1800, dt("2026-01-10 14:00:00")).unwrap();
         db.record_link_duration("b", 600, dt("2026-01-03 09:00:00")).unwrap();
         let r = db.app_detail(2, day_args(d(2026, 1, 10), "2026-01-12 09:00:00")).unwrap();
-        assert_eq!(r.linked, LinkedTime { period: 1800, total: 2400 });
+        assert_eq!((r.linked, r.back_time), (LinkedTime { period: 1800, total: 2400 }, LinkedTime::default()));
+        db.record_background_duration("b", 900, dt("2026-01-10 15:00:00")).unwrap();
+        db.record_background_duration("b", 100, dt("2026-01-04 15:00:00")).unwrap();
+        let r = db.app_detail(2, day_args(d(2026, 1, 10), "2026-01-12 09:00:00")).unwrap();
+        assert_eq!((r.linked, r.back_time), (LinkedTime { period: 1800, total: 2400 }, LinkedTime { period: 900, total: 1000 }));
         assert_eq!(r.period.total, 600, "own time only");
         assert_eq!(r.period.all, 7200 + 600);
         assert_eq!(db.app_detail(1, day_args(d(2026, 1, 10), "2026-01-12 09:00:00")).unwrap().linked, LinkedTime::default());

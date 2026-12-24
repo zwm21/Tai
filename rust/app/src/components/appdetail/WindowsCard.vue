@@ -5,10 +5,11 @@
 // Shares its place with 占电脑时间 / the dots: the page passes the switch in `tools`.
 import { computed, ref, watch } from "vue";
 import { t, tn } from "../../i18n";
+import { hourText, hourWord } from "../../i18n/fmt";
 import { api, type AppWindows, type WindowRow } from "../../lib/api";
 import { normText } from "../../lib/catalog";
 import { hideTip, showTip, tip, tipRow, tipSub, tipTitle } from "../../lib/charts";
-import { dur, md, periodWithin, ymdShort } from "../../lib/detail";
+import { dur, md, periodWithin, splitHour, ymdShort } from "../../lib/detail";
 import { NEW_CATEGORY, createCategory } from "../../lib/newCategory";
 import { categoryOf, fail, loadWindowRules, state, toast } from "../../lib/store";
 import type { Sel } from "../../lib/time";
@@ -59,8 +60,7 @@ function visible(h: number) {
   return items.value.slice(from, from + Math.ceil(h / ROW) + 16).map((it, i) => ({ it, top: (from + i) * ROW }));
 }
 const keyOf = (it: Item) => (it.k === "w" || it.k === "o" ? it.k + it.r.name : it.k);
-const hour = (last: string) => t("clock.h", { h: Number(last.slice(11, 13)) });
-const lastText = (r: WindowRow, old: boolean) => (props.sel.period === "day" && !old ? hour(r.last) : ymdShort(r.last.slice(0, 10)));
+const lastText = (r: WindowRow, old: boolean) => (props.sel.period === "day" && !old ? hourText(splitHour(r.last).hour) : ymdShort(r.last.slice(0, 10)));
 
 const foot = computed(() => {
   const w = props.windows;
@@ -118,7 +118,7 @@ function hover(e: MouseEvent, r: WindowRow, old: boolean) {
     tip(
       tipTitle(r.name),
       tipRow(null, t(old ? "detail.win.usedAll" : "detail.used.app"), dur(r.secs), { strong: true }),
-      tipRow(null, t("detail.win.last"), t("detail.pages.lastAt", { date: md(r.last.slice(0, 10)), time: hour(r.last) })),
+      tipRow(null, t("detail.win.last"), t("detail.pages.lastAt", { date: md(r.last.slice(0, 10)), time: hourWord(splitHour(r.last).hour) })),
       r.catId !== null && r.rule !== null && tipSub(t("detail.win.in", { cat: categoryOf(r.catId).name, rule: brief(r.rule) })),
     ),
   );

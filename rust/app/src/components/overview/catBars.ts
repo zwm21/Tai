@@ -1,6 +1,6 @@
 // 屏幕时间 by category (#441): the bars of one day (24 hours) or of a range (days, weeks or months) and their layers.
 import { t as tx, tn } from "../../i18n";
-import { dateRange, dateText, wd } from "../../i18n/fmt";
+import { dateRange, dateText, hourNum, wd } from "../../i18n/fmt";
 import type { CatalogKind, CategoryBucket } from "../../lib/api";
 import { catInfos, catOfId, knownCats } from "../../lib/categories";
 import { cssColor, hourRange, parseRgb } from "../../lib/charts";
@@ -90,7 +90,7 @@ export function catBars(kind: CatalogKind, buckets: CategoryBucket[], unit: CatU
   // ≤ 7 days that do not repeat a weekday: label them 一 … 日
   const names = slots.length <= 7 && new Set(slots.map((q) => wd(weekday(q.s), "short"))).size === slots.length;
   const label = (day: string, i: number) =>
-    unit === "hour" ? String(i) : unit === "month" ? dateText("date.m", day) : dateText(unit === "day" && names ? "date.axisDay" : "date.mdNum", day);
+    unit === "hour" ? String(hourNum(i)) : unit === "month" ? dateText("date.m", day) : dateText(unit === "day" && names ? "date.axisDay" : "date.mdNum", day);
   return {
     unit,
     slots,

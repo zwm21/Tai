@@ -1,0 +1,130 @@
+# 沟通会议 / Chat & meetings. How a line is read: README.md in the folder above.
+
+[comm.chat apps]
+WeChat; Weixin; WeChatAppEx; WeChatPlayer; WeChatBrowser | 微信
+QQ; QQProtect_chat; TIM; QQLite; QQInternational | QQNT
+Telegram; AyuGram; Kotatogram; 64Gram; Unigram | telegram-desktop
+WhatsApp; WhatsApp.Root; WhatsAppBeta
+# Chat programs
+LineLauncher; KakaoTalk; SkypeApp; SkypeHost; element-desktop; Ferdium; Trillian; Miranda64; Miranda32; HexChat; Quassel; Fluffychat
+| Threema; Keybase
+ICQ; Skype; qTox; Rambox; Pidgin; Gajim; Nheko | Viber; Zalo; mIRC
+Signal; LINE; Messenger; imo; Beeper; Element; Session; SimpleX; Jami; Tox; Wire; Franz | | need signal/line/kakao/viber/meta/zalo/imo/icq/microsoft/beeper/element/session/threema/simplex/jami/tox/wire/zoom/franz/ferdium/rambox/pidgin/trillian/miranda/irc/signal messenger/open whisper/ly corporation/line corporation/naver/facebook/new vector/element.io/oxen/simplex chat/savoir-faire/wire swiss/automattic
+# Chinese chat programs
+YYExplorer; aliwangwang; AliIM
+YY; Momo; Soul | 陌陌; 旺信 | need yy/多玩/欢聚/旺/taobao/陌陌/momo/soul
+PhoneExperienceHost; YourPhone | Intel Unison; Phone Link
+cabal mini; caprine; deltachat; fluux; adiirc; icechat2009; kvirc; dxirc-qt; dxirc-fox; quasselclient; smuxi-frontend-gnome; igdm; imodesktopapp
+materialgram; mixin_desktop; manyverse; netchat; petaclone; retroshare; bitmessage; ruqola; schildichatrevenge; threema-web; beebeep; dev.geopjr.tuba
+yakyak; wechatrealfriends; cchat
+| cinny desktop; konversation; irccloud; ayugramdesktop; forkgram; neochat; ricochet-refresh; schildichat; signal beta; utox; 飞鸽传书; Mixin Messenger
+| Delta Chat; Fluux Messenger; imo Messenger; Microsoft Comic Chat; Ruqola; SimpleX Chat; IceChat IRC Client; AdiIRC
+wechatbaktool; wxdatviewer; wxdatviewerautoexportrust; memotrace; revokemsgpatcher; revokemsgpatcher.multiinstance; wechat_moments; clean wechat x
+pywxdump
+| wechatmsg; 微信聊天记录导出; RevokeMsgPatcher
+altus; briar; cinny; commet; halloy; kaidan; mithka; ricochet; teahouse | Briar; Cinny | ask
+
+[comm.chat sites]
+web.whatsapp.com whatsapp.com web.telegram.org telegram.org t.me messenger.com wx.qq.com web.wechat.com weixin.qq.com! wx2.qq.com
+filehelper.weixin.qq.com szfilehelper.weixin.qq.com im.qq.com signal.org line.me viber.com zalo.me chat.zalo.me element.io app.element.io matrix.org
+web.skype.com skype.com messages.google.com kakao.com icq.com telegram.me telegram.dog telegra.ph max.ru web.max.ru wa.me api.whatsapp.com botim.me
+bale.ai web.bale.ai eitaa.com web.eitaa.com rubika.ir web.rubika.ir imo.im threema.ch wire.com app.wire.com icq.im kik.com groupme.com web.groupme.com
+hangouts.google.com beeper.com messages.android.com qun.qq.com chat.whatsapp.com page.line.me liff.line.me
+
+[comm.work apps]
+WXWork; WXWorkWeb | WeCom; 企业微信
+DingTalk; DingtalkLauncher | 钉钉
+Feishu | 飞书
+Lark | | ask
+ms-teams; Teams; msteams | Microsoft Teams
+# Work chat
+Mattermost; Rocket.Chat; RingCentral; LxMainNew; Infoflow; BaiduHi; ShiYeLine; BigAntClient; yunzhijia; CloudHub
+| rocketchat; Google Chat; 百度Hi; 有度即时通; 内网通; imo班聊; 京ME; 云之家; 沟通宝; 腾讯通; 移动办公; 浙政钉; 粤政易; 和飞信
+slack; Zulip; Chanty; Pumble; Lanxin; youdu; FeiQ; IPMsg; BigAnt; RTXC; JDME; 263EM; WiseUC; Fetion; CoCall
+Flock; Twist; Lync; RTX; OCS | Welink; 蓝信; 如流; 飞秋; NWT; Spark; 京办; 汇讯 | need slack/matter/rocket/zulip/chanty/flock/twist/pumble/ring/google/meta/facebook/microsoft/skype/welink/huawei/华为/蓝信/lanxin/如流/百度/baidu/youdu/有度/飞秋/feiq/ipmsg/内网通/bigant/rtx/tencent/腾讯/ignite/igniter/imo/京/263/云之家/kingdee/汇讯/政/飞信/移动/cocall
+# Support desks
+TencentQidian; LiveReception; ntalker; duokefu; echatsoft; im_pigeon; dongdong; JDDongDong; Zendesk; Freshdesk; Freshchat; Gorgias; Chatwoot
+LivePerson; Genesys; PureCloud; interactiondesktop; AvayaOneX; OneXAgent; onexagentui; onexcui; CloudTalk; JustCall; hollycrm
+| 腾讯企点; 网易七鱼; 53客服; 商务通; 快商通; 容联七陌; 飞鸽客服; 抖店飞鸽; 小红书客服; 拼多多商家客服; 晓多客服; 快手小店客服; 客服工作台; 京麦客服; 京东咚咚; LiveChat; Help Scout; Avaya Workplace; Cisco Finesse
+| Talkdesk; Aircall; Dialpad; 合力亿捷
+Meiqia; Sobot; Udesk; 53KF; KF53; Zopim; TawkTo; Five9
+QiDian; qiyu; LeYu; Crisp; Tidio | 企点; 美洽; 智齿; 环信; 乐语; 小能; 多客; 易聊; 逸创; 晓多; 飞鸽; 咚咚; Front; 天润; 容联; 讯鸟 | need 企点/qidian/tencent/腾讯/七鱼/163/netease/美洽/智齿/sobot/udesk/环信/53/商务通/快商/乐语/小能/七陌/多客/易聊/逸创/晓多/飞鸽/小红书/客服/京/jd/咚/zen/intercom/livechat/fresh/crisp/tidio/gorgias/front/help/chatwoot/zopim/tawk/person/genesys/five9/avaya/cisco/talkdesk/aircall/dialpad/cloudtalk/justcall/天润/容联/合力/holly/讯鸟
+# Longer names that several products share
+Workplace; Intercom | | need facebook/meta/chat/messenger/support
+
+[comm.work sites]
+work.weixin.qq.com doc.weixin.qq.com? dingtalk.com im.dingtalk.com feishu.cn larksuite.com teams.microsoft.com teams.live.com teams.cloud.microsoft
+slack.com app.slack.com mattermost.com rocket.chat zulip.com zulipchat.com chat.google.com workplace.com yunzhijia.com lanxin.cn youdu.im pumble.com
+chanty.com flock.com twist.com udesk.cn meiqia.com sobot.com zhichi.com qiyukf.com qidian.qq.com easemob.com 53kf.com kuaishang.cn leyucn.com
+ntalker.com 7moor.com echatsoft.com zendesk.com intercom.com intercom.io livechat.com livechatinc.com freshdesk.com freshworks.com freshchat.com
+crisp.chat tidio.com gorgias.com front.com helpscout.com helpscout.net chatwoot.com tawk.to liveperson.com liveperson.net genesys.com purecloud.com
+mypurecloud.com five9.com talkdesk.com aircall.io dialpad.com drift.com olark.com kustomer.com gladly.com desk.zoho.com hollycrm.com clink.cn
+ti-net.com.cn im.jinritemai.com kf.qq.com? im.1688.com amos.alicdn.com chat.kuaishou.com larkoffice.com
+
+[comm.mail apps]
+# Outlook and Windows Mail
+OUTLOOK; olk; HxOutlook; HxTsr; msimn; wlmail; WinMail
+# Mail programs
+Foxmail; thunderbird; MailMaster; MailClient; Mailspring; thebat64; Airmail; Proton Mail; tutanota-desktop; claws-mail; sylpheed; Dreammail
+KooMail; IncrediMail; nlnotes
+| betterbird; 网易邮箱大师; 邮箱大师; eM Client; Mailbird; Spark Desktop; Spark Mail; Canary Mail; Edison Mail; ProtonMail; Proton Mail Bridge
+| Tutanota; Tuta Mail; Claws Mail; AliMail; 阿里邮箱; 263邮箱; 腾讯企业邮; 企业微信邮箱; Coremail; Lotus Notes; HCL Notes; Zimbra Desktop
+QQMail; WXMail; Geary; kmail | TheBat
+B2; Newton; Hiri; notes2; Evolution | Postbox; Becky; 钉邮; 论客; notes | need fox/tencent/腾讯/thunder/mozilla/bird/网易/163/netease/em client/post/spark/readdle/spring/bat/ritlabs/becky/rimarts/air/newton/canary/super/short/edison/proton/tuta/claws/sylpheed/dream/koo/ali/阿里/钉/263/邮/core/论客/incredi/hiri/ibm/lotus/hcl/zimbra/evolution/geary/kde/sea/mail/gnome/blue mail/newton mail
+# Longer names that several products share
+cmclient | | need canary/mail
+Shortwave; Superhuman | | need mail/shortwave communications/superhuman labs
+betterbirdlauncher; electron-mail; flectar-mail; inboxer; kiwi for gmail; trojita; proton-bridge; mboxview; mailview; cmailgui
+outlookgooglecalendarsync; olkwindowhook
+| bluemail; 完美邮箱; Trojitá; ElectronMail; Kiwi for Gmail; MBox Viewer; MiTeC Mail Viewer
+interlink; tuta | | ask
+
+[comm.mail sites]
+mail.qq.com wx.mail.qq.com exmail.qq.com mail.163.com mail.126.com mail.yeah.net 126.com! yeah.net! qiye.163.com ym.163.com qiye.aliyun.com
+mail.aliyun.com mail.sina.com.cn mail.sina.cn mail.sohu.com mail.139.com mail.10086.cn mail.189.cn mail.21cn.com mail.wo.cn email.163.com
+mail.google.com gmail.com inbox.google.com outlook.live.com outlook.com outlook.office.com outlook.office365.com outlook.cloud.microsoft outlook.cn
+partner.outlook.cn hotmail.com mail.yahoo.com mail.yahoo.co.jp mail.yandex.com mail.yandex.ru mail.ru e.mail.ru proton.me mail.proton.me
+protonmail.com account.proton.me? tutanota.com tuta.com mail.tutanota.com mail.zoho.com fastmail.com app.fastmail.com hey.com app.hey.com
+superhuman.com mail.superhuman.com mail.aol.com gmx.com gmx.net web.de! mail.com t-online.de! mailinator.com temp-mail.org 10minutemail.com
+guerrillamail.com mail.tm linshiyouxiang.net 24mail.chacuo.net coremail.cn mail.263.net 263.net foxmail.com mail.naver.com mail.daum.net
+poczta.onet.pl poczta.interia.pl poczta.wp.pl poczta.o2.pl o2.pl! email.seznam.cz mail.orange.fr webmail.free.fr webmail.sfr.fr mail.libero.it
+mail.virgilio.it webmail.aruba.it webmail.pec.it freemail.hu citromail.hu posteo.de mailbox.org email.t-online.de navigator.web.de navigator.gmx.net
+mail.ukr.net mail.rambler.ru hushmail.com mailfence.com runbox.com startmail.com disroot.org zimbra.com roundcube.net thunderbird.net shortwave.com
+app.shortwave.com yopmail.com tempmail.plus tempail.com maildrop.cc emailondeck.com smailpro.com addy.io simplelogin.io mail.ionos.com mail.ionos.de
+mail.titan.email titan.email webmail.hostinger.com email.secureserver.net vip.163.com vip.126.com vip.188.com mail.188.com mail.tom.com mail.hinet.net
+webmail.hinet.net mail.pchome.com.tw mail.zju.edu.cn mail.nifty.com mail.biglobe.ne.jp
+
+[comm.meet apps]
+wemeetapp; WeMeet; voovmeetingapp | voovmeeting; 腾讯会议
+# Meetings
+ZoomMeetings; CptHost; webexmta; ptoneclk; CiscoWebexStart; CiscoCollabHost; ciscowebex; g2mstart; g2mcomm; g2mlauncher; GoToWebinar; BlueJeans
+Whereby; Jitsi Meet; Livestorm; VidyoDesktop; connectappstart; AnyMeeting; ezTalks; RPDesktop; RealPresenceDesktop; FreeConferenceCall
+FMDesktop; fastmeeting; HstMeeting; quanshi; BizConf; BizConfVideo; eSpace_Desktop; SeeLink; FeishuMeeting; YealinkMeeting; Yealink; yunshixun
+| Zoom Workplace; ZoomRooms; Google Meet; GoToMeeting; jitsi-meet; Lifesize; Adobe Connect; TrueConf; 小鱼易连; 好视通; 全时云会议; 263视频会议; 263云视; 华为云会议
+| HuaweiCloudMeeting; TE Desktop; 随锐瞩目; 中兴视频会议; 飞书会议; 讯飞听见会议; 讯飞会议; 亿联会议; Yealink Meeting; 蓝信会议; 钉钉会议; 云视讯; 移动云视讯; Hi Meeting; 云会议
+Vidyo; XYLink; Umeet
+atmgr; Around; Butter; Tang; G-Net; eSpace | Webex; GoTo; Jitsi; Gather; Pexip; 全时; 瞩目; zhumu; 会畅 | need zoom/cisco/webex/google/goto/logmein/blue/whereby/jitsi/around/gather/butter/live/size/vidyo/adobe/any/ez/poly/trueconf/conference/pexip/小鱼/xylink/好视通/fast/全时/g-net/瞩目/随锐/263/会畅/biz/华为/huawei/espace/中兴/飞书/讯飞/亿联/yealink/蓝信/钉/class/视讯/会议/meet/around, inc/tencent
+Zoom | | need video communications/meetings/workplace/zoom.us
+# Voice rooms
+discord; vesktop; ts3client_win64; ts3client_win32; revolt-desktop; Ventrilo; RaidCall; Kaiheila; TTVoice; ttyuyin
+| DiscordPTB; DiscordCanary; Vencord; TeamSpeak; TeamSpeak3; Guilded; 开黑啦; NN语音; TT语音; Steam Chat
+mumble; KOOK; Oopz
+Revolt; QTalk | 比心 | need discord/vencord/team/speak/mumble/kook/开黑/oopz/guilded/revolt/ventrilo/raid/语音/tt/nn/比心/qtalk
+# Phone programs
+Zoiper5; MicroSIP; Linphone; eyeBeam; 3CXDesktopApp; 3CXSoftphone; 3CXWin8Phone; SIPphone; Groundwire; TextNow; Talkatone; OpenPhone; MiCollab
+| PhonerLite; CiscoJabber; Grandstream Wave; Session Talk; Google Voice; Skype for Business; RingCentral Phone; Nextiva; 8x8 Work; 阿里钉钉电话
+| 软电话
+Zoiper; X-Lite; Bria5
+Phoner; Jabber; Quo; Vonage; 8x8; Mitel | Bria; 3CX; Ekiga; Blink | need zoiper/sip/linphone/lite/counterpath/bria/3cx/phoner/ekiga/cisco/jabber/blink/grandstream/acrobits/session/google/textnow/talk/skype/open/quo/ring/vonage/nextiva/8x8/mitel/avaya/电话
+# Longer names that several products share
+Polycom | | need poly/video/plantronics
+dorion; equibop; equilotl; goofcord; legcord; webcord; discord-portable; ripcord; uuvoice; mumble-server; yatqa; tsip; zhumuclient; tmspeech
+| discorddevelopment; 263云视频; Legcord; GoofCord; Dorion; 网易UU语音; Cisco Webex Meetings; 好视通云会议
+
+[comm.meet sites]
+meet.google.com zoom.us zoom.com zoom.com.cn zoom.cn meeting.tencent.com voovmeeting.com webex.com webex.com.cn goto.com gotomeeting.com meet.goto.com
+whereby.com meet.jit.si jitsi.org bluejeans.com gather.town app.gather.town around.co livestorm.co discord.com discord.gg discordapp.com kookapp.cn
+kook.top kaiheila.cn oopz.cn teamspeak.com mumble.info xylink.com quanshi.com zhumu.com bizconf.cn haoshitong.com hst.com meeting.huaweicloud.com
+meeting.feishu.cn vc.feishu.cn meeting.dingtalk.com voice.google.com openphone.com 3cx.com vonage.com? twilio.com? support.discord.com meet.zoho.com
+ringcentral.com app.ringcentral.com grasshopper.com textnow.com bigbluebutton.org daily.co ovice.com remo.co spatial.chat disboard.org top.gg
+discord.me discadia.com vencord.dev betterdiscord.app mee6.xyz dyno.gg carl.gg probot.io

@@ -1,0 +1,1 @@
+# Domains that a list in blocked.txt names although the site is mainly something else. Looked at one by one. None at the moment.

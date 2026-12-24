@@ -1,6 +1,8 @@
-//! Splitting a usage session into hour and day buckets.
+//! Splitting a usage session into hour and day buckets, and the start of the day.
 
-use chrono::{Datelike, Duration, NaiveDate, NaiveDateTime, Timelike};
+use std::sync::atomic::{AtomicU32, Ordering};
+
+use chrono::{Datelike, Duration, Local, NaiveDate, NaiveDateTime, Timelike};
 
 use crate::i18n::trf;
 
@@ -42,6 +44,73 @@ fn split(
         cur = seg_end;
     }
     out
+}
+
+/// The hour the day starts at, see `usage_days.rs`. Of the whole process: most queries only know their connection.
+static DAY_START: AtomicU32 = AtomicU32::new(0);
+
+/// The hours a day can start at.
+pub const DAY_STARTS: std::ops::RangeInclusive<u32> = 0..=6;
+
+pub fn day_start() -> u32 {
+    #[cfg(test)]
+    if let Some(n) = TEST_DAY_START.get() {
+        return n;
+    }
+    DAY_START.load(Ordering::Relaxed)
+}
+
+/// Only for [`crate::Db::set_day_start`]: the days have to be worked out for it.
+pub(crate) fn put_day_start(n: u32) {
+    #[cfg(test)]
+    if TEST_DAY_START.get().is_some() {
+        return TEST_DAY_START.set(Some(n));
+    }
+    DAY_START.store(n, Ordering::Relaxed);
+}
+
+#[cfg(test)]
+thread_local! {
+    static TEST_DAY_START: std::cell::Cell<Option<u32>> = const { std::cell::Cell::new(None) };
+}
+
+/// Run `f` with a day that starts at `n`, on this thread only: tests run side by side.
+#[cfg(test)]
+pub fn with_day_start<T>(n: u32, f: impl FnOnce() -> T) -> T {
+    struct Back(Option<u32>);
+    impl Drop for Back {
+        fn drop(&mut self) {
+            TEST_DAY_START.set(self.0);
+        }
+    }
+    let _back = Back(TEST_DAY_START.replace(Some(n)));
+    f()
+}
+
+/// A clock time in usage time: its date is the day it counts for.
+pub fn usage_time(t: NaiveDateTime) -> NaiveDateTime {
+    t - Duration::hours(day_start().into())
+}
+
+/// The clock time of a usage time.
+pub fn clock_time(t: NaiveDateTime) -> NaiveDateTime {
+    t + Duration::hours(day_start().into())
+}
+
+pub fn usage_now() -> NaiveDateTime {
+    usage_time(Local::now().naive_local())
+}
+
+/// The day that is "today" in the records.
+pub fn usage_today() -> NaiveDate {
+    usage_now().date()
+}
+
+/// First and last second of the days `a..=b` on the clock. A typed range can end in 9999: the last day there is left out,
+/// so that the second after the range still has a year of four digits like every stored date.
+pub fn clock_bounds(a: NaiveDate, b: NaiveDate) -> (NaiveDateTime, NaiveDateTime) {
+    let last = NaiveDate::from_ymd_opt(9999, 12, 30).expect("a date");
+    (clock_time(a.and_hms_opt(0, 0, 0).expect("midnight")), clock_time(b.min(last).and_hms_opt(23, 59, 59).expect("end of day")))
 }
 
 /// Monday..Sunday week containing `d`.
@@ -114,6 +183,31 @@ mod tests {
         assert_eq!(v, vec![(dt("2026-01-05 00:00:00"), 1800), (dt("2026-01-06 00:00:00"), 1800)]);
         let h = split_hours(dt("2026-01-05 23:59:59"), 2);
         assert_eq!(h, vec![(dt("2026-01-05 23:00:00"), 1), (dt("2026-01-06 00:00:00"), 1)]);
+    }
+
+    #[test]
+    fn bounds_of_days() {
+        let d = |y, m, d| NaiveDate::from_ymd_opt(y, m, d).unwrap();
+        assert_eq!(clock_bounds(d(2026, 1, 5), d(2026, 1, 6)), (dt("2026-01-05 00:00:00"), dt("2026-01-06 23:59:59")));
+        let (_, hi) = clock_bounds(d(2026, 1, 5), d(9999, 12, 31));
+        assert_eq!(hi, dt("9999-12-30 23:59:59"));
+        assert!(clock_bounds(NaiveDate::MIN, NaiveDate::MAX).0 < hi);
+        with_day_start(5, || {
+            assert_eq!(clock_bounds(d(2026, 1, 5), d(2026, 1, 6)), (dt("2026-01-05 05:00:00"), dt("2026-01-07 04:59:59")));
+            assert_eq!(clock_bounds(d(2026, 1, 5), d(9999, 12, 31)).1, dt("9999-12-31 04:59:59"));
+        });
+        assert_eq!(day_start(), 0);
+    }
+
+    #[test]
+    fn a_night_counts_for_the_day_before() {
+        let t = dt("2026-01-01 04:59:59");
+        assert_eq!(usage_time(t), t);
+        with_day_start(5, || {
+            assert_eq!(usage_time(t).date(), NaiveDate::from_ymd_opt(2025, 12, 31).unwrap());
+            assert_eq!(usage_time(t + Duration::seconds(1)), dt("2026-01-01 00:00:00"));
+            assert_eq!(clock_time(usage_time(t)), t);
+        });
     }
 
     #[test]
