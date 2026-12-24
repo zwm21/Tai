@@ -15,8 +15,10 @@ import { langs, t, tn } from "../i18n";
 import T from "../i18n/T";
 import { dateText } from "../i18n/fmt";
 import { api, type AppInfo, type CategoryImport, type Config } from "../lib/api";
-import { state, fail, loadCategories, saveConfig, setLive, SYSTEM_FONT, toast } from "../lib/store";
+import { UI_MODES, simple } from "../lib/mode";
+import { state, applySkin, fail, loadCategories, saveConfig, setLive, SYSTEM_FONT, toast } from "../lib/store";
 import { applyCorners, canSquircle, CORNER } from "../lib/corners";
+import { effectiveSkin, skinFullName } from "../lib/skins";
 import { confirm, copyText } from "../lib/ui";
 import { openLegacyImport } from "../lib/legacy";
 import { backupLine, everyText, fileSize } from "../lib/backup";
@@ -30,7 +32,7 @@ import StringList from "../components/StringList.vue";
 import SettingSection from "../components/settings/SettingSection.vue";
 import SettingRow from "../components/settings/SettingRow.vue";
 import CornerSample from "../components/settings/CornerSample.vue";
-import ThemePicker from "../components/settings/ThemePicker.vue";
+import SkinPicker from "../components/settings/SkinPicker.vue";
 import DateRange from "../components/settings/DateRange.vue";
 import LinkGroups from "../components/settings/LinkGroups.vue";
 import SettingsGlance from "../components/settings/SettingsGlance.vue";
@@ -39,7 +41,7 @@ import RuleStats from "../components/settings/RuleStats.vue";
 import UsageHistory from "../components/settings/UsageHistory.vue";
 import RangeBars from "../components/settings/RangeBars.vue";
 import CardTrend from "../components/settings/CardTrend.vue";
-import { START_PAGES, statusName, themeName } from "../components/settings/names";
+import { startPages, statusName, themeName } from "../components/settings/names";
 import { reloadUsage, sliceDays, useUsage } from "../components/settings/usage";
 import { checkNow, openUpdate, setUpdateCheck, updateNews } from "../lib/update";
 import { QUERY_KEY, VIS_KEY } from "../components/settings/context";
@@ -89,9 +91,15 @@ watch(
   cfg,
   (c, old) => {
     if (!c || !old || syncing) return;
-    // Theme and language should feel instant.
+    // The mode, the theme and the language should feel instant.
     const g = state.config?.General;
-    const instant = !!g && (g.Theme !== c.General.Theme || g.Language !== c.General.Language);
+    const instant =
+      !!g &&
+      (g.UiMode !== c.General.UiMode ||
+        g.Theme !== c.General.Theme ||
+        g.ThemeSkin !== c.General.ThemeSkin ||
+        g.DarkThemeSkin !== c.General.DarkThemeSkin ||
+        g.Language !== c.General.Language);
     schedule(c, instant ? 60 : 300);
   },
   { deep: true },
@@ -140,7 +148,7 @@ async function refreshInfo(manual = false) {
 }
 
 // ------------------------------------------------------------------ options
-const pages = computed<SelectOption<number>[]>(() => START_PAGES.map((p, i) => ({ value: i, label: t(p.label), icon: p.icon })));
+const pages = computed<SelectOption<number>[]>(() => startPages().map((p, i) => ({ value: i, label: t(p.label), icon: p.icon })));
 const languages = computed<SelectOption<string>[]>(() => [
   { value: "", label: t("set.lang.system") },
   ...langs.value.map((l) => ({ value: l.code, label: l.name })),
@@ -156,6 +164,44 @@ const MORE = range(30);
 const awayMinutes = computed<SelectOption<number>[]>(() => [1, 3, 5, 10, 15, 30].map((n) => ({ value: n, label: t("common.nMin", { n }) })));
 
 const ZOOMS: SegOption<number>[] = [100, 110, 125].map((v) => ({ value: v, label: `${v}%` }));
+const uiModes = computed<SegOption[]>(() => UI_MODES.map((v) => ({ value: v, label: t(`mode.${v}`) })));
+const uiMode = computed({
+  get: () => (cfg.value?.General.UiMode === "simple" ? "simple" : "full"),
+  set: (v) => (cfg.value!.General.UiMode = v),
+});
+const themes = computed<SegOption<number>[]>(() => [0, 1, 2].map((v) => ({ value: v, label: themeName(v) })));
+/** Dark flag from cfg.Theme (not lagging state.dark) so a card click right after a theme click hits the right slot. */
+const pickerDark = computed(() => {
+  const m = cfg.value?.General.Theme ?? 2;
+  return m === 1 || (m === 2 && state.dark);
+});
+/** True only when both light and dark slots resolve to Tai default (the logo palette). */
+const defaultSkinActive = computed(() => {
+  const g = cfg.value?.General;
+  return effectiveSkin(g?.ThemeSkin, g?.DarkThemeSkin, false) === "" && effectiveSkin(g?.ThemeSkin, g?.DarkThemeSkin, true) === "";
+});
+/** SkinPicker model for the active light/dark slot. */
+const skinSlot = computed<string>({
+  get: () => {
+    const g = cfg.value?.General;
+    return effectiveSkin(g?.ThemeSkin, g?.DarkThemeSkin, pickerDark.value);
+  },
+  set: (v) => {
+    if (!cfg.value) return;
+    // Preview immediately; persistence runs through the cfg watcher above (60ms instant branch).
+    if (pickerDark.value) cfg.value.General.DarkThemeSkin = v || "default";
+    else cfg.value.General.ThemeSkin = v;
+    applySkin(cfg.value.General.ThemeSkin, cfg.value.General.DarkThemeSkin, pickerDark.value);
+  },
+});
+const colorSchemeDesc = computed(() => {
+  const g = cfg.value?.General;
+  const lf = effectiveSkin(g?.ThemeSkin, g?.DarkThemeSkin, false);
+  const df = effectiveSkin(g?.ThemeSkin, g?.DarkThemeSkin, true);
+  const light = skinFullName(lf, false) || t("set.colorScheme.default");
+  const dark = skinFullName(df, true) || t("set.colorScheme.default");
+  return t("set.colorScheme.d", { light, dark });
+});
 
 // ------------------------------------------------------------------ corners (外观)
 const cornerShapes = computed<SegOption[]>(() => (["round", "squircle"] as const).map((v) => ({ value: v, label: t(`set.corner.${v}`) })));
@@ -218,8 +264,8 @@ const idxSearch = computed(() => ww.value >= 900);
 provide(QUERY_KEY, query);
 const vis = reactive(new Map<string, boolean>());
 provide(VIS_KEY, vis);
-const hidden = computed(() => new Set(SECTIONS.filter((s) => vis.get(s.id) === false).map((s) => s.id as string)));
-const noMatch = computed(() => !!query.value.trim() && hidden.value.size === SECTIONS.length);
+const hidden = computed(() => new Set(sections.value.filter((s) => vis.get(s.id) === false).map((s) => s.id as string)));
+const noMatch = computed(() => !!query.value.trim() && hidden.value.size === sections.value.length);
 
 // ------------------------------------------------------------------ index (left)
 const SECTIONS = [
@@ -236,6 +282,8 @@ const SECTIONS = [
   { id: "about", icon: "info" },
 ] as const satisfies readonly { id: string; icon: string }[];
 type SectionId = (typeof SECTIONS)[number]["id"];
+/** 概览: how many items the one of 极简 shows. */
+const sections = computed(() => SECTIONS.filter((s) => s.id !== "overview" || simple.value));
 /** Section accent colours (palette vars → live re-theme). */
 const SECTION_ACCENT: Record<SectionId, string> = {
   general: "var(--chart-7)",
@@ -290,7 +338,7 @@ function sectionEl(id: string) {
   return document.getElementById(`s-${id}`);
 }
 function go(id: string, smooth = true) {
-  if (!SECTIONS.some((s) => s.id === id)) return;
+  if (!sections.value.some((s) => s.id === id)) return;
   if (hidden.value.has(id)) query.value = "";
   nextTick(() => {
     const el = sectionEl(id);
@@ -308,12 +356,12 @@ function onScroll() {
     raf = 0;
     if (!scroller || Date.now() < lockUntil) return;
     const top = scroller.getBoundingClientRect().top + 60;
-    let cur: SectionId = SECTIONS[0].id;
-    for (const s of SECTIONS) {
+    let cur: SectionId = sections.value[0].id;
+    for (const s of sections.value) {
       const el = sectionEl(s.id);
       if (el && !hidden.value.has(s.id) && el.getBoundingClientRect().top <= top) cur = s.id;
     }
-    if (scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 4) cur = SECTIONS[SECTIONS.length - 1].id;
+    if (scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 4) cur = sections.value[sections.value.length - 1].id;
     active.value = cur;
   });
 }
@@ -337,7 +385,7 @@ async function jumpToHash() {
     await nextTick();
     return void requestAnimationFrame(() => pickRule("titles", "auto"));
   }
-  if (!h || !SECTIONS.some((s) => s.id === h)) return;
+  if (!h || !sections.value.some((s) => s.id === h)) return;
   await nextTick();
   requestAnimationFrame(() => go(h, false));
 }
@@ -701,7 +749,7 @@ const saveText = computed(() => t(saving.value ? "set.saving" : savedFlash.value
         <SearchInput v-if="idxSearch" v-model="query" class="idx-search" width="100%" :placeholder="t('set.search')" hotkey />
         <div class="ilist">
           <button
-            v-for="s in SECTIONS"
+            v-for="s in sections"
             :key="s.id"
             type="button"
             class="ni"
@@ -760,15 +808,21 @@ const saveText = computed(() => t(saving.value ? "set.saving" : savedFlash.value
           :accent="SECTION_ACCENT.appearance"
           :title="t('set.sec.appearance')"
           :description="t('set.desc.appearance')"
-          :footer="t('set.foot.appearance')"
+          :footer="t(defaultSkinActive ? 'set.foot.appearance' : 'set.foot.appearanceSkin')"
         >
+          <SettingRow icon="grid" :label="t('set.mode')" :description="t('set.mode.d')" :keywords="t('set.mode.kw')">
+            <template #control><Segmented v-model="uiMode" :options="uiModes" size="sm" /></template>
+          </SettingRow>
           <SettingRow
             icon="moon"
             :label="t('set.theme')"
             :description="cfg.General.Theme === 2 ? t('set.theme.dSystem') : t('set.theme.d', { theme: themeName(cfg.General.Theme) })"
             :keywords="t('set.theme.kw')"
           >
-            <template #control><ThemePicker v-model="cfg.General.Theme" /></template>
+            <template #control><Segmented v-model="cfg.General.Theme" :options="themes" size="sm" /></template>
+          </SettingRow>
+          <SettingRow icon="palette" :label="t('set.colorScheme')" :description="colorSchemeDesc" :keywords="t('set.colorScheme.kw')">
+            <SkinPicker v-model="skinSlot" :dark="pickerDark" />
           </SettingRow>
           <SettingRow icon="monitor" :label="t('set.zoom')" :description="t('set.zoom.d')" :keywords="t('set.zoom.kw')">
             <template #control><Segmented v-model="cfg.General.UiZoom" :options="ZOOMS" size="sm" /></template>
@@ -830,7 +884,7 @@ const saveText = computed(() => t(saving.value ? "set.saving" : savedFlash.value
         </SettingSection>
 
         <!-- 概览 -->
-        <SettingSection id="overview" :accent="SECTION_ACCENT.overview" :title="t('set.sec.overview')" :description="t('set.desc.overview')" :footer="t('set.foot.overview')">
+        <SettingSection v-if="simple" id="overview" :accent="SECTION_ACCENT.overview" :title="t('set.sec.overview')" :description="t('set.desc.overview')" :footer="t('set.foot.overview')">
           <SettingRow icon="grid" :label="t('set.frequent')" :description="t('set.frequent.d')" :keywords="t('set.frequent.kw')">
             <template #control>
               <Select v-model="cfg.General.IndexPageFrequentUseNum" :options="FREQ" size="sm" :width="64" placement="bottom-end" />
@@ -1089,7 +1143,7 @@ const saveText = computed(() => t(saving.value ? "set.saving" : savedFlash.value
             </template>
             <template #control>
               <Button size="sm" :loading="backingUp || state.backup?.running" @click="backupNow">{{ t("set.backup.now") }}</Button>
-              <Switch :model-value="cfg.Backup.IsEnabled" @update:model-value="setBackup" />
+              <Switch :model-value="cfg.Backup.IsEnabled" size="sm" @update:model-value="setBackup" />
             </template>
           </SettingRow>
           <SettingRow v-if="cfg.Backup.Folder" icon="folder" :label="t('set.backup.to')" :keywords="t('set.backup.kw')">

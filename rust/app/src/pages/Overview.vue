@@ -22,7 +22,7 @@ import { api, dataGen, type App, type CategoryBucket, type WebSite } from "../li
 import { state, fail } from "../lib/store";
 import { appMenu, displayName, siteMenu } from "../lib/actions";
 import { parseYmd, rangeOf, selFromQuery, selToQuery, sameSelQuery, today, ymd, type Period } from "../lib/time";
-import { cssColor, hourRange, parseRgb, tip, tipAppRow, tipTitle, type CalloutContent, type CalloutFn } from "../lib/charts";
+import { hourRange, tip, tipAppRow, tipTitle, type CalloutContent, type CalloutFn } from "../lib/charts";
 import { iconColor, itemColor } from "../lib/iconColor";
 import PeriodNav from "../components/PeriodNav.vue";
 import Icon from "../components/Icon.vue";
@@ -30,14 +30,13 @@ import { Skeleton } from "../components/ui";
 import { TreemapChart, type TreemapItem } from "../components/charts";
 import { REST_ID } from "../components/charts/TreemapChart.vue";
 import HourPopover from "../components/overview/HourPopover.vue";
-import { catInfos, knownCats } from "../lib/categories";
-import { INK, isAchromatic, mix } from "../components/categories/draw";
+import { catInfos } from "../lib/categories";
 import { daysBetween, rangeFor, sd, sum, type CRange, type Mode } from "../components/overview/data";
 import { dayId, dayTitle, deltaOf, durShort, md, pctOf, rangeTitle, signedDur, siteLabel, weekId, weekTitle, weekdayOf, wordsOf, MIN_HOUR_SEC } from "../components/overview/fmt";
 import { clearCaches, loadBento, loadInsightExtra, monthsBack, type BData, type InsightExtra } from "../components/overview/load";
 import { buildInsights, markShown, type Insight, type InsightResult } from "../components/overview/insights";
 import BCard from "../components/overview/BCard.vue";
-import { REST, foldSlots, layerAt, layersOf, unitFor, type CatUnit } from "../components/overview/catBars";
+import { catBars, slotRows, slotTitle, unitFor, type CatUnit } from "../components/overview/catBars";
 import CategoryStrip, { type CatDef } from "../components/overview/CategoryStrip.vue";
 import { loadCatNorm, type CatNorm } from "../components/overview/catNorm";
 import type { Ref } from "../components/overview/words";
@@ -258,9 +257,6 @@ const catName = (id: number) => (id < 0 ? tx("common.other") : isKnownCat(id) ? 
 const catColor = (id: number) => (id < 0 ? "var(--chart-other)" : isKnownCat(id) ? catById.value.get(id)!.color : "var(--chart-uncategorized)");
 const webCatName = (id: number) => state.webCategories.find((c) => c.id === id)?.name ?? tx("cat.uncategorized");
 const shortDay = (day: string) => dateText("date.mdNum", day);
-/** ≤ 7 days that do not repeat a weekday: label them 一 … 日 */
-const isWeekLike = (days: string[]) => new Set(days.map(weekdayOf)).size === days.length;
-const isWeekend = (day: string) => [0, 6].includes(parseYmd(day).getDay());
 
 /** item colour (13 §3): cached icon colour → user category colour → --chart-n by rank. Re-reads after icons resolve. */
 const rankOf = computed(() => new Map((d.value?.apps ?? []).map((a, i) => [a.app.id, i])));
@@ -413,34 +409,7 @@ async function syncBars() {
   if (aSpan.value.key === q.key) aCats.value = got;
 }
 watch(() => aSpan.value.key, syncBars);
-/** Black, white and grey categories: shades of the ink, darker ones darker, away from the greys of 其余 and 未分类. */
-function greysOf(ids: number[]): Map<number, string> {
-  const level = (id: number) => parseRgb(cssColor(catColor(id)))[0] * (state.dark ? -1 : 1);
-  const list = ids.filter((id) => id > 0 && isAchromatic(catColor(id))).sort((a, b) => level(a) - level(b));
-  return new Map(list.map((id, i) => [id, mix(INK, 100 - (30 * i) / Math.max(1, list.length - 1))]));
-}
-const aBars = computed(() => {
-  const x = aCats.value;
-  if (!x) return null;
-  const slots = foldSlots(x.buckets, x.unit, knownCats("app"));
-  const ls = layersOf(slots);
-  const greys = greysOf(ls.map((l) => l.id));
-  const layers = ls.map((l) => ({
-    ...l,
-    name: l.id === REST ? tn("cats.otherCats", l.ids.length) : catName(l.id),
-    color: greys.get(l.id) ?? (l.id > 0 ? mix(catColor(l.id), 85) : catColor(l.id)),
-    values: slots.map((s) => layerAt(l, s)),
-  }));
-  const names = slots.length <= 7 && isWeekLike(slots.map((q) => q.s));
-  const label = (s: string, i: number) => (x.unit === "hour" ? String(i) : x.unit === "month" ? dateText("date.m", s) : x.unit === "day" && names ? dateText("date.axisDay", s) : shortDay(s));
-  return {
-    unit: x.unit,
-    slots,
-    layers,
-    labels: slots.map((q, i) => label(q.s, i)),
-    shade: x.unit === "day" ? slots.flatMap((q, i) => (isWeekend(q.s) ? [i] : [])) : [],
-  };
-});
+const aBars = computed(() => (aCats.value ? catBars("app", aCats.value.buckets, aCats.value.unit) : null));
 /** `h` = height of the chart: the tooltip may cover the legend under it, not more */
 function screenCallout(i: number, h: number): CalloutContent | null {
   const b = aBars.value;
@@ -451,19 +420,11 @@ function screenCallout(i: number, h: number): CalloutContent | null {
   const pd = sd(s.s, -b.slots.length);
   const prev = hour ? (d.value?.prevHours[i] ?? 0) : b.unit === "day" ? (dayVal(pd) ?? 0) : 0;
   if (!s.total && !prev) return null;
-  const parts = b.layers.map((l) => ({ rest: l.id === REST, color: l.color, name: l.name, v: l.values[i], n: l.ids.length })).filter((x) => x.v > 0).sort((x, y) => y.v - x.v);
-  const room = Math.max(2, Math.floor((h - 16) / 15) - (prev ? 1 : 0));
-  if (parts.length > room) {
-    // one 其余 row, also when the bar has one of its own
-    parts.sort((x, y) => Number(x.rest) - Number(y.rest));
-    const rest = parts.splice(room - 1);
-    parts.push({ color: "var(--chart-other)", name: tn("cats.otherCats", sum(rest.map((x) => x.n))), v: sum(rest.map((x) => x.v)), n: 0, rest: true });
-  }
-  const rows = parts.map((x) => ({ color: x.color, name: x.name, value: durShort(x.v) }));
+  const rows = slotRows(b, i, Math.max(2, Math.floor((h - 16) / 15) - (prev ? 1 : 0)));
   if (prev) rows.unshift({ color: "transparent", name: hour ? tx("ov.screen.sameHour", { ref: prevLabel.value }) : dateText("date.mdw", pd), value: durShort(prev) });
   return {
     value: s.total || hour ? durShort(s.total) : tx("chart.noneDay"),
-    label: hour ? hourRange(i) : b.unit === "month" ? dateText("date.ym", s.s) : s.s === s.e ? dateText("date.mdw", s.s) : dateRange(s.s, s.e, "long"),
+    label: slotTitle(b, i),
     rows,
   };
 }

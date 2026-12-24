@@ -720,6 +720,12 @@ pub fn export_categories(st: State<AppState>, path: String) -> R<()> {
     std::fs::write(path, text).map_err(e("export_categories"))
 }
 
+/// Keep a picture as the icon of a category; gives what goes into `iconFile`.
+#[tauri::command]
+pub fn save_category_icon(st: State<AppState>, png: Vec<u8>) -> R<String> {
+    tai_core::cat_icons::save(&shared(&st).data_dir, &png).map_err(e("save_category_icon"))
+}
+
 /// Add the categories of a file. `dry_run`: only count what it would add.
 #[tauri::command(async)]
 pub fn import_categories(st: State<AppState>, path: String, dry_run: bool) -> R<CategoryImport> {

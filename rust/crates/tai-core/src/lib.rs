@@ -6,6 +6,7 @@ pub mod app_names;
 pub mod autostart;
 pub mod backup;
 mod cat_add;
+pub mod cat_icons;
 pub mod cat_io;
 pub mod cleared;
 pub mod config;

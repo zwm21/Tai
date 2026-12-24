@@ -42,6 +42,8 @@ const props = withDefaults(
     callout?: CalloutFn;
     /** Pinned selection (category index): callout + dim others. Hover temporarily overrides it. */
     selected?: number | null;
+    /** The pinned selection only dims the others: what it stands for is shown elsewhere. */
+    quietSelected?: boolean;
     /** Extra px added to grid.top so the bubble floats above the bars (default 0 = bubble overlays the plot top). */
     calloutSpace?: number;
   }>(),
@@ -82,7 +84,7 @@ let clickedIdx: number | null = null;
 const activeIdx = computed(() => (props.callout ? (hoverIdx.value ?? (props.selected != null && props.selected >= 0 ? props.selected : null)) : null));
 const calloutPos = ref<{ x: number; top: number; bottom: number } | null>(null);
 const width = ref(0);
-const calloutContent = computed(() => (props.callout && activeIdx.value != null ? props.callout(activeIdx.value) : null));
+const calloutContent = computed(() => (props.callout && activeIdx.value != null && (hoverIdx.value != null || !props.quietSelected) ? props.callout(activeIdx.value) : null));
 
 function decorate(o: any): any {
   if (!props.callout) return o;

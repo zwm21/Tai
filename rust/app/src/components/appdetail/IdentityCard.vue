@@ -22,7 +22,10 @@ import { narrow, wide } from "./geo";
 
 const props = defineProps<{
   app: App;
-  facts: DetailFacts;
+  /** Absent with `bar`. */
+  facts?: DetailFacts;
+  /** One line across the page and no 全部记录 (极简). */
+  bar?: boolean;
   /** All-time 关联计时 seconds (0 = none). */
   linked?: number;
   ig: IgnoreState | null;
@@ -114,8 +117,8 @@ function more(ev: MouseEvent) {
 }
 
 /** no room for the words 打开所在文件夹 */
-const iconOnly = computed(() => narrow.value || (!wide.value && !lang.value.startsWith("zh")));
-const facts = computed(() => identityFacts(props.facts, narrow.value, props.linked ?? 0));
+const iconOnly = computed(() => !props.bar && (narrow.value || (!wide.value && !lang.value.startsWith("zh"))));
+const facts = computed(() => (props.facts ? identityFacts(props.facts, narrow.value, props.linked ?? 0) : []));
 const box = ref<HTMLElement>();
 const { h } = useSize(box);
 const ROWH = computed(() => (narrow.value ? 21 : 24));
@@ -124,7 +127,7 @@ const rowH = computed(() => (h.value ? Math.min(30, h.value / Math.max(1, shown.
 </script>
 
 <template>
-  <section class="idc" :class="{ nar: narrow }">
+  <section class="idc" :class="{ nar: narrow && !bar, bar }">
     <div class="idh">
       <AppIcon :file="app.iconFile" :name="name" :size="30" />
       <div class="idt">
@@ -157,8 +160,8 @@ const rowH = computed(() => (h.value ? Math.min(30, h.value / Math.max(1, shown.
       </button>
       <button type="button" class="btn ic1" :title="t('common.more')" @click="more"><Icon name="more" :size="12" /></button>
     </div>
-    <div class="fh"><span>{{ t("detail.allRecords") }}</span><span class="m">{{ t("detail.id.fixed") }}</span></div>
-    <div ref="box" class="facts">
+    <div v-if="!bar" class="fh"><span>{{ t("detail.allRecords") }}</span><span class="m">{{ t("detail.id.fixed") }}</span></div>
+    <div v-if="!bar" ref="box" class="facts">
       <div v-for="r in shown" :key="r.k" class="fr" :style="{ height: rowH + 'px' }">
         <span class="k">{{ r.k }}</span>
         <span class="v" v-html="r.v" />
@@ -179,6 +182,25 @@ const rowH = computed(() => (h.value ? Math.min(30, h.value / Math.max(1, shown.
   border: 1px solid var(--card-border);
   border-radius: 8px;
   box-shadow: var(--shadow-card);
+}
+.bar {
+  height: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px 16px;
+  align-items: center;
+  padding: 14px;
+}
+.bar .path {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  margin: 0;
+}
+.bar .acts {
+  margin: 0;
+}
+.bar .cat {
+  flex: none;
 }
 .idh {
   display: flex;

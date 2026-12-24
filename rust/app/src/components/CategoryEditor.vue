@@ -1,19 +1,21 @@
 <script setup lang="ts">
 // Create / edit dialog for app and web categories (built on ui/Dialog). A second step in the same dialog (现在归类)
 // moves what the rules catch and has no category yet.
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from "vue";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { t, tn } from "../i18n";
-import { api, emojiIconFile, iconUrl, EMOJI_COUNT, type Category, type RulePreview, type WebCategory } from "../lib/api";
+import { api, emojiIconFile, EMOJI_COUNT, type Category, type RulePreview, type WebCategory } from "../lib/api";
 import { fail, loadCategories, state, toast, toastUndo } from "../lib/store";
 import { displayName } from "../lib/actions";
 import { shortName } from "../lib/catalog";
 import { confirmDeleteCategory } from "../lib/deleteCategory";
 import { normalizeColor, parseRgb, resolveColor } from "../lib/charts";
 import { oklch } from "../lib/palette";
+import { squarePng } from "../lib/picture";
 import AppIcon from "./AppIcon.vue";
 import Icon from "./Icon.vue";
 import StringList from "./StringList.vue";
+import CatIcon from "./categories/CatIcon.vue";
 import VirtualList from "./categories/VirtualList.vue";
 import { Button, Checkbox, Dialog, IconButton, Input, Switch } from "./ui";
 
@@ -158,7 +160,28 @@ function onClosed() {
 
 function pickEmoji(i: number) {
   form.iconFile = emojiIconFile(i);
+  picture.value = null;
   pickingIcon.value = false;
+}
+
+/** A picture of the user; its file is written when the category is saved. */
+const picture = shallowRef<{ png: Blob; url: string } | null>(null);
+watch(picture, (_, old) => old && URL.revokeObjectURL(old.url));
+onBeforeUnmount(() => (picture.value = null));
+const fileInput = ref<HTMLInputElement>();
+async function pickPicture() {
+  const el = fileInput.value!;
+  const f = el.files?.[0];
+  // the same file can be picked again
+  el.value = "";
+  if (!f) return;
+  try {
+    const png = await squarePng(f);
+    picture.value = { png, url: URL.createObjectURL(png) };
+    pickingIcon.value = false;
+  } catch {
+    toast(t("catEdit.pictureBad"), "error");
+  }
 }
 
 async function addDir() {
@@ -182,10 +205,14 @@ async function save(apply: number[] = []) {
   ruleList.value?.flush();
   if (!named()) return;
   const name = form.name.trim();
-  const base = { id: form.id, name, iconFile: form.iconFile, color: form.color };
   const list = rulesLoaded ? rules.value : null;
   saving.value = true;
   try {
+    if (picture.value) {
+      form.iconFile = await api.saveCategoryIcon(picture.value.png);
+      picture.value = null;
+    }
+    const base = { id: form.id, name, iconFile: form.iconFile, color: form.color };
     const { id, moved } =
       kind === "app"
         ? await api.saveCategory({ ...base, isDirectoryMatch: form.isDirectoryMatch, directories: form.directories }, list, apply)
@@ -272,8 +299,8 @@ async function remove() {
             :title="t('catEdit.pickIcon')"
             @click="pickingIcon = !pickingIcon"
           >
-            <img v-if="iconUrl(form.iconFile)" :src="iconUrl(form.iconFile)" alt="" />
-            <Icon v-else name="tag" :size="14" />
+            <img v-if="picture" :src="picture.url" alt="" />
+            <CatIcon v-else :id="-1" :icon-file="form.iconFile" :color="shown" :size="16" />
             <i class="csq" />
           </button>
           <Input
@@ -299,12 +326,14 @@ async function remove() {
             :key="i"
             type="button"
             class="em"
-            :class="{ on: form.iconFile === emojiIconFile(i) }"
-            :aria-selected="form.iconFile === emojiIconFile(i)"
+            :class="{ on: !picture && form.iconFile === emojiIconFile(i) }"
+            :aria-selected="!picture && form.iconFile === emojiIconFile(i)"
             @click="pickEmoji(i)"
           >
             <img :src="`/emoji/${i}.png`" alt="" loading="lazy" />
           </button>
+          <Button size="sm" icon="image" class="own" @click="fileInput?.click()">{{ t('catEdit.picture') }}</Button>
+          <input ref="fileInput" type="file" accept="image/*" hidden @change="pickPicture" />
         </div>
       </Transition>
 
@@ -506,6 +535,11 @@ async function remove() {
 .em img {
   width: 18px;
   height: 18px;
+}
+.own {
+  grid-column: 1 / -1;
+  justify-self: start;
+  margin: 4px 0 1px 2px;
 }
 .grid-enter-active,
 .grid-leave-active {

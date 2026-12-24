@@ -4,10 +4,11 @@
 // rows of 30 px (sites: 7, no 目录匹配). Period words come from lib/categories catWords (§9).
 import { computed } from "vue";
 import { t } from "../../i18n";
-import { iconUrl, type CatalogKind, type Category } from "../../lib/api";
+import type { CatalogKind, Category } from "../../lib/api";
 import { codeSite, codeTitle, nMembers, type AnyCategory, type CatInfo, type CatWords } from "../../lib/categories";
 import { categoryTarget, kindLabel, reminderItem } from "../../lib/reminders";
 import { openMenu } from "../../lib/ui";
+import CatIcon from "../categories/CatIcon.vue";
 import Icon from "../Icon.vue";
 import { Button, IconButton } from "../ui";
 import { narrow } from "../appdetail/geo";
@@ -64,7 +65,6 @@ const facts = computed<Fact[]>(() => {
   return out;
 });
 
-const emoji = computed(() => iconUrl(props.info.iconFile));
 const colorText = computed(() => (props.cat?.color ? props.cat.color.toLowerCase() : ""));
 function more(ev: MouseEvent) {
   openMenu(ev, [
@@ -78,8 +78,8 @@ function more(ev: MouseEvent) {
 <template>
   <section class="fc" :class="{ nar: narrow }">
     <div class="idh">
-      <img v-if="emoji" class="emo" :src="emoji" width="30" height="30" alt="" />
-      <span v-else class="emo none"><Icon :name="cat ? 'tag' : 'inbox'" :size="16" /></span>
+      <CatIcon v-if="cat" :id="info.id" :icon-file="info.iconFile" :color="info.color" :size="30" />
+      <span v-else class="emo none"><Icon name="inbox" :size="16" /></span>
       <div class="idt">
         <div class="idn">
           <span class="truncate" :title="info.name">{{ info.name }}</span>

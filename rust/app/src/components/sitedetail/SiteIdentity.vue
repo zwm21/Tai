@@ -24,7 +24,9 @@ import type { FactRow } from "./facts";
 const props = defineProps<{
   site: WebSite | null;
   ig: IgnoreState | null;
-  rows: FactRow[];
+  rows?: FactRow[];
+  /** One line across the page and no 全部记录 (极简, where the page is about this website without its sub-domains). */
+  bar?: boolean;
   /** shown domain line (main domain of a grouped page) */
   domain: string;
   /** Every website the page counts: they go into an app category together. */
@@ -33,6 +35,7 @@ const props = defineProps<{
   sel: Sel;
   loading?: boolean;
 }>();
+const facts = computed(() => props.rows ?? []);
 const emit = defineEmits<{ changed: []; cleared: [] }>();
 const router = useRouter();
 
@@ -98,13 +101,13 @@ function moreMenu(e: MouseEvent) {
     reminderItem(siteTarget(site)),
     ...whiteSiteEntries(site, props.ig?.whiteListed, () => emit("changed")),
     "-",
-    ...clearEntries(props.sel, (s) => clearSiteData(site, { group: true, sel: s }), () => emit("cleared")),
+    ...clearEntries(props.sel, (s) => clearSiteData(site, { group: !props.bar, sel: s }), () => emit("cleared")),
   ]);
 }
 function ctx(e: MouseEvent) {
   if (!props.site || (e.target as HTMLElement).closest("button, input")) return;
   e.preventDefault();
-  siteMenu(e, props.site, router, () => emit("cleared"), { sel: props.sel, group: props.group }).catch(fail);
+  siteMenu(e, props.site, router, () => emit("cleared"), props.bar ? undefined : { sel: props.sel, group: props.group }).catch(fail);
 }
 
 // Every row is always rendered (so the card's natural height never depends on its measured height — no feedback
@@ -112,11 +115,11 @@ function ctx(e: MouseEvent) {
 const box = ref<HTMLElement>();
 const { h } = useSize(box);
 const ROW = 24;
-const fits = computed(() => (h.value > 0 ? Math.max(1, Math.floor(h.value / ROW)) : props.rows.length));
+const fits = computed(() => (h.value > 0 ? Math.max(1, Math.floor(h.value / ROW)) : facts.value.length));
 </script>
 
 <template>
-  <section class="idc" @contextmenu="ctx">
+  <section class="idc" :class="{ bar }" @contextmenu="ctx">
     <div class="idh">
       <Avatar v-if="site" kind="app" :file="site.iconFile" :name="avatarName(site.domain)" :size="30" />
       <Skeleton v-else :width="30" :height="30" :radius="6" />
@@ -168,10 +171,10 @@ const fits = computed(() => (h.value > 0 ? Math.max(1, Math.floor(h.value / ROW)
       />
       <IconButton v-if="site" variant="outline" size="sm" icon="more" :title="t('common.more')" @click="moreMenu" />
     </div>
-    <div class="fh"><span>{{ t("detail.allRecords") }}</span><span class="m">{{ t("detail.id.fixed") }}</span></div>
-    <div ref="box" class="facts">
+    <div v-if="!bar" class="fh"><span>{{ t("detail.allRecords") }}</span><span class="m">{{ t("detail.id.fixed") }}</span></div>
+    <div v-if="!bar" ref="box" class="facts">
       <template v-if="!loading">
-        <div v-for="(r, i) in rows" :key="r.k" class="fr" :class="{ off: i >= fits }" :title="r.tip">
+        <div v-for="(r, i) in facts" :key="r.k" class="fr" :class="{ off: i >= fits }" :title="r.tip">
           <span class="k">{{ r.k }}</span><span class="v" v-html="r.v" />
         </div>
       </template>
@@ -191,6 +194,19 @@ const fits = computed(() => (h.value > 0 ? Math.max(1, Math.floor(h.value / ROW)
   border-radius: 8px;
   box-shadow: var(--shadow-card);
   overflow: hidden;
+}
+.bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 16px;
+  align-items: center;
+  padding: 14px;
+}
+.bar .acts {
+  margin: 0;
+}
+.bar .cat {
+  width: 170px;
 }
 .idh {
   display: flex;
@@ -327,10 +343,10 @@ html.dark .cbtn {
   background: var(--hover);
 }
 @media (max-width: 1299px) {
-  .bl {
+  .idc:not(.bar) .bl {
     display: none;
   }
-  .btn {
+  .idc:not(.bar) .btn {
     width: 26px;
     padding: 0;
     justify-content: center;

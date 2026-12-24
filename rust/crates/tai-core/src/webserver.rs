@@ -4,6 +4,8 @@
 //! extensions keep working:
 //! - extension -> Tai: JSON `{Url, Title, Icon, Duration, ActiveTime}` or `ping`
 //! - Tai -> extension: `sleep` / `wake`
+//!
+//! Web pages are turned away, see [`let_in`].
 
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -14,8 +16,11 @@ use std::time::{Duration, Instant};
 use chrono::{DateTime, Datelike, Local};
 use parking_lot::Mutex;
 use serde::Deserialize;
+use tungstenite::handshake::server::{ErrorResponse, Request};
+use tungstenite::http::StatusCode;
 use tungstenite::{Message, WebSocket};
 
+use crate::diag::{clip, scrub_urls, Throttle};
 use crate::tracker::Shared;
 use crate::web_gate::Page;
 
@@ -162,22 +167,50 @@ fn accept_loop(listener: TcpListener, shared: Arc<Shared>, stop: Arc<AtomicBool>
     }
 }
 
+/// Whether to accept this connection, or the status and the reason to refuse it.
+///
+/// A browser says in `Origin` who connects, and a page cannot change that: `chrome-extension://…`, `moz-extension://…`,
+/// or the address of the page (`null` for a file or a sandboxed frame). Pages must not get in, they could send made-up
+/// records. Programs on this PC send no `Origin`, they could write to the database as well.
+fn let_in(req: &Request) -> Result<(), (StatusCode, String)> {
+    if req.uri().path() != PATH {
+        return Err((StatusCode::NOT_FOUND, "wrong path".into()));
+    }
+    // More than one is no browser.
+    for origin in req.headers().get_all("origin") {
+        let origin = String::from_utf8_lossy(origin.as_bytes());
+        let scheme = origin.split_once("://").map_or("", |(s, _)| s);
+        // Safari has `safari-web-extension`.
+        if !scheme.to_ascii_lowercase().ends_with("-extension") {
+            return Err((StatusCode::FORBIDDEN, format!("a web page, {}", clip(&scrub_urls(&origin), 100))));
+        }
+    }
+    Ok(())
+}
+
+/// A page can try again and again: one line an hour for each, and for a few of them only.
+fn log_refused(why: &str) {
+    static LOG: Mutex<Option<Throttle>> = Mutex::new(None);
+    if let Some(n) = LOG.lock().get_or_insert_with(|| Throttle::new(Duration::from_secs(3600), 5)).check(why, Instant::now()) {
+        log::warn!("websocket connection refused: {why}{}", if n > 0 { format!(" ({n} more)") } else { String::new() });
+    }
+}
+
 fn handle_client(stream: TcpStream, shared: Arc<Shared>, stop: Arc<AtomicBool>, clients: Clients) {
     let _ = stream.set_nonblocking(false);
     let _ = stream.set_read_timeout(Some(Duration::from_millis(500)));
     let browser = browser_at(&stream);
-    let ws = match tungstenite::accept_hdr(stream, |req: &tungstenite::handshake::server::Request, resp| {
-        if req.uri().path() == PATH {
-            Ok(resp)
-        } else {
-            let mut r = tungstenite::handshake::server::ErrorResponse::new(Some("not found".into()));
-            *r.status_mut() = tungstenite::http::StatusCode::NOT_FOUND;
-            Err(r)
-        }
+    let ws = match tungstenite::accept_hdr(stream, |req: &Request, resp| {
+        let_in(req).map(|()| resp).map_err(|(status, why)| {
+            log_refused(&why);
+            let mut r = ErrorResponse::new(None);
+            *r.status_mut() = status;
+            r
+        })
     }) {
         Ok(ws) => Arc::new(Client { ws: Mutex::new(ws), outbox: Mutex::new(Vec::new()) }),
         Err(e) => {
-            log::debug!("websocket handshake: {}", crate::diag::clip(&e.to_string(), 200));
+            log::debug!("websocket handshake: {}", clip(&e.to_string(), 200));
             return;
         }
     };
@@ -230,7 +263,7 @@ fn handle_client(stream: TcpStream, shared: Arc<Shared>, stop: Arc<AtomicBool>, 
         list.retain(|c| !Arc::ptr_eq(c, &ws));
         list.len()
     };
-    log::info!("browser extension disconnected: {} ({left} connected)", crate::diag::clip(&reason, 160));
+    log::info!("browser extension disconnected: {} ({left} connected)", clip(&reason, 160));
 }
 
 /// The browser at the other end, as a [`crate::filter::process_key`]. None when that is no browser we know (a security
@@ -291,8 +324,13 @@ pub fn handle_text(shared: &Shared, browser: Option<&str>, text: &str) {
 const ICON_RETRY: Duration = Duration::from_secs(3600);
 
 /// Get the icon of a page that was recorded, unless that failed lately.
+/// The extension's icon may be empty or a `data:`/browser-internal URL; the
+/// site's own `/favicon.ico` etc. are tried as a fallback (see
+/// [`favicon_candidates`]), so those pages still get a logo.
 pub(crate) fn want_icon(shared: &Shared, page_url: &str, icon: &str) {
-    if !icon.starts_with("http") {
+    // One attempt per site per retry window, whatever icon URL was reported.
+    let key = crate::url::domain(page_url);
+    if key.is_empty() {
         return;
     }
     let tried = shared.icons_tried.clone();
@@ -300,22 +338,85 @@ pub(crate) fn want_icon(shared: &Shared, page_url: &str, icon: &str) {
         let mut t = tried.lock();
         let now = Instant::now();
         t.retain(|_, at| now.duration_since(*at) < ICON_RETRY);
-        if t.contains_key(icon) {
+        if t.contains_key(&key) {
             return;
         }
-        t.insert(icon.to_string(), now);
+        t.insert(key.clone(), now);
     }
     let (db, dir, url, icon) = (shared.db.clone(), shared.data_dir.join("WebFavicons"), page_url.to_string(), icon.to_string());
     std::thread::spawn(move || match download_favicon(&icon, &url, &dir) {
         Ok(path) => {
             // The file is there now: the next page of the site only gets its name.
-            tried.lock().remove(&icon);
+            tried.lock().remove(&key);
             if let Err(e) = db.set_web_icon(&url, &path) {
                 log::debug!("favicon {}: save: {e:#}", crate::url::domain(&url));
             }
         }
         Err(why) => log::debug!("favicon {} not downloaded: {why}", crate::url::domain(&url)),
     });
+}
+
+/// Candidate icon URLs, best first: the reported icon (a PNG variant first
+/// when it is SVG, which is saved under an `.ico` name and served as
+/// `image/x-icon`, so the webview would not render it), then the site's
+/// conventional icon paths. Only http(s) URLs are kept.
+fn favicon_candidates(icon_url: &str, page_url: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut add = |u: &str| {
+        if (u.starts_with("http://") || u.starts_with("https://")) && !out.iter().any(|x| x == u) {
+            out.push(u.to_string());
+        }
+    };
+    let (path, query) = match icon_url.split_once('?') {
+        Some((p, q)) => (p, Some(q)),
+        None => (icon_url, None),
+    };
+    if path.to_ascii_lowercase().ends_with(".svg") {
+        let png = format!("{}.png", &path[..path.len() - 4]);
+        add(&match query {
+            Some(q) => format!("{png}?{q}"),
+            None => png,
+        });
+    }
+    add(icon_url);
+    if let Some(origin) = origin_of(page_url) {
+        for suffix in ["/favicon.ico", "/apple-touch-icon.png", "/favicon.png"] {
+            add(&format!("{origin}{suffix}"));
+        }
+    }
+    out
+}
+
+/// `https://example.com/a/b` -> `https://example.com`; None for non-http(s).
+fn origin_of(url: &str) -> Option<String> {
+    let (scheme, rest) = url.split_once("://")?;
+    if scheme != "http" && scheme != "https" {
+        return None;
+    }
+    let authority = rest.split('/').next().filter(|a| !a.is_empty())?;
+    Some(format!("{scheme}://{authority}"))
+}
+
+/// Bytes the webview can render as an `<img>` when served as `image/x-icon`:
+/// PNG, JPEG, GIF, ICO, BMP, WebP, AVIF. SVG and HTML error/challenge pages are
+/// not: saving those under an `.ico` name only poisons the cache.
+fn is_supported_image(bytes: &[u8]) -> bool {
+    image_ext(bytes).is_some()
+}
+
+/// The kind of picture, by its first bytes.
+pub(crate) fn image_ext(bytes: &[u8]) -> Option<&'static str> {
+    let at = |i: usize, s: &[u8]| bytes.get(i..i + s.len()) == Some(s);
+    let kinds = [
+        ("png", at(0, b"\x89PNG")),
+        ("jpg", at(0, &[0xFF, 0xD8, 0xFF])),
+        ("gif", at(0, b"GIF8")),
+        ("ico", at(0, &[0, 0, 1, 0])),
+        ("bmp", at(0, b"BM")),
+        ("webp", at(0, b"RIFF") && at(8, b"WEBP")),
+        ("avif", at(4, b"ftypavif") || at(4, b"ftypavis")),
+    ];
+    kinds.into_iter().find_map(|(ext, is)| is.then_some(ext))
 }
 
 /// Download a favicon once per site per month (C# naming: `<SiteName><yyyyMM>.ico`). Err = why not (no URLs in it).
@@ -327,20 +428,43 @@ fn download_favicon(icon_url: &str, page_url: &str, dir: &std::path::Path) -> Re
     let file = dir.join(format!("{name}.ico"));
     let rel = format!("WebFavicons\\{name}.ico");
     if file.exists() {
-        return Ok(rel);
+        // A cached file only counts when it really is an image; an earlier
+        // HTML/SVG body saved under this name must not block retries all month.
+        match std::fs::read(&file) {
+            Ok(bytes) if is_supported_image(&bytes) => return Ok(rel),
+            _ => {
+                let _ = std::fs::remove_file(&file);
+            }
+        }
     }
     std::fs::create_dir_all(dir).map_err(|e| format!("create folder: {e}"))?;
-    let url = icon_url.replace(".svg", ".png");
+    // Some CDNs answer a bare HTTP-client user agent with 403; ask like a browser.
+    let agent = ureq::Agent::new_with_config(
+        ureq::Agent::config_builder()
+            .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36 Edg/126.0")
+            .timeout_global(Some(Duration::from_secs(20)))
+            .build(),
+    );
     // ureq errors carry no URL (status code, io, timeout, host not found ...); scrub anyway.
     let why = |e: ureq::Error| crate::diag::scrub_urls(&e.to_string());
-    let resp = ureq::get(&url).config().timeout_global(Some(Duration::from_secs(20))).build().call().map_err(why)?;
-    let mut body = resp.into_body();
-    let bytes = body.with_config().limit(1024 * 1024).read_to_vec().map_err(why)?;
-    if bytes.is_empty() {
-        return Err("empty body".into());
+    let mut last = "no candidate icon URL".to_string();
+    for url in favicon_candidates(icon_url, page_url) {
+        let bytes = agent
+            .get(&url)
+            .header("Accept", "image/png,image/x-icon,image/*;q=0.8,*/*;q=0.5")
+            .call()
+            .map_err(why)
+            .and_then(|resp| resp.into_body().with_config().limit(1024 * 1024).read_to_vec().map_err(why));
+        match bytes {
+            Ok(bytes) if is_supported_image(&bytes) => {
+                std::fs::write(&file, bytes).map_err(|e| format!("write: {e}"))?;
+                return Ok(rel);
+            }
+            Ok(_) => last = "response was not a supported image".into(),
+            Err(e) => last = e,
+        }
     }
-    std::fs::write(&file, bytes).map_err(|e| format!("write: {e}"))?;
-    Ok(rel)
+    Err(last)
 }
 
 #[cfg(test)]
@@ -455,13 +579,95 @@ mod tests {
         });
         let dir = tempfile::tempdir().unwrap();
         let shared = Shared::new(Arc::new(Db::open_in_memory().unwrap()), dir.path().to_path_buf(), Config::default());
+        // Page on the same local origin, so the domain fallbacks stay local:
+        // one attempt asks favicon.ico + apple-touch-icon.png + favicon.png.
+        let page = icon.replace("/favicon.ico", "/x");
         for _ in 0..5 {
-            want_icon(&shared, "https://a.com/x", &icon);
+            want_icon(&shared, &page, &icon);
             std::thread::sleep(Duration::from_millis(100));
         }
-        assert_eq!(asked.load(Ordering::SeqCst), 1);
-        want_icon(&shared, "https://a.com/x", "data:image/png;base64,xx");
+        assert_eq!(asked.load(Ordering::SeqCst), 3);
+        // A data: icon for the same site is throttled by domain, not re-asked.
+        want_icon(&shared, &page, "data:image/png;base64,xx");
         assert_eq!(shared.icons_tried.lock().len(), 1);
+        assert_eq!(asked.load(Ordering::SeqCst), 3);
+    }
+
+    #[test]
+    fn favicon_candidates_fall_back_to_domain() {
+        // Empty / data: / browser-internal icons still get domain candidates.
+        for icon in ["", "data:image/png;base64,xx", "chrome-extension://abc/i.png"] {
+            assert_eq!(
+                favicon_candidates(icon, "https://muse.ai/chat/1"),
+                vec![
+                    "https://muse.ai/favicon.ico",
+                    "https://muse.ai/apple-touch-icon.png",
+                    "https://muse.ai/favicon.png",
+                ],
+                "icon={icon}"
+            );
+        }
+        // SVG: PNG variant first, then the SVG itself, then domain paths.
+        let c = favicon_candidates("https://example.com/icon.svg?v=2", "https://example.com/p");
+        assert_eq!(c[0], "https://example.com/icon.png?v=2");
+        assert_eq!(c[1], "https://example.com/icon.svg?v=2");
+        assert!(c.contains(&"https://example.com/favicon.ico".to_string()));
+        // A real icon keeps priority and is not duplicated by the fallback.
+        let c = favicon_candidates("https://example.com/favicon.ico", "https://example.com/");
+        assert_eq!(c[0], "https://example.com/favicon.ico");
+        assert_eq!(c.len(), 3);
+    }
+
+    #[test]
+    fn supported_image_sniffs_magic_bytes() {
+        assert!(is_supported_image(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A]));
+        assert!(is_supported_image(&[0x00, 0x00, 0x01, 0x00, 0x01, 0x00]));
+        assert!(is_supported_image(b"RIFF\x00\x00\x00\x00WEBP"));
+        assert!(is_supported_image(b"\x00\x00\x00\x20ftypavif"));
+        assert!(!is_supported_image(b"<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>"));
+        assert!(!is_supported_image(b"<!DOCTYPE html><html>challenge</html>"));
+        assert!(!is_supported_image(b""));
+    }
+
+    /// SVG-only icon with no same-name PNG, an HTML answer and a poisoned
+    /// cache file must all end with the domain's real favicon on disk.
+    #[test]
+    fn download_favicon_falls_back_and_replaces_bad_cache() {
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", l.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for c in l.incoming().flatten() {
+                use std::io::{Read, Write};
+                let mut c = c;
+                let mut buf = [0u8; 4096];
+                let n = c.read(&mut buf).unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]).to_string();
+                let path = req.split_whitespace().nth(1).unwrap_or("/").to_string();
+                let (code, body): (&str, &[u8]) = match path.as_str() {
+                    "/favicon.ico" => ("200 OK", &[0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0, 0]),
+                    "/icon.svg" => ("200 OK", b"<svg></svg>"),
+                    "/html.ico" => ("200 OK", b"<!DOCTYPE html><html>challenge</html>"),
+                    _ => ("404 Not Found", b""),
+                };
+                let head = format!("HTTP/1.1 {code}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+                let _ = c.write_all(head.as_bytes());
+                let _ = c.write_all(body);
+            }
+        });
+        let dir = tempfile::tempdir().unwrap();
+        let page = format!("{base}/chat/1");
+        // SVG icon, /icon.png 404s: falls back to /favicon.ico.
+        let rel = download_favicon(&format!("{base}/icon.svg"), &page, dir.path()).unwrap();
+        let saved = std::fs::read(dir.path().join(rel.rsplit('\\').next().unwrap())).unwrap();
+        assert!(is_supported_image(&saved));
+        // Poison the cache with HTML: the next download replaces it.
+        let file = dir.path().join(rel.rsplit('\\').next().unwrap());
+        std::fs::write(&file, b"<!DOCTYPE html>").unwrap();
+        let rel2 = download_favicon(&format!("{base}/html.ico"), &page, dir.path()).unwrap();
+        assert_eq!(rel, rel2);
+        assert!(is_supported_image(&std::fs::read(&file).unwrap()));
+        // Empty icon: domain candidates alone are enough (valid cache now).
+        assert!(download_favicon("", &page, dir.path()).is_ok());
     }
 
     /// Dropped records are logged with the domain only, never the full URL or title.
@@ -516,6 +722,89 @@ mod tests {
         assert_eq!(db.web_totals(today, today).unwrap().0, 7);
         drop(ws);
         server.stop();
+    }
+
+    fn asks(path: &str, origins: &[&str]) -> Request {
+        let mut r = tungstenite::http::Request::builder().uri(path);
+        for o in origins {
+            r = r.header("Origin", *o);
+        }
+        r.body(()).unwrap()
+    }
+
+    /// What the browsers sent, taken from real ones: Chrome and Edge 159, Firefox 130 and 162.
+    #[test]
+    fn only_extensions_and_programs_are_let_in() {
+        for ok in ["chrome-extension://haindjpnimcbkeapbimdchehboaiefbh", "moz-extension://1ee6659d-0ff4-4c1c-b522-d8c33e8452ea", "safari-web-extension://A-1", "Chrome-Extension://a"] {
+            assert_eq!(let_in(&asks(PATH, &[ok])), Ok(()), "{ok}");
+        }
+        assert_eq!(let_in(&asks(PATH, &[])), Ok(()), "a program");
+        assert_eq!(let_in(&asks("/other", &[])).unwrap_err().0, StatusCode::NOT_FOUND);
+        let pages = [
+            "http://localhost:5173",
+            "https://example.com",
+            "null",
+            "",
+            "file://",
+            "chrome-extension",
+            "https://chrome-extension",
+            "https://x.com/chrome-extension://a",
+            "https://a-extension://b",
+            "chrome-extension.example.com",
+        ];
+        for page in pages {
+            assert_eq!(let_in(&asks(PATH, &[page])).unwrap_err().0, StatusCode::FORBIDDEN, "{page}");
+        }
+        for two in [["chrome-extension://a", "https://example.com"], ["https://example.com", "chrome-extension://a"]] {
+            assert_eq!(let_in(&asks(PATH, &two)).unwrap_err().0, StatusCode::FORBIDDEN, "{two:?}");
+        }
+        // The log names the page, but nothing more of its address.
+        assert_eq!(let_in(&asks(PATH, &["https://u:pw@example.com/secret?x=1"])).unwrap_err().1, "a web page, https://example.com/…");
+        assert!(let_in(&asks(PATH, &[&format!("https://{}.com", "a".repeat(5000))])).unwrap_err().1.len() < 200);
+    }
+
+    /// A page is turned away before anything it says is read, the extension next to it goes on.
+    #[test]
+    fn a_web_page_cannot_connect() {
+        use tungstenite::client::IntoClientRequest;
+        let db = Arc::new(Db::open_in_memory().unwrap());
+        let shared = Shared::new(db.clone(), std::env::temp_dir(), Config::default());
+        let mut server = WebServer::start_on(shared, 0).unwrap();
+        let connect = |origin: &str| {
+            let mut r = format!("ws://127.0.0.1:{}{PATH}", server.port()).into_client_request().unwrap();
+            r.headers_mut().insert("Origin", origin.parse().unwrap());
+            tungstenite::connect(r)
+        };
+        let now = Local::now().timestamp();
+        let msg = |secs: i64| Message::text(format!(r#"{{"Url":"https://docs.rs/a","Title":"A","Icon":"","Duration":{secs},"ActiveTime":{now}}}"#));
+        let (mut ws, _) = connect("chrome-extension://haindjpnimcbkeapbimdchehboaiefbh").unwrap();
+        for page in ["http://localhost:5173", "null"] {
+            match connect(page) {
+                Err(tungstenite::Error::Http(r)) => assert_eq!(r.status(), StatusCode::FORBIDDEN, "{page}"),
+                other => panic!("{page}: {other:?}"),
+            }
+        }
+        assert_eq!(server.client_count(), 1);
+        ws.send(msg(7)).unwrap();
+        std::thread::sleep(Duration::from_millis(300));
+        let today = Local::now().date_naive();
+        assert_eq!(db.web_totals(today, today).unwrap().0, 7);
+        drop(ws);
+        server.stop();
+    }
+
+    #[test]
+    fn a_page_that_keeps_trying_does_not_fill_the_log() {
+        let logs = crate::diag::testlog::capture(|| {
+            for _ in 0..50 {
+                log_refused("a web page, https://again.example");
+            }
+            for i in 0..50 {
+                log_refused(&format!("a web page, https://{i}.example"));
+            }
+        });
+        assert!((1..=5).contains(&logs.len()), "{logs:?}");
+        assert!(logs[0].starts_with("WARN websocket connection refused: a web page, https://"), "{logs:?}");
     }
 
     /// An import must not lose records: once this returns, a client that keeps sending changes nothing any more.

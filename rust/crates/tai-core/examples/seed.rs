@@ -945,6 +945,8 @@ fn main() -> anyhow::Result<()> {
     cfg.general.is_web_enabled = true;
     // the seed has window titles: the notice about them has been seen
     cfg.behavior.is_title_notice_shown = true;
+    // so that the window does not ask
+    cfg.general.ui_mode = "full".into();
     cfg.general.language = if en { "en" } else { "zh-CN" }.into();
     cfg.save(&cfg_path)?;
 

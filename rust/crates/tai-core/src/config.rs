@@ -12,6 +12,10 @@ pub struct General {
     /// 0 = light, 1 = dark, 2 = follow system (new in the Rust version).
     pub theme: i32,
     pub theme_color: String,
+    /// Light skin family id (#434): "" = Tai default (rules in `lib/skins.ts`).
+    pub theme_skin: String,
+    /// Dark override (#434): "" = pair with `theme_skin`, "default" = Tai default dark, else a family id.
+    pub dark_theme_skin: String,
     pub is_save_window_size: bool,
     pub window_width: f64,
     pub window_height: f64,
@@ -45,6 +49,9 @@ pub struct General {
     pub corner_size: u32,
     /// Squircle corners instead of circular ones. New in the Rust version.
     pub is_squircle: bool,
+    /// Which pages the window has: [`UI_SIMPLE`] (those of 1.x) or `full`; empty = not chosen yet, the window asks once.
+    /// New in the Rust version.
+    pub ui_mode: String,
     /// Language of the UI: a code of [`crate::i18n::LANGS`], empty (or unknown) = the one Windows uses. New in the Rust
     /// version; for a file without the key see [`Config::load`].
     pub language: String,
@@ -61,6 +68,8 @@ pub const MIN_WINDOW_SIZE: (f64, f64) = (860.0, 560.0);
 pub const UI_ZOOM_RANGE: std::ops::RangeInclusive<u32> = 100..=125;
 /// `General.FontFamily` for 跟随系统 (the CSS keyword).
 pub const SYSTEM_FONT: &str = "system-ui";
+/// `General.UiMode` for 极简.
+pub const UI_SIMPLE: &str = "simple";
 /// `General.Language` for a settings file from before the setting: Tai spoke only Chinese then.
 const LANGUAGE_BEFORE: &str = "zh-CN";
 
@@ -84,6 +93,15 @@ impl General {
             "" => "default",
             SYSTEM_FONT => "system",
             _ => "custom",
+        }
+    }
+
+    /// The choice of pages for the log.
+    fn mode_kind(&self) -> &'static str {
+        match self.ui_mode.as_str() {
+            "" => "not chosen",
+            UI_SIMPLE => "simple",
+            _ => "full",
         }
     }
 
@@ -132,6 +150,8 @@ impl Default for General {
             is_startatboot: false,
             theme: 0,
             theme_color: "#2b20d9".into(),
+            theme_skin: String::new(),
+            dark_theme_skin: String::new(),
             is_save_window_size: false,
             window_width: 815.0,
             window_height: 585.0,
@@ -148,6 +168,7 @@ impl Default for General {
             check_update_on_start: false,
             corner_size: 8,
             is_squircle: false,
+            ui_mode: String::new(),
             language: String::new(),
             log_level: String::new(),
         }
@@ -431,7 +452,7 @@ impl Config {
         let (g, b, l) = (&self.general, &self.behavior, &self.live);
         let on = |v: bool| if v { "on" } else { "off" };
         format!(
-            "web stats {}, sleep watch {} ({} min), whitelist {} ({} entries), url whitelist {} ({} entries), ignored apps {}, ignored urls {}, overlay apps {}, window titles {} ({} apps excluded), hide ignored in stats {}, links {} ({} active), reminders {} ({} on), auto backup {}, live strip {} (second line {}), desktop panel {}, live locked {}, autostart {}, tray icon {}, language {}, zoom {}%, font {}, corners {}{}, update check {}, log level {}",
+            "web stats {}, sleep watch {} ({} min), whitelist {} ({} entries), url whitelist {} ({} entries), ignored apps {}, ignored urls {}, overlay apps {}, window titles {} ({} apps excluded), hide ignored in stats {}, links {} ({} active), reminders {} ({} on), auto backup {}, live strip {} (second line {}), desktop panel {}, live locked {}, autostart {}, tray icon {}, pages {}, language {}, zoom {}%, font {}, corners {}{}, update check {}, log level {}",
             on(g.is_web_enabled),
             on(b.is_sleep_watch),
             b.away_ms() / 60_000,
@@ -456,6 +477,7 @@ impl Config {
             on(l.locked),
             on(g.is_startatboot),
             on(g.show_tray_icon),
+            g.mode_kind(),
             g.language_kind(),
             g.zoom_percent(),
             g.font_kind(),
@@ -513,6 +535,9 @@ impl Config {
         list("apps without titles", &ob.title_ignore_process_list, &nb.title_ignore_process_list);
         if ob.away_ms() != nb.away_ms() {
             out.push(format!("away after {} -> {} min", ob.away_ms() / 60_000, nb.away_ms() / 60_000));
+        }
+        if og.mode_kind() != ng.mode_kind() {
+            out.push(format!("pages {} -> {}", og.mode_kind(), ng.mode_kind()));
         }
         if og.language != ng.language {
             out.push(format!("language {} -> {}", og.language_kind(), ng.language_kind()));
@@ -584,6 +609,16 @@ mod tests {
         // new in 2.0
         assert!(!c.behavior.is_url_white_list && c.behavior.url_white_list.is_empty());
         assert!(out.contains(r#""IsURLWhiteList":false,"URLWhiteList":[]"#), "{out}");
+    }
+
+    #[test]
+    fn theme_skin_defaults() {
+        let c: Config = serde_json::from_str(r#"{"General":{"Theme":2}}"#).unwrap();
+        assert_eq!((c.general.theme_skin.as_str(), c.general.dark_theme_skin.as_str()), ("", ""));
+        let c: Config = serde_json::from_str(r#"{"General":{"ThemeSkin":"catppuccin","DarkThemeSkin":"github"}}"#).unwrap();
+        assert_eq!((c.general.theme_skin.as_str(), c.general.dark_theme_skin.as_str()), ("catppuccin", "github"));
+        let out = serde_json::to_string(&c).unwrap();
+        assert!(out.contains(r#""ThemeSkin":"catppuccin","DarkThemeSkin":"github""#), "{out}");
     }
 
     /// #392: geometry is stored only when it changed, a minimized / tiny size is ignored, maximized is kept apart
@@ -741,6 +776,17 @@ mod tests {
         let new: Config = serde_json::from_str(r#"{"General":{"UiZoom":110,"CornerSize":0,"IsSquircle":true}}"#).unwrap();
         assert_eq!(new.switch_diff(&old), ["squircle corners off -> on", "corners 8 -> 0"]);
         assert!(new.summary().contains("corners 0 (squircle), "), "{}", new.summary());
+    }
+
+    /// An older file has made no choice: the window asks.
+    #[test]
+    fn ui_mode() {
+        let old: Config = serde_json::from_str(r#"{"General":{"UiZoom":110}}"#).unwrap();
+        assert_eq!(old.general.ui_mode, "");
+        assert!(old.summary().contains("pages not chosen, "), "{}", old.summary());
+        let new: Config = serde_json::from_str(r#"{"General":{"UiZoom":110,"UiMode":"simple"}}"#).unwrap();
+        assert_eq!(new.switch_diff(&old), ["pages not chosen -> simple"]);
+        assert!(serde_json::to_string(&new).unwrap().contains(r#""UiMode":"simple""#));
     }
 
     /// #115 #296 #294: stored under their own keys, the zoom is clamped, and the window minimum grows with the zoom but

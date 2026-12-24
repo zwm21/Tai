@@ -46,7 +46,7 @@ function connect() {
         isSleep = false;
         reconnectFail = 0;
         clearInterval(autoReConnectIntervalId);
-        chrome.browserAction.setIcon({ path: 'icons/socket-active.png' });
+        chrome.browserAction.setIcon({ path: { 16: 'icons/on-16.png', 32: 'icons/on-32.png' } });
         keepAlive();
         console.log("Connected to Tai");
         const list = notifyFailList;
@@ -71,7 +71,7 @@ function connect() {
     };
     webSocket.onclose = (event) => {
         isConnected = false;
-        chrome.browserAction.setIcon({ path: 'icons/socket-inactive.png' });
+        chrome.browserAction.setIcon({ path: { 16: 'icons/off-16.png', 32: 'icons/off-32.png' } });
         console.warn('Lost the connection to Tai');
         webSocket = null;
         startAutoReConnect();

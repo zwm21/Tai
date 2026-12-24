@@ -38,6 +38,10 @@ const props = withDefaults(
     /** hourly: tooltip HTML of hour h (its top apps); default = the leading app only */
     stripTip?: (hour: number) => string | null;
     callout?: CalloutFn;
+    /** The bar whose content is listed next to the chart: the others are dimmed. */
+    selected?: number | null;
+    /** The parts of a bar next to each other instead of on top. */
+    grouped?: boolean;
     height: number;
     emptyText?: string;
   }>(),
@@ -84,6 +88,7 @@ function onRunClick(ev: MouseEvent, r: { start: number; end: number }) {
   emit("pick", runHour(ev, r));
 }
 const totals = computed(() => props.labels.map((_, i) => props.layers.reduce((s, l) => s + l.values[i], 0)));
+const peak = computed(() => Math.max(60, ...(props.grouped ? props.layers.flatMap((l) => l.values) : totals.value)));
 const n = computed(() => props.labels.length);
 
 function runs(idx: number[]): [number, number][] {
@@ -101,7 +106,7 @@ const option = computed(() => {
   const t = tokens();
   const ax = props.hourly
     ? { type: "value" as const, max: 3600, interval: 1800, axisLabel: { formatter: (v: number) => (v ? `${v / 60}m` : "0") } }
-    : durAxis(Math.max(60, ...totals.value));
+    : durAxis(peak.value);
   // only the uppermost part of a bar has round corners
   const top = props.labels.map((_, i) => props.layers.reduce((k, l, j) => (l.values[i] > 0 ? j : k), -1));
   const many = n.value > 40;
@@ -111,11 +116,9 @@ const option = computed(() => {
     id: `c${l.id}`,
     name: l.name,
     type: "bar",
-    stack: "cats",
-    barWidth: many ? "80%" : "62%",
-    barMaxWidth: 40,
+    ...(props.grouped ? { barGap: "10%", barCategoryGap: "24%", barMaxWidth: 16 } : { stack: "cats", barWidth: many ? "80%" : "62%", barMaxWidth: 40 }),
     itemStyle: { color: cssColor(l.color), borderRadius: 0 },
-    data: l.values.map((v, i) => (top[i] === j ? { value: v, itemStyle: { borderRadius: [r, r, 0, 0] } } : v)),
+    data: l.values.map((v, i) => (props.grouped || top[i] === j ? { value: v, itemStyle: { borderRadius: [r, r, 0, 0] } } : v)),
     emphasis: { disabled: true },
     animationDuration: ANIM.enter,
     animationEasing: ANIM.easing,
@@ -164,7 +167,7 @@ const option = computed(() => {
 
 <template>
   <div ref="root" class="sc" :style="{ height: height + 'px' }">
-    <Chart :option="option" :height="height" :empty="!totals.some((v) => v > 0)" :empty-text="emptyText" :callout="callout" axis-click @axisclick="(i: number) => emit('pick', i)" />
+    <Chart :option="option" :height="height" :empty="!totals.some((v) => v > 0)" :empty-text="emptyText" :callout="callout" :selected="selected" quiet-selected axis-click @axisclick="(i: number) => emit('pick', i)" />
     <div v-if="showStrip && cellW > 0" class="strip" :style="{ left: LEFT + 'px', right: RIGHT + 'px', height: STRIP_H + 'px' }" @mouseleave="hideTip">
       <div
         v-for="r in stripRuns"

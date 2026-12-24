@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import TopBar from "./components/TopBar.vue";
+import SideNav from "./simple/SideNav.vue";
+import ModeDialog from "./components/ModeDialog.vue";
 import Overlay from "./components/Overlay.vue";
 import LegacyImport from "./components/LegacyImport.vue";
 import NewCategoryHost from "./components/NewCategoryHost.vue";
@@ -8,6 +10,7 @@ import ReminderDialog from "./components/ReminderDialog.vue";
 import UpdateDialog from "./components/UpdateDialog.vue";
 import { isTauri } from "./lib/api";
 import { mergeReq } from "./lib/mergeApps";
+import { simple } from "./lib/mode";
 import { reminderReq } from "./lib/reminders";
 import { watchTitleNotice } from "./lib/titles";
 import { updateReq, watchUpdates } from "./lib/update";
@@ -36,15 +39,19 @@ watch(
 <template>
   <div class="shell">
     <TopBar />
-    <main ref="content" class="content" :class="{ fit }">
-      <router-view v-slot="{ Component, route }">
-        <!-- keyed by path: query-only changes (?p=&d=, ?k=) update the page in place instead of remounting it.
-             No leave transition: it would leave the top bar without the page's title and period controls until it ends. -->
-        <component :is="Component" :key="route.path" class="page-in" />
-      </router-view>
-    </main>
+    <div class="body">
+      <SideNav v-if="simple" />
+      <main ref="content" class="content" :class="{ fit }">
+        <router-view v-slot="{ Component, route }">
+          <!-- keyed by path: query-only changes (?p=&d=, ?k=) update the page in place instead of remounting it.
+               No leave transition: it would leave the top bar without the page's title and period controls until it ends. -->
+          <component :is="Component" :key="route.path" class="page-in" />
+        </router-view>
+      </main>
+    </div>
     <Overlay />
     <LegacyImport />
+    <ModeDialog v-if="isTauri" />
     <NewCategoryHost />
     <ReminderDialog v-if="reminderReq" />
     <MergeDialog v-if="mergeReq" />
@@ -58,9 +65,14 @@ watch(
   flex-direction: column;
   height: 100%;
 }
-.content {
+.body {
   flex: 1;
   min-height: 0;
+  display: flex;
+}
+.content {
+  flex: 1;
+  min-width: 0;
   overflow-y: auto;
   overflow-x: hidden;
   scrollbar-gutter: stable;

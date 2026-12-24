@@ -1,7 +1,7 @@
 > [!IMPORTANT]
 > **Vote: which logo for Tai?** Someone proposed a new one. Pick your favourite in [discussion #439](https://github.com/woijfwefw/Tai/discussions/439).
 >
-> **What should a minimal mode show?** Some users find the pages too crowded, so we plan a mode that shows only the basics. Tell us what you would keep and how you want to switch in [#432](https://github.com/woijfwefw/Tai/issues/432), in English or Chinese.
+> **The simple layout is here.** Too much on one page? Get the pages of Tai 1.x back, see [Simple layout](#simple-layout). Tell us what is missing in [#432](https://github.com/woijfwefw/Tai/issues/432), in English or Chinese.
 
 <div align="center">
     <p>English | <a href="README.zh-CN.md">简体中文</a></p>
@@ -62,6 +62,41 @@
   </tr>
 </table>
 
+## Simple layout
+
+If you do not want that many charts on one screen, use “Simple”. It has the pages of Tai 1.x with the same content and arrangement, in the flat style of today.
+
+<table>
+  <tr>
+    <td align="center"><b>Overview</b></td>
+    <td align="center"><b>Statistics</b></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/en/simple_overview.png" alt="Simple layout, overview" width="400"/></td>
+    <td><img src="docs/screenshots/en/simple_stats.png" alt="Simple layout, statistics" width="400"/></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Details</b></td>
+    <td align="center"><b>App details</b></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/en/simple_data.png" alt="Simple layout, details" width="400"/></td>
+    <td><img src="docs/screenshots/en/simple_app.png" alt="Simple layout, app details" width="400"/></td>
+  </tr>
+</table>
+
+| Page | What is on it |
+| --- | --- |
+| Overview | The apps and websites you used most, and more of them below. Settings → Overview sets how many |
+| Statistics | Total time, number of apps and the longest used one. The bars have three views: stacked by category, in total, and the categories side by side. Click a bar to list what you used then. Below are the categories and what you used most |
+| Details | Every app or website you used in the period, with a search |
+| Categories | A card for each category. Click it to see its members, and tick what belongs to it with “Choose apps” |
+| App and website details | The time as bars and a calendar of the month. For a website also every page you viewed |
+
+**How to switch**: Tai asks once whether you want “Simple” or “Full”, when you first open version 2.7.0 or later. Change it at any time in Settings → Appearance → Layout. Both use the same data, so nothing gets lost.
+
+**What only “Full” has**: insights, the hours heat map and the windows of an app. Tracking, reminders, backups, color themes and dark mode are the same in both.
+
 ## Features
 
 | Feature | What it does |
@@ -80,7 +115,8 @@
 | Backup and merging | Saves a copy to a folder of your choice automatically, a cloud folder works too. Records of another computer can be merged in without counting anything twice |
 | Export | Saves any period as CSV (UTF-8 with BOM, opens in Excel), or copies it as a table to paste |
 | Languages | English and Simplified Chinese. New installs follow Windows, and you can change it in Settings → General |
-| Appearance | Light, dark or like Windows. Chart colors come from the icons of your apps and websites. Zoom, font and corners can be changed |
+| Two layouts | “Full” shows many charts on one screen, “[Simple](#simple-layout)” has the pages of Tai 1.x. Both use the same data |
+| Appearance | Light, dark or like Windows, with several color themes. Chart colors come from the icons of your apps and websites. Zoom, font and corners can be changed |
 
 ## Getting started
 

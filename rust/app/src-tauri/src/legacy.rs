@@ -198,6 +198,10 @@ fn import(app: &AppHandle, dir: &Path, mode: ImportMode) -> R<ImportSummary> {
         }
     };
 
+    if let Err(e) = tai_core::cat_icons::adopt(&shared.db, &root) {
+        log::error!("legacy import: category pictures: {e:#}");
+    }
+
     // Settings: what 1.x has comes from its file, everything else stays; the reminders follow their targets.
     let old_config = folder.filter(|_| with_settings).and_then(|d| legacy::merged_config(d, &current));
     let mut config_imported = old_config.is_some();

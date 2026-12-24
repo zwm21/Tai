@@ -1396,6 +1396,7 @@ mod tests {
         let mut cur = Config::default();
         cur.general.log_level = "debug".into();
         cur.general.language = "en".into();
+        cur.general.ui_mode = "simple".into();
         cur.general.show_tray_icon = false;
         cur.general.ui_zoom = 110;
         cur.general.font_family = "My Font".into();
@@ -1416,6 +1417,7 @@ mod tests {
         assert!(!c.general.is_startatboot, "2.0's autostart choice is kept");
         assert_eq!(c.general.log_level, "debug", "2.0's log level is kept");
         assert_eq!(c.general.language, "en", "2.0's language is kept");
+        assert_eq!(c.general.ui_mode, "simple", "2.0's choice of pages is kept");
         assert!(!c.general.show_tray_icon, "2.0's tray icon choice is kept");
         assert_eq!((c.general.ui_zoom, c.general.font_family.as_str()), (110, "My Font"), "2.0's zoom and font are kept");
         assert!(c.general.check_update_on_start, "2.0's update check choice is kept");

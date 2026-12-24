@@ -6,6 +6,7 @@ import { t } from "../i18n";
 import { api, type Update } from "./api";
 import { logError } from "./errlog";
 import { legacyDialog } from "./legacy";
+import { modeOpen } from "./mode";
 import { fail, onScreen, state, toast, toastAction, undoToast } from "./store";
 import { menu } from "./ui";
 
@@ -50,7 +51,7 @@ async function turnOn() {
 export function watchUpdates() {
   // Never over another dialog: it may hold unsaved input, or a question that Enter answers. Nor over a menu, which would
   // still take the keys.
-  const free = () => onScreen.value && !legacyDialog.busy && !openDialogs.length && !openPopovers.size && !menu.value && !updateReq.value;
+  const free = () => onScreen.value && !legacyDialog.busy && !modeOpen.value && !openDialogs.length && !openPopovers.size && !menu.value && !updateReq.value;
   // Without notes it is what an older Tai has found: they come with the next check.
   const unread = () => !!updateNews.value?.notes && !updateNews.value.told;
   let timer: ReturnType<typeof setTimeout> | undefined;

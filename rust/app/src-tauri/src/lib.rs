@@ -351,6 +351,9 @@ fn icon_protocol(root: &Path, req: &Request<Vec<u8>>) -> Response<Cow<'static, [
         Some("jpg" | "jpeg") => "image/jpeg",
         Some("svg") => "image/svg+xml",
         Some("gif") => "image/gif",
+        Some("bmp") => "image/bmp",
+        Some("webp") => "image/webp",
+        Some("avif") => "image/avif",
         _ => "application/octet-stream",
     };
     Response::builder()
@@ -497,6 +500,9 @@ pub fn run() {
             tai_core::legacy::clean_tmp(&shared.data_dir);
             if let Err(e) = shared.db.ensure_segment(chrono::Local::now().date_naive(), false) {
                 log::error!("record sources: {e:#}");
+            }
+            if let Err(e) = tai_core::cat_icons::adopt(&shared.db, &shared.data_dir) {
+                log::error!("category pictures: {e:#}");
             }
             *app.state::<AppState>().tracker.lock() = Some(Tracker::start(shared.clone()));
             apply_web_server(&handle, cfg.general.is_web_enabled && !is_sandbox());
@@ -687,6 +693,7 @@ pub fn run() {
             commands::clear_ignored,
             commands::export_data,
             commands::usage_table,
+            commands::save_category_icon,
             commands::export_categories,
             commands::import_categories,
             commands::read_text_file,

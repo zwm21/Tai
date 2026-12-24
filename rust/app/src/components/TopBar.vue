@@ -14,6 +14,7 @@ import { useRoute } from "vue-router";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { t, type Key } from "../i18n";
 import { isTauri } from "../lib/api";
+import { simple } from "../lib/mode";
 import { state } from "../lib/store";
 import { updateNews } from "../lib/update";
 import Icon from "./Icon.vue";
@@ -76,7 +77,8 @@ const closeTip = computed(() => (state.config?.General.ShowTrayIcon === false ? 
       <div id="tb-title" class="tb-title" data-tauri-drag-region />
     </div>
 
-    <nav ref="capsule" class="capsule">
+    <!-- 极简 has these at the side (simple/SideNav.vue); kept here so that the pill is measured again when they come back -->
+    <nav v-show="!simple" ref="capsule" class="capsule">
       <span class="ind" :class="{ ready }" :style="indStyle" />
       <router-link
         v-for="(n, i) in nav"

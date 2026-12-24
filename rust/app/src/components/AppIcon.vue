@@ -15,6 +15,8 @@ import { state } from "../lib/store";
 const props = withDefaults(defineProps<{ file?: string; name: string; size?: number; radius?: number; outline?: boolean }>(), {
   size: 32,
 });
+/** The file is missing or no picture: the letter is shown, unless the caller has something better. */
+const emit = defineEmits<{ broken: [] }>();
 const broken = ref(false);
 const src = computed(() => (props.file && /^(https?:|data:|blob:|\/)/.test(props.file) ? props.file : iconUrl(props.file)));
 watch(src, () => (broken.value = false));
@@ -29,13 +31,17 @@ const shown = computed(() => look.value?.cut ?? src.value);
 const fx = computed(() => look.value?.fx ?? "");
 function onLoad(e: Event) {
   const im = e.target as HTMLImageElement;
-  if (!im.naturalWidth || !im.naturalHeight) broken.value = true;
+  if (!im.naturalWidth || !im.naturalHeight) fail();
+}
+function fail() {
+  broken.value = true;
+  emit("broken");
 }
 </script>
 
 <template>
   <span class="ai" :class="[fx && `fx-${fx}`, { edge: look?.edge, circle }]" :style="box">
-    <img v-if="src && !broken" :src="shown" alt="" loading="lazy" decoding="async" @load="onLoad" @error="broken = true" />
+    <img v-if="src && !broken" :src="shown" alt="" loading="lazy" decoding="async" @load="onLoad" @error="fail" />
     <span v-else class="ai-fallback" :class="{ ol: outline }" :style="{ '--ai-h': hue, fontSize: Math.max(8, Math.round(size * 0.5)) + 'px' }">{{ letter }}</span>
   </span>
 </template>

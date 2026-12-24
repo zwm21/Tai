@@ -1,11 +1,15 @@
 import { createApp } from "vue";
 import { createRouter, createWebHashHistory } from "vue-router";
 import "./style.css";
+import "./skins.css";
+import "./simple/simple.css";
 import App from "./App.vue";
 import { boot, state } from "./lib/store";
 import { initPalette } from "./lib/palette";
+import { initPixelGrid } from "./lib/dpr";
 import { hideTip } from "./lib/charts";
 import { logError } from "./lib/errlog";
+import { followMode, startPath } from "./lib/routes";
 
 // Frontend errors go to the log file too (the WebView console is invisible in release builds).
 window.addEventListener("error", (e) => {
@@ -24,24 +28,19 @@ try {
   logError("palette init failed", e);
 }
 
+// Publish --dpx before the first paint.
+initPixelGrid();
+
 const router = createRouter({
   history: createWebHashHistory(),
   routes: [
+    // The pages that differ between 极简 and 完整 come from lib/routes.ts.
     // meta.fit: one-screen pages (no page scroll by design) — the shell does not reserve a scrollbar gutter for them
-    { path: "/", component: () => import("./pages/Overview.vue"), meta: { fit: true } },
-    { path: "/apps", component: () => import("./pages/Apps.vue"), meta: { fit: true } },
     // 明细 (design 14 §13): the old 网站 page is the list's 网站 tab now; the period query (p, d, s, e) is kept
     { path: "/web", redirect: (to) => ({ path: "/apps", query: { ...to.query, tab: "sites" } }) },
-    { path: "/categories", component: () => import("./pages/Categories.vue"), meta: { fit: true } },
-    { path: "/categories/:kind/:id", component: () => import("./pages/CategoryMembers.vue"), meta: { fit: true } },
-    { path: "/app/:id", component: () => import("./pages/AppDetail.vue") },
-    { path: "/site/:id", component: () => import("./pages/SiteDetail.vue") },
     { path: "/settings", component: () => import("./pages/Settings.vue") },
     // chart gallery: not in the nav; registered in every build (lazy chunk) so QA can capture it from debug builds too
     { path: "/_gallery", component: () => import("./components/charts/Gallery.vue") },
-    // legacy routes from the first-pass UI
-    { path: "/stats", redirect: "/apps" },
-    { path: "/data", redirect: "/apps" },
     { path: "/:pathMatch(.*)*", redirect: "/" },
   ],
 });
@@ -66,13 +65,15 @@ boot()
     logError("boot failed", e);
   })
   .finally(() => {
-    // Start page from settings (0 overview, 1 统计 → apps, 2 详细 → apps, 3 categories).
-    const start = ["/", "/apps", "/apps", "/categories"][state.config?.General.StartPage ?? 0] ?? "/";
-    if (location.hash === "" || location.hash === "#/") router.replace(start);
+    followMode(router);
+    const fresh = location.hash === "" || location.hash === "#/";
     const app = createApp(App);
     app.config.errorHandler = (err, _vm, info) => {
       console.error(err);
       logError(`vue (${info})`, err);
     };
-    app.use(router).mount("#app");
+    app.use(router);
+    // Not before `use`: that opens the address of the window and would win over the start page.
+    if (fresh) void router.replace(startPath(state.config?.General.StartPage ?? 0));
+    app.mount("#app");
   });

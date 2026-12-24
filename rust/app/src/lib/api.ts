@@ -252,6 +252,10 @@ export interface Config {
     IsStartatboot: boolean;
     Theme: number;
     ThemeColor: string;
+    /** Light skin family id ("" = Tai default; see lib/skins.ts). */
+    ThemeSkin: string;
+    /** Dark override: "" = pair with ThemeSkin, "default" = Tai default dark, else a family id. */
+    DarkThemeSkin: string;
     IsSaveWindowSize: boolean;
     WindowWidth: number;
     WindowHeight: number;
@@ -275,6 +279,8 @@ export interface Config {
     CornerSize: number;
     /** Squircle corners instead of circular ones (default false). */
     IsSquircle: boolean;
+    /** Which pages the window has (lib/mode): "simple" = those of 1.x, "full"; "" = not chosen yet. */
+    UiMode: string;
     /** Ask GitHub for the latest version after starting, at most once a day (new in 2.0, default false). */
     CheckUpdateOnStart: boolean;
     /** UI language: a code of `langs` (i18n), "" = the one Windows uses (new in 2.2). */
@@ -853,6 +859,8 @@ export const api = {
   exportData: (dir: string, start: string, end: string) => call<string[]>("export_data", { dir, start, end }),
   /** Tab-separated text for the clipboard: a header line, then one row per app / site (`daily`: per day too). */
   usageTable: (start: string, end: string, daily: boolean) => call<string>("usage_table", { start, end, daily }),
+  /** Keep a PNG as the icon of a category; gives its `iconFile`. */
+  saveCategoryIcon: async (png: Blob) => call<string>("save_category_icon", { png: [...new Uint8Array(await png.arrayBuffer())] }),
   exportCategories: (path: string) => call<void>("export_categories", { path }),
   /** `dryRun`: only count what the file would add. */
   importCategories: (path: string, dryRun: boolean) => call<CategoryImport>("import_categories", { path, dryRun }),

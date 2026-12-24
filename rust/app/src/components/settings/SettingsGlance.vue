@@ -19,7 +19,7 @@ import Sparkline from "../charts/Sparkline.vue";
 import RadarChart, { type RadarSeries } from "../charts/RadarChart.vue";
 import DeltaBadge from "./DeltaBadge.vue";
 import CardTrend from "./CardTrend.vue";
-import { START_PAGES, statusName, themeName } from "./names";
+import { startPages, statusName, themeName } from "./names";
 import { sliceDays, useUsage } from "./usage";
 
 const props = defineProps<{ cfg: Config; info: AppInfo | null }>();
@@ -125,7 +125,7 @@ const rows = computed<Row[]>(() => [
   { k: tx("set.sec.reminders"), v: reminders.value.n ? tx("set.gl.nOn", reminders.value) : tx("common.none"), go: "reminders" },
   { k: tx("set.sec.links"), v: links.value.n ? tx("set.gl.nLive", links.value) : tx("common.none"), go: "links" },
   { k: tx("set.theme"), v: themeName(props.cfg.General.Theme), go: "appearance" },
-  { k: tx("set.startPage"), v: tx((START_PAGES[props.cfg.General.StartPage] ?? START_PAGES[0]).label), go: "general" },
+  { k: tx("set.startPage"), v: tx((startPages()[props.cfg.General.StartPage] ?? startPages()[0]).label), go: "general" },
   { k: tx("set.backup"), v: props.cfg.Backup.IsEnabled ? everyText(props.cfg.Backup.EveryDays) : tx("common.off"), go: "data" },
   { k: tx("set.gl.autostart"), v: tx(props.cfg.General.IsStartatboot ? "common.on" : "common.off"), go: "startup" },
 ]);
