@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // "What did I use in this hour?" popover, anchored at a screen point (chart clicks have no DOM trigger).
-import { computed, ref, watch } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { t } from "../../i18n";
 import { hourSpan } from "../../i18n/fmt";
@@ -12,11 +12,19 @@ import { Avatar, Popover, Skeleton } from "../ui";
 import CatLabel from "../CatLabel.vue";
 import { useWindowWidth } from "../apps/useWindowWidth";
 
-const props = defineProps<{ date: string; hour: number | null; x: number; y: number }>();
+const props = defineProps<{
+  date: string;
+  hour: number | null;
+  x: number;
+  y: number;
+  /** Chart-content anchor band (below/above it is clear of bars and ticks); defaults to the click point. */
+  anchor?: { left: number; top: number; right: number; bottom: number } | null;
+}>();
 const open = defineModel<boolean>("open", { default: false });
 const emit = defineEmits<{ menu: [app: App, ev: MouseEvent] }>();
 const router = useRouter();
 
+const pop = ref<InstanceType<typeof Popover>>();
 const rows = ref<AppUsage[]>([]);
 const loading = ref(false);
 let seq = 0;
@@ -44,6 +52,20 @@ watch(
 const ww = useWindowWidth();
 const compact = computed(() => ww.value < 1000);
 
+const anchorStyle = computed(() => {
+  const a = props.anchor;
+  return a
+    ? { left: a.left + "px", top: a.top + "px", width: Math.max(1, a.right - a.left) + "px", height: Math.max(1, a.bottom - a.top) + "px" }
+    : { left: props.x + "px", top: props.y + "px", width: "0px", height: "0px" };
+});
+const ptStyle = computed(() => {
+  const a = props.anchor;
+  return a ? { width: Math.max(1, a.right - a.left) + "px", height: Math.max(1, a.bottom - a.top) + "px" } : undefined;
+});
+watch([rows, loading], () => {
+  if (open.value) nextTick(() => pop.value?.reposition());
+});
+
 const total = () => rows.value.reduce((a, r) => a + r.seconds, 0);
 
 function go(a: App) {
@@ -53,9 +75,9 @@ function go(a: App) {
 </script>
 
 <template>
-  <div class="anchor" :style="{ left: x + 'px', top: y + 'px' }">
-    <Popover v-model:open="open" placement="bottom" align="center" :width="compact ? 248 : 300" :offset="6">
-      <template #trigger><span class="pt" /></template>
+  <div class="anchor" :style="anchorStyle">
+    <Popover ref="pop" v-model:open="open" placement="bottom" align="center" :width="compact ? 248 : 300" :offset="6">
+      <template #trigger><span class="pt" :style="ptStyle" /></template>
       <div class="hp">
         <div class="hd">
           <span class="t tnum">{{ hour === null ? "" : hourSpan(hour) }}</span>
@@ -89,6 +111,7 @@ function go(a: App) {
   width: 0;
   height: 0;
   z-index: var(--z-popover);
+  pointer-events: none;
 }
 .pt {
   display: block;

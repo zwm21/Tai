@@ -6,6 +6,7 @@ mod commands;
 mod detail;
 mod diagnostics;
 mod err;
+mod fonts;
 mod insight_app;
 mod insight_web;
 mod lang;
@@ -690,6 +691,7 @@ pub fn run() {
             set_paused,
             commands::get_config,
             commands::save_config,
+            fonts::list_fonts,
             commands::set_live,
             commands::day_start,
             commands::set_day_start,

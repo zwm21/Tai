@@ -411,7 +411,7 @@ async function syncBars() {
 }
 watch(() => aSpan.value.key, syncBars);
 const aBars = computed(() => (aCats.value ? catBars("app", aCats.value.buckets, aCats.value.unit) : null));
-/** `h` = height of the chart: the tooltip may cover the legend under it, not more */
+/** `h` = height of the chart: caps rows so the tooltip stays compact */
 function screenCallout(i: number, h: number): CalloutContent | null {
   const b = aBars.value;
   const s = b?.slots[i];
@@ -429,13 +429,13 @@ function screenCallout(i: number, h: number): CalloutContent | null {
     rows,
   };
 }
-function onScreenPick(i: number) {
+function onScreenPick(i: number, popAnchor: PopAnchor = null) {
   const b = aBars.value;
   const s = b?.slots[i];
   if (!b || !s) return;
   if (b.unit === "day") return pickDay(s.s);
   if (!s.total) return;
-  if (b.unit === "hour") return openHour(s.s, i);
+  if (b.unit === "hour") return openHour(s.s, i, popAnchor);
   period.value = b.unit;
   anchor.value = parseYmd(s.s);
   endD.value = null;
@@ -597,21 +597,22 @@ const laneDesc = computed(() => {
 });
 
 // ------------------------------------------------------------------ E · 时段热力 (HeatCard: own range + icon mode, §9.8.4)
-function onHeatHour(p: { kind: "app" | "site"; date: string; hour: number; x: number; y: number }) {
+type PopAnchor = { left: number; top: number; right: number; bottom: number } | null;
+function onHeatHour(p: { kind: "app" | "site"; date: string; hour: number; x: number; y: number; anchor?: PopAnchor }) {
   pointer.x = p.x;
   pointer.y = p.y;
   if (p.kind === "site") {
-    sitePop.value = { open: false, hour: `${p.date} ${String(p.hour).padStart(2, "0")}:00:00`, x: p.x, y: p.y };
+    sitePop.value = { open: false, hour: `${p.date} ${String(p.hour).padStart(2, "0")}:00:00`, x: p.x, y: p.y, anchor: p.anchor ?? null };
     requestAnimationFrame(() => (sitePop.value.open = true));
     return;
   }
-  openHour(p.date, p.hour);
+  openHour(p.date, p.hour, p.anchor ?? null);
 }
 function onHeatMenu(p: { kind: "app" | "site"; item: App | WebSite; ev: MouseEvent }) {
   if (p.kind === "site") siteMenu(p.ev, p.item as WebSite, router, reload);
   else appMenu(p.ev, p.item as App, router, reload);
 }
-const sitePop = ref({ open: false, hour: "", x: 0, y: 0 });
+const sitePop = ref({ open: false, hour: "", x: 0, y: 0, anchor: null as PopAnchor });
 
 // ------------------------------------------------------------------ F · 网站 (treemap, icon colours)
 const siteItems = computed<TreemapItem[]>(() => {
@@ -744,9 +745,9 @@ function trackPointer(e: PointerEvent) {
   pointer.x = e.clientX;
   pointer.y = e.clientY;
 }
-const pop = ref({ open: false, date: "", hour: null as number | null, x: 0, y: 0 });
-function openHour(date: string, hour: number) {
-  pop.value = { open: false, date, hour, x: pointer.x, y: pointer.y };
+const pop = ref({ open: false, date: "", hour: null as number | null, x: 0, y: 0, anchor: null as PopAnchor });
+function openHour(date: string, hour: number, popAnchor: PopAnchor = null) {
+  pop.value = { open: false, date, hour, x: pointer.x, y: pointer.y, anchor: popAnchor };
   requestAnimationFrame(() => (pop.value.open = true));
 }
 </script>
@@ -873,8 +874,8 @@ function openHour(date: string, hour: number) {
       <TimelineCard class="ct" :r="r" :color="colorOfApp" />
     </div>
 
-    <HourPopover v-model:open="pop.open" :date="pop.date || r.anchor" :hour="pop.hour" :x="pop.x" :y="pop.y" @menu="onAppMenu" />
-    <SiteHourPopover v-model:open="sitePop.open" :hour="sitePop.hour" :x="sitePop.x" :y="sitePop.y" @changed="reload" />
+    <HourPopover v-model:open="pop.open" :date="pop.date || r.anchor" :hour="pop.hour" :x="pop.x" :y="pop.y" :anchor="pop.anchor" @menu="onAppMenu" />
+    <SiteHourPopover v-model:open="sitePop.open" :hour="sitePop.hour" :x="sitePop.x" :y="sitePop.y" :anchor="sitePop.anchor" @changed="reload" />
   </div>
 </template>
 

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Hour drill-down: Popover anchored at the click point listing api.siteUsageInHour (top 8). Meters in each site's
 // favicon colour (13 §3).
-import { computed, ref, watch } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { t, tn } from "../../i18n";
 import { hourSpan } from "../../i18n/fmt";
@@ -15,11 +15,18 @@ import { useItemColors } from "./itemColors";
 import CatLabel from "../CatLabel.vue";
 import { useWindowWidth } from "../apps/useWindowWidth";
 
-const props = defineProps<{ hour: string; x: number; y: number }>();
+const props = defineProps<{
+  hour: string;
+  x: number;
+  y: number;
+  /** Heatmap content anchor band (below/above it is clear of cells and ticks); defaults to the click point. */
+  anchor?: { left: number; top: number; right: number; bottom: number } | null;
+}>();
 const open = defineModel<boolean>("open", { default: false });
 const emit = defineEmits<{ changed: [] }>();
 const router = useRouter();
 
+const pop = ref<InstanceType<typeof Popover>>();
 const rows = ref<SiteUsage[]>([]);
 const loading = ref(false);
 let seq = 0;
@@ -51,6 +58,20 @@ const colorOf = useItemColors();
 const ww = useWindowWidth();
 const compact = computed(() => ww.value < 1000);
 
+const anchorStyle = computed(() => {
+  const a = props.anchor;
+  return a
+    ? { left: a.left + "px", top: a.top + "px", width: Math.max(1, a.right - a.left) + "px", height: Math.max(1, a.bottom - a.top) + "px" }
+    : { left: props.x + "px", top: props.y + "px", width: "0px", height: "0px" };
+});
+const ptStyle = computed(() => {
+  const a = props.anchor;
+  return a ? { width: Math.max(1, a.right - a.left) + "px", height: Math.max(1, a.bottom - a.top) + "px" } : undefined;
+});
+watch([rows, loading], () => {
+  if (open.value) nextTick(() => pop.value?.reposition());
+});
+
 function go(r: SiteUsage) {
   open.value = false;
   router.push(`/site/${r.site.id}`);
@@ -61,9 +82,9 @@ function menu(e: MouseEvent, r: SiteUsage) {
 </script>
 
 <template>
-  <div class="anchor" :style="{ left: x + 'px', top: y + 'px' }">
-    <Popover v-model:open="open" :width="compact ? 276 : 340" padding="none" placement="bottom" align="center" :offset="6">
-      <template #trigger><span class="pt" /></template>
+  <div class="anchor" :style="anchorStyle">
+    <Popover ref="pop" v-model:open="open" :width="compact ? 276 : 340" padding="none" placement="bottom" align="center" :offset="6">
+      <template #trigger><span class="pt" :style="ptStyle" /></template>
       <div class="hp">
         <div class="hd">
           <span class="t tnum">{{ title }}</span>

@@ -63,7 +63,10 @@ async function toggle() {
       @mouseleave="hover = false"
     >
       <span class="sdot" />
-      <span class="txt">{{ hover ? action : word }}</span>
+      <span class="txt">
+        <span :class="{ ghost: hover }">{{ word }}</span>
+        <span :class="{ ghost: !hover }">{{ action }}</span>
+      </span>
       <span class="act" aria-hidden="true">
         <svg v-if="paused" width="8" height="8" viewBox="0 0 8 8"><path d="M1.5 0.8v6.4L7.2 4z" fill="currentColor" /></svg>
         <span v-else class="stop" />
@@ -103,11 +106,29 @@ async function toggle() {
 .rt:disabled {
   cursor: progress;
 }
+/* word and action share one grid cell so the hidden one sizes .txt: width never jumps on hover */
 .txt {
   min-width: 2.6em;
+  display: inline-grid;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.txt > span {
+  grid-area: 1 / 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.txt > .ghost {
+  visibility: hidden;
+}
+/* no room for the longer word next to the navigation */
+@media (max-width: 1079px) {
+  html:not(:lang(zh)) .txt > .ghost {
+    display: none;
+  }
 }
 /* does not move: an endless animation keeps the page drawing (and its processes talking) all day (#335) */
 .sdot {
@@ -142,10 +163,21 @@ async function toggle() {
   transition: background var(--dur-1), color var(--dur-1);
 }
 .stop {
-  width: 7px;
-  height: 7px;
+  width: 8px;
+  height: 8px;
   border-radius: 1.5px;
   background: currentColor;
+}
+/* Snap to whole real pixels at any zoom (see lib/dpr.ts): even sizes keep the square centred with crisp edges. */
+@supports (width: round(nearest, 1px, 1px)) {
+  .act {
+    width: round(nearest, 16px, var(--dpx, 1px));
+    height: round(nearest, 16px, var(--dpx, 1px));
+  }
+  .stop {
+    width: round(nearest, 8px, calc(var(--dpx, 1px) * 2));
+    height: round(nearest, 8px, calc(var(--dpx, 1px) * 2));
+  }
 }
 .rt:hover .act {
   background: var(--foreground);

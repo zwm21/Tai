@@ -51,7 +51,7 @@ import {
   echartsIcon, iconRadius, iconRefFile, iconRefKind, tip, tipRow, tipTitle, tokens, type ChartRow, type ChartSeries,
 } from "../../lib/charts";
 import AppIcon from "../AppIcon.vue";
-import { corner } from "../../lib/corners";
+import { corner, cornerPx } from "../../lib/corners";
 
 const props = withDefaults(
   defineProps<{
@@ -120,7 +120,8 @@ const totals = computed(() => cats.value.map((_, i) => series.value.reduce((a, s
 const empty = computed(() => !series.value.some((s) => s.values.some((v) => v !== 0)));
 const showLegend = computed(() => (props.legend ?? (props.stacked || series.value.length > 1)) && !empty.value);
 const multiple = computed(() => !props.stacked && series.value.length > 1);
-const r = computed(() => corner(props.radius ?? (n.value > 40 ? 2 : n.value <= 12 ? 6 : 4)));
+const radius = computed(() => props.radius ?? (n.value > 40 ? 2 : n.value <= 12 ? 6 : 4));
+const r = computed(() => corner(radius.value));
 const titleOf = (i: number) => props.titles?.[i] ?? cats.value[i];
 
 function tipHtml(i: number): string {
@@ -268,7 +269,7 @@ function onRowLeave() {
 const hStyle = computed(() => ({
   height: typeof props.height === "number" ? props.height + "px" : props.height,
   "--bh": props.rowHeight + "px",
-  "--br": r.value + "px",
+  "--br": cornerPx(radius.value) + "px",
   "--lw": props.labelWidth ?? "34%",
 }));
 </script>

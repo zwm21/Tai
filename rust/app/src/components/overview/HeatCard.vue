@@ -28,7 +28,7 @@ import { displayName } from "../../lib/actions";
 import { state } from "../../lib/store";
 import { accentText, cssColor, hideTip, mixColor, showTip, textPx as textW, tip, tipRow, tipSub, tipTitle, tokens } from "../../lib/charts";
 import { isMono, itemColor } from "../../lib/iconColor";
-import { corner } from "../../lib/corners";
+import { cornerPx } from "../../lib/corners";
 import { addDays, bucketsOf, parseYmd, rangeShort, spanDays, weekStart, ymd, type Unit } from "../../lib/time";
 import AppIcon from "../AppIcon.vue";
 import { Skeleton } from "../ui";
@@ -42,7 +42,16 @@ import type { CRange } from "./data";
 
 const props = defineProps<{ r: CRange; webEnabled: boolean; tick: number; pagePeriod?: string }>();
 const emit = defineEmits<{
-  hour: [p: { kind: "app" | "site"; date: string; hour: number; x: number; y: number }];
+  hour: [
+    p: {
+      kind: "app" | "site";
+      date: string;
+      hour: number;
+      x: number;
+      y: number;
+      anchor?: { left: number; top: number; right: number; bottom: number } | null;
+    },
+  ];
   open: [to: string];
   menu: [p: { kind: "app" | "site"; item: App | WebSite; ev: MouseEvent }];
   /** card height (px, border box) at which every row reaches its target height; 0 = no extra height needed (≤ 8 rows) */
@@ -356,7 +365,7 @@ const draw = computed(() => {
       const x1 = g.gridX + (h + 1) * g.cw + (R ? 1.5 : -1);
       const y0 = g.ys[r];
       const y1 = D ? g.ys[r + 1] + 0.5 : g.ys[r] + g.hs[r];
-      const rad = Math.max(0, Math.min(corner(4), g.hs[r] / 2, g.cw / 2 - 1));
+      const rad = Math.max(0, Math.min(cornerPx(4), g.hs[r] / 2, g.cw / 2 - 1));
       const c = (a: boolean, b: boolean) => (!a && !b ? rad : 0);
       pieces.push({
         key: `${r}:${h}`, region: reg, x: x0, y: y0, w: x1 - x0, h: y1 - y0,
@@ -501,7 +510,7 @@ function onGridClick(ev: MouseEvent) {
   if (!isDayRows.value) return drillInto(row);
   if (!row.hours[c.h]) return;
   hideTip();
-  emit("hour", { kind: kind.value, date: row.from, hour: c.h, x: ev.clientX, y: ev.clientY });
+  emit("hour", { kind: kind.value, date: row.from, hour: c.h, x: ev.clientX, y: ev.clientY, anchor: hourAnchor(ev.clientX) });
 }
 function regionSpan(idx: number): { s: string; e: string } {
   const reg = model.value.regions[idx];
@@ -582,11 +591,18 @@ function heatTip(r: number, h: number): string {
   const row = rows.value[r];
   return row ? tipTop(row.hours[h], row.days) : "";
 }
+/** Anchor band spanning the card vertically so the hour popover opens below/above cells, ticks and legend. */
+function hourAnchor(x: number) {
+  const b = box.value?.closest(".bc")?.getBoundingClientRect() ?? box.value?.getBoundingClientRect();
+  if (!b) return null;
+  return { left: x - 8, top: b.top, right: x + 8, bottom: b.bottom };
+}
+
 function onHeatPick(p: { row: number; day: string; hour: number; x: number; y: number }) {
   const row = rows.value[p.row];
   if (!row) return;
   if (!isDayRows.value) return drillInto(row);
-  emit("hour", { kind: "app", date: row.from, hour: p.hour, x: p.x, y: p.y });
+  emit("hour", { kind: "app", date: row.from, hour: p.hour, x: p.x, y: p.y, anchor: hourAnchor(p.x) });
 }
 
 // ------------------------------------------------------------------ header words

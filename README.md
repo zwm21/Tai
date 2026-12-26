@@ -9,6 +9,7 @@
     <h1>Tai - app and website time tracker for Windows</h1>
     <p>See how long you use each app and website. Your data stays on your PC.</p>
     <p>Version 2 is rewritten in Rust + Tauri: lighter, faster, with a new interface. It reads the data of 1.x.</p>
+    <p>Join the Telegram group: <a href="https://t.me/+ui-Mz3rf_UwzYmEx">https://t.me/+ui-Mz3rf_UwzYmEx</a></p>
 </div>
 
 ## Screenshots
@@ -304,3 +305,9 @@ The installer is `rust/target/release/bundle/nsis/Tai_<version>_x64-setup.exe`, 
 ## Contributing
 
 Issues and pull requests are welcome, in English or Chinese. To add a language, see [docs/translating.md](docs/translating.md).
+
+Before you open a pull request:
+
+- If it changes the interface, include pictures from before and after the change. [#452](https://github.com/woijfwefw/Tai/pull/452) is a good example
+- Writing code with AI is fine, but run it on your own computer first and look at the result yourself
+- Know what your pull request changes and why. Please don’t send in AI output you haven’t looked at

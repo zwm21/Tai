@@ -640,4 +640,32 @@ input:focus-visible, textarea:focus-visible { outline: none; }
   ) {
     corner-shape: round !important;
   }
+  /* Small fixed-height controls cap at h/2 early in squircle and never read as pills. Remap --corner and the radius
+     tokens locally (lib/corners.ts) to keep each base radius and partial `0` corners. No-op at size <= 8.
+     Full UI only (:not(.one)); simple/ keeps the global squircle scale. */
+  html.squircle:not(.one) :is(
+    .ui-seg, .ui-input, .ui-sel, .ui-btn, .ui-ib, .ui-tabs.v-pill .list, .ui-badge,
+    .capsule, .rt,
+    .label.pick, .seg[role="radiogroup"], .quick, .chipb, .dd, button.wh, input.di,
+    button.more, span.more, span.db, kbd.ui-kbd, button.row, button.ni, button.cs-row,
+    .ui-sel-panel .opt, .menu .mi, .toast, .utoast
+  ) {
+    --corner: var(--corner-sm, 1);
+    --radius-sm: calc(4px * var(--corner-sm, 1));
+    --radius-md: calc(6px * var(--corner-sm, 1));
+    --radius-lg: calc(8px * var(--corner-sm, 1));
+    corner-shape: var(--corner-sm-shape, squircle) !important;
+  }
+  /* corner-shape is not inherited: give the inner moving pill / active label the same curve without touching
+     dots, switch tracks or icons inside these controls. */
+  html.squircle:not(.one) :is(
+    .ui-seg :is(.it, .ind),
+    .ui-tabs.v-pill .list :is(.tab, .ind),
+    .capsule :is(.ind, .nav-item),
+    .seg[role="radiogroup"] button,
+    .quick :is(.qc, .ind),
+    .rt .act
+  ) {
+    corner-shape: var(--corner-sm-shape, squircle) !important;
+  }
 }

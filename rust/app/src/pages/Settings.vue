@@ -8,13 +8,14 @@
 // stacked bars (行为 › 规则概况) and tiny daily bars (range previews). 外观 = theme only (配色/主题色 removed).
 // All colours are CSS vars / chart tokens, so a palette roll re-themes the page live.
 // Every change auto-saves (debounced). A header search filters rows across all groups.
-import { computed, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, shallowRef, watch } from "vue";
 import { useRoute } from "vue-router";
 import { open, save } from "@tauri-apps/plugin-dialog";
-import { langs, t, tn } from "../i18n";
+import { lang, langs, t, tn } from "../i18n";
 import T from "../i18n/T";
-import { clockText, dateText, hourText } from "../i18n/fmt";
+import { clockText, compareNames, dateText, hourText } from "../i18n/fmt";
 import { api, type AppInfo, type Config } from "../lib/api";
+import { logError } from "../lib/errlog";
 import { UI_MODES, simple } from "../lib/mode";
 import { findOldStart, oldStart, stopOldStart } from "../lib/oldStart";
 import { state, applySkin, fail, saveConfig, setDayStart, setLive, SYSTEM_FONT, toast } from "../lib/store";
@@ -26,7 +27,7 @@ import { backupLine, everyText, fileSize } from "../lib/backup";
 import { withDayStart } from "../lib/actions";
 import { dayStart } from "../lib/dayStart";
 import { ymd, today, addDays, dur } from "../lib/time";
-import { Button, EmptyState, IconButton, Input, SearchInput, Segmented, Select, Skeleton, Slider, Switch, type SegOption, type SelectOption } from "../components/ui";
+import { Button, EmptyState, IconButton, SearchInput, Segmented, Select, Skeleton, Slider, Switch, type SegOption, type SelectOption } from "../components/ui";
 import { durShort } from "../lib/charts";
 import { change } from "../lib/time";
 import Icon from "../components/Icon.vue";
@@ -234,28 +235,28 @@ const liveLines = computed<SelectOption<number>[]>(() => [
 ]);
 
 // ------------------------------------------------------------------ font (外观)
-const fonts = computed<SegOption[]>(() => (["default", "system", "custom"] as const).map((v) => ({ value: v, label: t(`set.font.${v}`) })));
-/** 自定义 picked: stays so while the name is still empty (saved as 默认). */
-const customFont = ref(false);
-let lastFont = ""; // the name comes back after a look at the other two
-const fontMode = computed({
-  get: () => {
-    const f = cfg.value?.General.FontFamily.trim() ?? "";
-    return customFont.value ? "custom" : !f ? "default" : f === SYSTEM_FONT ? "system" : "custom";
-  },
-  set: (m) => {
-    const g = cfg.value!.General;
-    if (fontMode.value === "custom") lastFont = g.FontFamily;
-    customFont.value = m === "custom";
-    g.FontFamily = m === "custom" ? lastFont : m === "system" ? SYSTEM_FONT : "";
-  },
+const installed = shallowRef<SelectOption<string>[]>([]);
+async function loadFonts() {
+  try {
+    const l = await api.listFonts();
+    installed.value = l.map((f) => ({ value: f.name, label: f.label })).sort((a, b) => compareNames(a.label, b.label));
+  } catch (e) {
+    logError("fonts", e);
+  }
+}
+watch(lang, loadFonts, { immediate: true }); // their names are in the language of Tai
+const savedFont = computed(() => cfg.value?.General.FontFamily.trim() ?? "");
+/** 默认, 跟随系统, all installed ones. A name typed by hand in an earlier version stays, also when it is not among them. */
+const fonts = computed<SelectOption<string>[]>(() => {
+  const first = [{ value: "", label: t("set.font.default") }, { value: SYSTEM_FONT, label: t("set.font.system") }];
+  const f = savedFont.value;
+  const known = [...first, ...installed.value].some((o) => o.value === f || o.label === f);
+  return [...first, ...(known ? [] : [{ value: f, label: f }]), ...installed.value];
 });
-const fontName = computed({
-  get: () => cfg.value?.General.FontFamily ?? "",
-  set: (v: string | number) => {
-    customFont.value = true;
-    cfg.value!.General.FontFamily = String(v);
-  },
+const fontFamily = computed({
+  // The Chinese name of one that is listed by its English one is the same font.
+  get: () => installed.value.find((o) => o.label === savedFont.value)?.value ?? savedFont.value,
+  set: (v) => (cfg.value!.General.FontFamily = v),
 });
 
 // ------------------------------------------------------------------ search
@@ -852,15 +853,9 @@ const saveText = computed(() => t(saving.value ? "set.saving" : savedFlash.value
           <SettingRow icon="monitor" :label="t('set.zoom')" :description="t('set.zoom.d')" :keywords="t('set.zoom.kw')">
             <template #control><Segmented v-model="cfg.General.UiZoom" :options="ZOOMS" size="sm" /></template>
           </SettingRow>
-          <SettingRow
-            icon="type"
-            :label="t('set.font')"
-            :description="t(fontMode === 'custom' ? 'set.font.dCustom' : 'set.font.d')"
-            :keywords="t('set.font.kw')"
-          >
+          <SettingRow icon="type" :label="t('set.font')" :description="t('set.font.d')" :keywords="t('set.font.kw')">
             <template #control>
-              <Input v-if="fontMode === 'custom'" v-model="fontName" size="sm" class="font-in" :placeholder="t('set.font.placeholder')" :maxlength="64" />
-              <Segmented v-model="fontMode" :options="fonts" size="sm" />
+              <div class="font-sel"><Select v-model="fontFamily" :options="fonts" size="sm" width="fit-content" placement="bottom-end" searchable /></div>
             </template>
           </SettingRow>
           <SettingRow icon="corner" :label="t('set.corner')" :description="t('set.corner.d')" :keywords="t('set.corner.kw')">
@@ -1522,8 +1517,14 @@ const saveText = computed(() => t(saving.value ? "set.saving" : savedFlash.value
 .stt.muted {
   color: var(--muted-foreground);
 }
-.font-in {
-  width: 132px;
+.font-sel {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+}
+.font-sel :deep(.ui-sel) {
+  min-width: 88px;
+  max-width: 200px;
 }
 /* inline text link inside a row description */
 .lnk {
