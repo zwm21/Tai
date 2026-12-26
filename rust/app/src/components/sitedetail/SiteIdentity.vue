@@ -62,7 +62,7 @@ async function setCategory(v: number | null) {
   const s = props.site;
   let id = v ?? 0;
   if (s && id === NEW_CATEGORY) {
-    const nid = await createCategory("web");
+    const nid = await createCategory("web", s.iconFile);
     if (nid === null) return;
     id = nid;
   }

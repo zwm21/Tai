@@ -13,6 +13,7 @@ import { dayStart } from "../../lib/dayStart";
 import { openLegacyImport } from "../../lib/legacy";
 import { mergeReq } from "../../lib/mergeApps";
 import { UI_MODES } from "../../lib/mode";
+import { findOldStart, oldStart, stopOldStart } from "../../lib/oldStart";
 import { askUndo, batchFacts, batches, loadBatches, openResort, openSort, setAutoSort } from "../../lib/sorting";
 import { SYSTEM_FONT, fail, setDayStart, setLive, state, toast } from "../../lib/store";
 import { rangeOf, today, ymd } from "../../lib/time";
@@ -217,14 +218,8 @@ const openDir = () => run("dir", async () => props.info && api.openPath(props.in
 const copyDir = () => run("dir", async () => props.info && copyText(props.info.dataDir).then(() => toast(t("set.dir.copied"))));
 
 // ---- Tai itself
-const oldStart = ref(false);
-onMounted(async () => (oldStart.value = await api.legacyAutostart().catch(() => false)));
-const stopOld = () =>
-  run("old", async () => {
-    const r = await api.legacyDisableAutostart();
-    if (r === "off") oldStart.value = false;
-    toast(t(r === "off" ? "legacy.autostartOff" : r === "declined" ? "legacy.autostartDeclined" : "legacy.autostartFailed"), r === "off" ? "info" : "error");
-  });
+onMounted(findOldStart);
+const stopOld = () => run("old", stopOldStart);
 const openLogs = () => run("dir", async () => props.info && api.openPath(`${props.info.dataDir.replace(/[\\/]+$/, "")}\\Log`));
 const copyDiag = () => run("diag", async () => copyText(await api.diagnosticsText()).then(() => toast(t("set.diag.done"))));
 </script>

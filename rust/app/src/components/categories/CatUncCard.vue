@@ -269,7 +269,7 @@ function moveMenu(ev: MouseEvent, ids: number[], label: string) {
       label: tx("menu.newCategory"),
       icon: "plus",
       run: async () => {
-        const id = await createCategory(props.kind === "app" ? "app" : "web");
+        const id = await createCategory(props.kind === "app" ? "app" : "web", ids.map(iconOf).find(Boolean));
         if (id !== null) emit("move", { ids, to: id, label });
       },
     },

@@ -198,6 +198,8 @@
   "catEdit.delete.title": "删除分类",
   "catEdit.desc.app": "新建一个应用分类，之后可在分类中添加应用",
   "catEdit.desc.site": "新建一个网站分类，之后可在分类中添加网站",
+  "catEdit.emoji": "按 Win + . 选 Windows 表情",
+  "catEdit.emojiNone": "这里只能填表情",
   "catEdit.folders": "目录匹配",
   "catEdit.foldersHint": "新应用位于以下目录时自动归入此分类",
   "catEdit.icon": "图标",

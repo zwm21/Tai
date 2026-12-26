@@ -947,7 +947,9 @@ const busy = ref(false);
 async function setCategory(ids: number[], catId: number): Promise<boolean> {
   if (!ids.length) return false;
   if (catId === NEW_CATEGORY) {
-    const id = await createCategory(kind.value === "app" ? "app" : "web");
+    // of several: the one used most
+    const most = ids.flatMap((i) => itemById.value.get(i) ?? []).filter((r) => r.iconFile).sort((a, b) => b.total - a.total)[0];
+    const id = await createCategory(kind.value === "app" ? "app" : "web", most?.iconFile);
     if (id === null) return false;
     catId = id;
   }

@@ -1,8 +1,8 @@
 {
-    "name": "Tai Sentry",
+    "name": "__MSG_extName__",
     "description": "__MSG_extDescription__",
     "default_locale": "en",
-    "version": "0.1.4",
+    "version": "1.0.0",
     "icons": {
         "16": "icons/on-16.png",
         "32": "icons/on-32.png",
@@ -11,8 +11,10 @@
     },
     "manifest_version": 3,
     "minimum_chrome_version": "116",
+    "homepage_url": "https://github.com/woijfwefw/Tai",
     "action": {
-        "default_icon": { "16": "icons/off-16.png", "32": "icons/off-32.png" }
+        "default_icon": { "16": "icons/off-16.png", "32": "icons/off-32.png" },
+        "default_popup": "popup.html"
     },
     "background": {
         "service_worker": "service-worker.js",

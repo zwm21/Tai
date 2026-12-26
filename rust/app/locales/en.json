@@ -222,6 +222,8 @@
   "catEdit.delete.title": "Delete category",
   "catEdit.desc.app": "Creates an app category. You can add apps to it later",
   "catEdit.desc.site": "Creates a website category. You can add websites to it later",
+  "catEdit.emoji": "Press Win + . for a Windows emoji",
+  "catEdit.emojiNone": "Only an emoji works here",
   "catEdit.folders": "Folders",
   "catEdit.foldersHint": "New apps in these folders go into this category",
   "catEdit.icon": "Icon",

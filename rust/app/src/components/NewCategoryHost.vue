@@ -9,5 +9,5 @@ function onClose(saved: boolean, id?: number) {
 </script>
 
 <template>
-  <CategoryEditor v-if="newCategoryReq.kind" :kind="newCategoryReq.kind" :value="null" @close="onClose" />
+  <CategoryEditor v-if="newCategoryReq.kind" :kind="newCategoryReq.kind" :value="null" :from="newCategoryReq.icon" @close="onClose" />
 </template>

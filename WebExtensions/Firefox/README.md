@@ -1,4 +1,4 @@
-# Tai Sentry (Firefox)
+# Tai Web Time (Firefox)
 
 [中文说明](#中文)
 

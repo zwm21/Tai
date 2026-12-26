@@ -12,6 +12,7 @@ import UpdateDialog from "./components/UpdateDialog.vue";
 import { isTauri } from "./lib/api";
 import { mergeReq } from "./lib/mergeApps";
 import { simple } from "./lib/mode";
+import { watchOldStart } from "./lib/oldStart";
 import { reminderReq } from "./lib/reminders";
 import { resortOpen, sortReq } from "./lib/sorting";
 import { watchTitleNotice } from "./lib/titles";
@@ -30,6 +31,7 @@ const route = useRoute();
 if (isTauri) {
   watchTitleNotice(useRouter());
   watchUpdates();
+  watchOldStart();
 }
 const fit = computed(() => !!route.meta.fit);
 watch(

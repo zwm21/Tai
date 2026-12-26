@@ -131,12 +131,15 @@ jobs:
           function Sql($query) { python -I -c "import sqlite3, sys; c = sqlite3.connect(sys.argv[1]); print(*(r[0] for r in c.execute(sys.argv[2]))); c.commit()" "$Dir\Data\data.db" $query }
           $Record = "SELECT sum(d.Time) FROM DailyLogModels d JOIN AppModels a ON a.ID = d.AppModelID WHERE a.Name = 'setup-test'"
 
+          # The uninstaller goes on as a copy of itself in the temporary folder, and the data folders come last
+          function Uninstalled($folder = $Dir) {
+            Until 'uninstalled' { -not (Test-Path $Entry) -and -not (Test-Path "$folder\uninstall.exe") -and -not (Get-Process | Where-Object Path -like '*\~nsu*') }
+          }
           function Wipe {
             Stop-Tai
             if (Test-Path "$Dir\uninstall.exe") {
               Go "$Dir\uninstall.exe" '/S /DELETEAPPDATA' | Out-Null
-              Until 'uninstalled' { -not (Test-Path $Entry) -and -not (Test-Path "$Dir\uninstall.exe") }
-              Start-Sleep 1
+              Uninstalled
             }
             Remove-Item $Dir -Recurse -Force -ErrorAction SilentlyContinue
             Remove-ItemProperty $RunKey $Name -ErrorAction SilentlyContinue
@@ -166,6 +169,7 @@ jobs:
           function Shortcut($file) { (New-Object -ComObject WScript.Shell).CreateShortcut($file) }
           function Installed($version) {
             Is 'Windows lists' (Listed) $version
+            if ($version -in $New, $Older) { Is 'silent uninstall command' (Get-ItemProperty $Entry).QuietUninstallString "`"$Dir\uninstall.exe`" /S" }
             Is 'nothing left over' (@(Get-ChildItem $Dir -Filter '*.new.exe').Name -join ' ') ''
           }
 
@@ -394,6 +398,25 @@ jobs:
             Installed $New
             Kept
           }
+          foreach ($how in 'the registered command', 'winget') {
+            Case "silent uninstall with $how, Tai running" {
+              Prepare 'new'
+              Start-Tai
+              if ($how -eq 'winget') {
+                $p = Go 'winget' "uninstall --name $Name --exact --silent --disable-interactivity --accept-source-agreements"
+              } else {
+                $p = Go 'cmd' "/c `"$((Get-ItemProperty $Entry).QuietUninstallString)`""
+              }
+              Is 'exit code' (Code $p) 0
+              # Both end before the uninstaller does. A window would stay and wait
+              Uninstalled
+              Is 'Tai runs' (Tais).Count 0
+              Is 'program' (Test-Path "$Dir\tai-app.exe") $false
+              Is 'start menu' (Test-Path $StartMenu) $false
+              Is 'no unclean end' ((Log) -match 'did not exit cleanly') $false
+              Kept
+            }
+          }
           Case 'uninstall, delete the records' {
             Prepare 'new'
             Go "$Dir\uninstall.exe" '/NCRC' | Out-Null
@@ -412,8 +435,7 @@ jobs:
             New-Item -ItemType Directory "$Dir\Data" | Out-Null
             'records' | Set-Content "$Dir\Data\data.db"
             Go "$Dir\uninstall.exe" '/S' | Out-Null
-            Until 'uninstalled' { -not (Test-Path $Entry) -and -not (Test-Path "$real\uninstall.exe") }
-            Start-Sleep 2
+            Uninstalled $real
             Is 'the link stays' (Get-Item $Dir -ErrorAction SilentlyContinue).LinkType 'Junction'
             Is 'installed again' (Silent "$In\new.exe" '/S') 0
             Is 'beside the records' ((Test-Path "$real\tai-app.exe") -and (Get-Content "$real\Data\data.db") -eq 'records') $true

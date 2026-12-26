@@ -143,6 +143,12 @@ function getFocusedTab() {
 }
 
 
+//  小窗（popup.js）问现在的状态
+chrome.runtime.onMessage.addListener((message, sender, reply) => {
+    if (message === 'state') reply(!isConnected ? 'off' : isSleep ? 'sleep' : 'on');
+});
+
+
 //  Tai functions
 
 /**

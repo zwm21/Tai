@@ -2,6 +2,7 @@
 import type { Ref } from "vue";
 import { t } from "../i18n";
 import { api } from "../lib/api";
+import { createCategory } from "../lib/newCategory";
 import { fail, state } from "../lib/store";
 import { again, catsOf, own, type Kind, type Row } from "./data";
 import { askText, done, openMenu, say, wrong, type Item } from "./msg";
@@ -31,8 +32,17 @@ export async function editAlias(r: Row): Promise<boolean> {
   return true;
 }
 
-export const categoryItems = (kind: Kind, current: number, pick: (id: number) => void): Item[] =>
-  catsOf(kind).map((c) => ({ label: c.name, on: c.id === current, run: () => pick(c.id) }));
+/** The categories, then a new one for the app or website (`icon`: its icon file). */
+export const categoryItems = (kind: Kind, current: number, icon: string, pick: (id: number) => void): Item[] => [
+  ...catsOf(kind).map((c) => ({ label: c.name, on: c.id === current, run: () => pick(c.id) })),
+  {
+    label: t("menu.newCategory"),
+    run: guard(async () => {
+      const id = await createCategory(kind === "app" ? "app" : "web", icon);
+      if (id !== null) pick(id);
+    }),
+  },
+];
 
 export async function launch(file: string) {
   if (!file || !(await api.fileExists(file))) return wrong(t("simple.app.noFile"));
@@ -58,8 +68,7 @@ export function rowMenu(e: MouseEvent, r: Row, ...lists: Lists) {
   const b = state.config!.Behavior;
   const setCategory = {
     label: t("simple.menu.category"),
-    off: !catsOf(r.app ? "app" : "site").length,
-    sub: categoryItems(r.app ? "app" : "site", (r.app ?? r.site)!.categoryId, (id) =>
+    sub: categoryItems(r.app ? "app" : "site", (r.app ?? r.site)!.categoryId, (r.app ?? r.site)!.iconFile, (id) =>
       guard(async () => {
         const it = (r.app ?? r.site)!;
         await own(() => (r.app ? api.setAppCategory([it.id], id) : api.setSiteCategory([it.id], id)));

@@ -3,9 +3,10 @@
 | 渠道 | 文件 | 状态 |
 | --- | --- | --- |
 | Scoop | [`bucket/tai.json`](../bucket/tai.json) | 本仓库就是 bucket，合并到 master 后生效 |
-| winget | [`winget/woijfwefw.Tai`](winget/woijfwefw.Tai) | 2.5.0 已提交到 [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs/pull/514991)，等审核合并；这里的清单是 2.8.0，还没提交 |
+| winget | [`winget/woijfwefw.Tai`](winget/woijfwefw.Tai) | 2.9.0 已提交到 [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs/pull/514991)，等审核合并 |
+| 浏览器扩展商店 | [`browser-stores`](browser-stores/README.md) | Chrome 已提交，等审核；Edge 和 Firefox 暂时不上架 |
 
-两边都要等 Release 正式发布（不是草稿）以后再更新，否则下载地址打不开。
+Scoop 和 winget 都要等 Release 正式发布（不是草稿）以后再更新，否则下载地址打不开。
 
 ## Scoop：发新版后更新
 
@@ -27,13 +28,13 @@
 2. 检查清单：
 
    ```powershell
-   winget validate --manifest packaging\winget\woijfwefw.Tai\2.8.0
+   winget validate --manifest packaging\winget\woijfwefw.Tai\2.9.0
    ```
 
 3. 提交，按提示在浏览器里登录 GitHub：
 
    ```powershell
-   wingetcreate submit --prtitle "New package: woijfwefw.Tai version 2.8.0" packaging\winget\woijfwefw.Tai\2.8.0
+   wingetcreate submit --prtitle "New package: woijfwefw.Tai version 2.9.0" packaging\winget\woijfwefw.Tai\2.9.0
    ```
 
    也可以用 token：在 GitHub 建一个 classic token，只勾 `public_repo`（不支持 fine-grained token），放进环境变量 `WINGET_CREATE_GITHUB_TOKEN`。不要写在命令行里，也不要提交到仓库。
@@ -41,6 +42,8 @@
 4. 第一次提 PR 时，机器人会要求签 CLA，按它的提示回复即可。PR 合并后才能用 `winget install woijfwefw.Tai` 安装，合并前不要在 README 里写可以用 winget 安装。
 
 如果第一次提交时已经有更新的版本，先按那个版本改好清单（文件夹名、`PackageVersion`、`InstallerUrl`、`InstallerSha256`、`ReleaseDate`、`ReleaseNotesUrl`）再提交。
+
+PR 还没合并就发了新版本时，不用另开 PR：在原 PR 的分支上删掉旧版本的文件夹，放进新版本的，再把 PR 标题和说明里的版本号改掉，自动检查会重新跑一遍。
 
 ## winget：发新版后更新
 

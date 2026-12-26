@@ -16,6 +16,7 @@ import T from "../i18n/T";
 import { clockText, dateText, hourText } from "../i18n/fmt";
 import { api, type AppInfo, type Config } from "../lib/api";
 import { UI_MODES, simple } from "../lib/mode";
+import { findOldStart, oldStart, stopOldStart } from "../lib/oldStart";
 import { state, applySkin, fail, saveConfig, setDayStart, setLive, SYSTEM_FONT, toast } from "../lib/store";
 import { applyCorners, canSquircle, CORNER } from "../lib/corners";
 import { effectiveSkin, skinFullName } from "../lib/skins";
@@ -122,17 +123,12 @@ watch(
 );
 
 // ------------------------------------------------------------------ 1.x still starts with Windows
-const oldAutostart = ref(false);
 const oldBusy = ref(false);
-onMounted(async () => {
-  oldAutostart.value = await api.legacyAutostart().catch(() => false);
-});
-async function stopOldAutostart() {
+onMounted(findOldStart);
+async function stopOld() {
   oldBusy.value = true;
   try {
-    const r = await api.legacyDisableAutostart();
-    if (r === "off") oldAutostart.value = false;
-    toast(t(r === "off" ? "legacy.autostartOff" : r === "declined" ? "legacy.autostartDeclined" : "legacy.autostartFailed"), r === "off" ? "info" : "error");
+    await stopOldStart();
   } catch (e) {
     fail(e);
   } finally {
@@ -883,8 +879,8 @@ const saveText = computed(() => t(saving.value ? "set.saving" : savedFlash.value
           <SettingRow icon="power" :label="t('set.autostart')" :description="t('set.autostart.d')" :keywords="t('set.autostart.kw')">
             <template #control><Switch v-model="cfg.General.IsStartatboot" size="sm" /></template>
           </SettingRow>
-          <SettingRow v-if="oldAutostart" icon="alert" tone="danger" :label="t('set.oldAutostart')" :description="t('set.oldAutostart.d')" :keywords="t('set.autostart.kw')">
-            <template #control><Button size="sm" icon="shield" :loading="oldBusy" @click="stopOldAutostart">{{ t("legacy.disable") }}</Button></template>
+          <SettingRow v-if="oldStart" icon="alert" tone="danger" :label="t('set.oldAutostart')" :description="t('set.oldAutostart.d')" :keywords="t('set.autostart.kw')">
+            <template #control><Button size="sm" icon="shield" :loading="oldBusy" @click="stopOld">{{ t("legacy.disable") }}</Button></template>
           </SettingRow>
           <SettingRow icon="app" :label="t('set.showOnStart')" :description="t('set.showOnStart.d')" :keywords="t('set.showOnStart.kw')">
             <template #control><Switch v-model="cfg.General.IsStartupShowMainWindow" size="sm" /></template>

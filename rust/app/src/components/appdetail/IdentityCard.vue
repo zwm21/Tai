@@ -55,7 +55,7 @@ const whiteOn = computed(() => !!state.config?.Behavior.IsWhiteList);
 async function setCategory(v: string | number | null) {
   let cid = Number(v ?? 0);
   if (cid === NEW_CATEGORY) {
-    const id = await createCategory("app");
+    const id = await createCategory("app", props.app.iconFile);
     if (id === null) return;
     cid = id;
   }

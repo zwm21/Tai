@@ -4,18 +4,21 @@ import { reactive } from "vue";
 
 export type NewCategoryKind = "app" | "web";
 
-export const newCategoryReq = reactive<{ kind: NewCategoryKind | null; resolve: ((id: number | null) => void) | null }>({
+export const newCategoryReq = reactive<{ kind: NewCategoryKind | null; icon: string; resolve: ((id: number | null) => void) | null }>({
   kind: null,
+  icon: "",
   resolve: null,
 });
 
 /** Picker entry id for 新建分类… (never a real category id). */
 export const NEW_CATEGORY = -1;
 
-export function createCategory(kind: NewCategoryKind): Promise<number | null> {
+/** `icon` = the icon file of the app or website it is made for: the dialog starts with it and with its colour. */
+export function createCategory(kind: NewCategoryKind, icon = ""): Promise<number | null> {
   newCategoryReq.resolve?.(null); // a request still open (should not happen): cancel it
   return new Promise((resolve) => {
     newCategoryReq.kind = kind;
+    newCategoryReq.icon = icon;
     newCategoryReq.resolve = resolve;
   });
 }

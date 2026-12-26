@@ -2,7 +2,8 @@
 //!
 //! An extension knows the page, but not whether somebody is there. So a record waits here until the tracker has decided
 //! that about all of its time ([`crate::session::Engine::settled`]). Then it loses what lies in a stretch without the
-//! user (away, locked, paused, the computer asleep) and the time its browser was not in front, and is written.
+//! user (away, locked, paused, the computer asleep), the time its browser was not in front and the time another
+//! extension has already reported, and is written.
 
 use std::collections::VecDeque;
 
@@ -18,6 +19,9 @@ use crate::tracker::Shared;
 const KEEP_HOURS: i64 = 48;
 /// When more records wait, the oldest are written with what is known about their time.
 const MAX_HELD: usize = 2000;
+/// Two extensions do not start a page at the same second: what is left of a record beside the other one's is no time of
+/// its own up to this length.
+const TWIN_SECS: i64 = 3;
 /// A record can end this much after the tick that looks at it.
 const AHEAD_SECS: i64 = 5;
 
@@ -26,6 +30,8 @@ const AHEAD_SECS: i64 = 5;
 pub(crate) struct Page {
     /// The browser it came from, as a [`process_key`]. None = not known.
     pub browser: Option<String>,
+    /// The connection it came over: another number for each.
+    pub conn: u64,
     pub url: String,
     pub title: String,
     /// Address of the icon, or empty.
@@ -52,6 +58,8 @@ pub(crate) struct WebGate {
     front: VecDeque<Front>,
     /// Records whose time is not settled yet, oldest first.
     held: VecDeque<Page>,
+    /// The time that was written for known browsers.
+    written: VecDeque<Sent>,
     /// A tracker is running and will settle them. Without one (tests) records are written at once.
     holding: bool,
     /// The latest moment heard of.
@@ -67,14 +75,25 @@ struct Front {
     to: NaiveDateTime,
 }
 
+/// Time an extension reported, see [`Page::browser`] and [`Page::conn`].
+#[derive(Debug)]
+struct Sent {
+    browser: String,
+    conn: u64,
+    from: NaiveDateTime,
+    to: NaiveDateTime,
+}
+
 impl WebGate {
     /// The clock was set back, or summer time ended: what lies after `now` was another time.
     fn at(&mut self, now: NaiveDateTime) {
         if self.clock.replace(now).is_some_and(|t| now < t) {
             self.front.retain(|f| f.from < now);
             self.closed.retain(|w| w.0 < now);
+            self.written.retain(|w| w.from < now);
             self.front.iter_mut().for_each(|f| f.to = f.to.min(now));
             self.closed.iter_mut().for_each(|w| w.1 = w.1.min(now));
+            self.written.iter_mut().for_each(|w| w.to = w.to.min(now));
             self.open = self.open.map(|t| t.min(now));
         }
     }
@@ -106,6 +125,30 @@ impl WebGate {
             parts = without(parts, lo, hi);
         }
         parts
+    }
+
+    /// `parts` without what the same browser sent over another connection already. Nobody looks at two pages at once:
+    /// that is a second extension (the one from the store beside an older one), which would count everything twice.
+    fn not_twice(&mut self, browser: Option<&str>, conn: u64, parts: Vec<(NaiveDateTime, i64)>) -> Vec<(NaiveDateTime, i64)> {
+        let Some(browser) = browser else { return parts };
+        let mut own = Vec::new();
+        for (from, secs) in parts {
+            let whole = vec![(from, from + Duration::seconds(secs))];
+            let rest = self.written.iter().filter(|w| w.browser == browser && w.conn != conn).fold(whole.clone(), |r, w| without(r, w.from, w.to));
+            let cut = rest != whole;
+            own.extend(rest.into_iter().map(|(a, b)| (a, (b - a).num_seconds())).filter(|p| !cut || p.1 > TWIN_SECS));
+        }
+        for &(from, secs) in &own {
+            let to = from + Duration::seconds(secs);
+            match self.written.back_mut() {
+                Some(w) if w.conn == conn && w.to == from => w.to = to,
+                _ => self.written.push_back(Sent { browser: browser.into(), conn, from, to }),
+            }
+            while self.written.front().is_some_and(|w| w.to < to - Duration::hours(KEEP_HOURS)) {
+                self.written.pop_front();
+            }
+        }
+        own
     }
 }
 
@@ -223,7 +266,12 @@ impl Shared {
             if secs < p.seconds {
                 log::debug!("web record {}: dropped {} of {} s (paused / away / not in front)", crate::url::domain(&p.url), p.seconds - secs, p.seconds);
             }
-            if secs > 0 {
+            let parts = self.web_gate.lock().not_twice(p.browser.as_deref(), p.conn, parts);
+            let left: i64 = parts.iter().map(|x| x.1).sum();
+            if left < secs {
+                log::debug!("web record {}: dropped {} of {secs} s (another extension sent them)", crate::url::domain(&p.url), secs - left);
+            }
+            if left > 0 {
                 writes.extend(parts.into_iter().map(|(start, seconds)| Write::Page { url: p.url.clone(), title: p.title.clone(), start, seconds }));
                 icons.push((p.url, p.icon));
             }
@@ -367,6 +415,7 @@ mod tests {
             self.page = Some(end);
             self.shared.add_page(Page {
                 browser: Some("chrome".into()),
+                conn: 1,
                 url: "https://a.com/".into(),
                 title: String::new(),
                 icon: String::new(),
@@ -468,7 +517,7 @@ mod tests {
     #[test]
     fn records_wait_for_the_tracker_only() {
         let s = shared_mem();
-        let page = |from: &str, seconds| Page { browser: None, url: "https://a.com/".into(), title: String::new(), icon: String::new(), start: ndt(from), seconds };
+        let page = |from: &str, seconds| Page { browser: None, conn: 1, url: "https://a.com/".into(), title: String::new(), icon: String::new(), start: ndt(from), seconds };
         let stored = || s.db.web_totals(ndt("00:00:00").date(), ndt("00:00:00").date()).unwrap().0;
         s.add_page(page("10:00:00", 10));
         assert_eq!(stored(), 10, "without a tracker nobody would settle it");
@@ -490,6 +539,37 @@ mod tests {
             s.add_page(page("10:30:00", 1));
         }
         assert_eq!(stored(), 43, "not without end");
+    }
+
+    /// Issue 448: the extension of the store beside an older one, in the same browser.
+    #[test]
+    fn two_extensions_count_once() {
+        let s = shared_mem();
+        let from_browser = |browser: Option<&str>, conn, url: &str, from: &str, seconds| {
+            s.add_page(Page { browser: browser.map(str::to_string), conn, url: url.into(), title: String::new(), icon: String::new(), start: ndt(from), seconds });
+            s.db.web_totals(ndt("00:00:00").date(), ndt("00:00:00").date()).unwrap().0
+        };
+        let send = |conn, url: &str, from: &str, seconds| from_browser(Some("chrome"), conn, url, from, seconds);
+        // one a minute, and one that sends all of it at the end
+        send(1, "https://a.com/", "10:00:01", 60);
+        assert_eq!(send(1, "https://a.com/", "10:01:01", 60), 120);
+        assert_eq!(send(2, "https://a.com/", "10:00:00", 122), 120);
+        // the other one was first
+        assert_eq!(send(2, "https://b.com/", "10:02:02", 100), 220);
+        assert_eq!(send(1, "https://b.com/", "10:02:01", 100), 220);
+        // only one of them saw this
+        assert_eq!(send(1, "https://b.com/", "10:03:41", 60), 279, "one second of it was there");
+        assert_eq!(send(2, "https://c.com/", "10:04:41", 2), 281, "a short visit counts");
+        // the same connection may send what it likes, as before
+        assert_eq!(send(2, "https://c.com/", "10:04:41", 2), 283);
+        // the clock was set back: this hour comes again
+        s.saw_in_front(ndt("10:10:00"), "chrome");
+        s.saw_in_front(ndt("10:00:00"), "chrome");
+        assert_eq!(send(1, "https://c.com/", "10:04:00", 60), 343);
+        // two browsers: which of them was in front is judged elsewhere, and nothing is known about None
+        assert_eq!(from_browser(Some("msedge"), 3, "https://c.com/", "10:04:00", 60), 403);
+        assert_eq!(from_browser(None, 4, "https://c.com/", "10:04:00", 60), 463);
+        assert_eq!(from_browser(None, 5, "https://c.com/", "10:04:00", 60), 523);
     }
 
     /// End of summer time: 02:00 to 03:00 comes twice. What was in front the first time says nothing about the second.

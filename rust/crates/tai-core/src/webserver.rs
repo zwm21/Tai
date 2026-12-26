@@ -8,7 +8,7 @@
 //! Web pages are turned away, see [`let_in`].
 
 use std::net::{SocketAddr, TcpListener, TcpStream};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -200,6 +200,8 @@ fn handle_client(stream: TcpStream, shared: Arc<Shared>, stop: Arc<AtomicBool>, 
     let _ = stream.set_nonblocking(false);
     let _ = stream.set_read_timeout(Some(Duration::from_millis(500)));
     let browser = browser_at(&stream);
+    static CONNS: AtomicU64 = AtomicU64::new(1);
+    let conn = CONNS.fetch_add(1, Ordering::Relaxed);
     let ws = match tungstenite::accept_hdr(stream, |req: &Request, resp| {
         let_in(req).map(|()| resp).map_err(|(status, why)| {
             log_refused(&why);
@@ -244,7 +246,7 @@ fn handle_client(stream: TcpStream, shared: Arc<Shared>, stop: Arc<AtomicBool>, 
         }
         let msg = ws.ws.lock().read();
         match msg {
-            Ok(Message::Text(t)) => handle_text(&shared, browser.as_deref(), t.as_str()),
+            Ok(Message::Text(t)) => handle_text(&shared, browser.as_deref(), conn, t.as_str()),
             Ok(Message::Close(_)) => {
                 reason = "closed by the browser".into();
                 break;
@@ -288,8 +290,8 @@ const MAX_SECS: i64 = 48 * 3600;
 /// No extension sends more than this, but any program on this PC can connect.
 const ABSURD_SECS: i64 = 366 * 86400;
 
-/// Handle one message of the extension in `browser` ([`Page::browser`]).
-pub fn handle_text(shared: &Shared, browser: Option<&str>, text: &str) {
+/// Handle one message of the extension in `browser` ([`Page::browser`]) at the other end of `conn` ([`Page::conn`]).
+pub fn handle_text(shared: &Shared, browser: Option<&str>, conn: u64, text: &str) {
     if text == "ping" {
         return;
     }
@@ -317,7 +319,7 @@ pub fn handle_text(shared: &Shared, browser: Option<&str>, text: &str) {
     let seconds = n.duration.min(MAX_SECS);
     let start = start + chrono::Duration::seconds(n.duration - seconds);
     // It counts once it is known that somebody was there (`web_gate.rs`).
-    shared.add_page(Page { browser: browser.map(str::to_string), url: n.url, title: n.title, icon: n.icon, start, seconds });
+    shared.add_page(Page { browser: browser.map(str::to_string), conn, url: n.url, title: n.title, icon: n.icon, start, seconds });
 }
 
 /// An icon that could not be loaded is asked for again after this long.
@@ -691,9 +693,9 @@ mod tests {
         let shared = Shared::new(db.clone(), std::env::temp_dir(), Config::default());
         let ts = chrono::NaiveDate::from_ymd_opt(2026, 1, 5).unwrap().and_hms_opt(10, 0, 0).unwrap()
             .and_local_timezone(Local).unwrap().timestamp();
-        handle_text(&shared, None, &format!(r#"{{"Url":"https://github.com/x","Title":"X","Icon":"","Duration":42,"ActiveTime":{ts}}}"#));
-        handle_text(&shared, None, "ping");
-        handle_text(&shared, None, r#"{"Url":"chrome://settings","Title":"","Icon":"","Duration":5,"ActiveTime":0}"#);
+        handle_text(&shared, None, 1, &format!(r#"{{"Url":"https://github.com/x","Title":"X","Icon":"","Duration":42,"ActiveTime":{ts}}}"#));
+        handle_text(&shared, None, 1, "ping");
+        handle_text(&shared, None, 1, r#"{"Url":"chrome://settings","Title":"","Icon":"","Duration":5,"ActiveTime":0}"#);
         let d = chrono::NaiveDate::from_ymd_opt(2026, 1, 5).unwrap();
         let (total, sites, _) = db.web_totals(d, d).unwrap();
         assert_eq!((total, sites), (42, 1));
@@ -707,19 +709,19 @@ mod tests {
         shared.hold_pages();
         let (day, start) = ts(10, 0);
         let msg = |at: i64, secs: i64| format!(r#"{{"Url":"https://github.com/x","Title":"X","Icon":"","Duration":{secs},"ActiveTime":{at}}}"#);
-        handle_text(&shared, None, &msg(start, 60));
+        handle_text(&shared, None, 1, &msg(start, 60));
         for secs in [i64::MAX, i64::MIN, ABSURD_SECS + 1, -1, 0] {
-            handle_text(&shared, None, &msg(start, secs));
+            handle_text(&shared, None, 1, &msg(start, secs));
         }
         for at in [i64::MAX, i64::MIN, 8_210_266_876_799, 253_402_300_800] {
-            handle_text(&shared, None, &msg(at, 60));
+            handle_text(&shared, None, 1, &msg(at, 60));
         }
         let later = day + chrono::Duration::hours(1);
         shared.write_settled_pages(later, later);
         assert_eq!(db.web_totals(day.date(), day.date()).unwrap().0, 60);
         // A page that was open for four days, sent by an old extension: its last two days.
         let days = |a: u64, b: u64| db.web_totals(day.date() - chrono::Days::new(a), day.date() - chrono::Days::new(b)).unwrap().0;
-        handle_text(&shared, None, &msg(start - 4 * 86400, 4 * 86400));
+        handle_text(&shared, None, 1, &msg(start - 4 * 86400, 4 * 86400));
         shared.write_settled_pages(later, later);
         assert_eq!((days(9, 3), days(2, 0)), (0, MAX_SECS + 60));
     }
@@ -740,8 +742,8 @@ mod tests {
         let today = Local::now().date_naive();
         let now_ts = Local::now().timestamp();
         shared.set_paused(true);
-        handle_text(&shared, None, &msg(now_ts + 5, 60)); // starts after the pause -> dropped
-        handle_text(&shared, None, &msg(now_ts - 600, 30)); // read before the pause, flushed while paused -> kept
+        handle_text(&shared, None, 1, &msg(now_ts + 5, 60)); // starts after the pause -> dropped
+        handle_text(&shared, None, 1, &msg(now_ts - 600, 30)); // read before the pause, flushed while paused -> kept
         // (the 30 s record may cross midnight only if the test runs at 00:00; count it on both days)
         let kept = db.web_totals(today, today).unwrap().0 + db.web_totals(today.pred_opt().unwrap(), today.pred_opt().unwrap()).unwrap().0;
         assert_eq!(kept, 30);
@@ -749,9 +751,9 @@ mod tests {
         // away 10:05 .. 10:20
         shared.update_web_gate(ts(10, 10).0, Some(ts(10, 5).0), None);
         shared.update_web_gate(ts(10, 20).0, None, None);
-        handle_text(&shared, None, &msg(ts(10, 0).1, 1200)); // 10:00 + 20 min -> cut to 5 min
-        handle_text(&shared, None, &msg(ts(10, 7).1, 60)); // inside -> dropped
-        handle_text(&shared, None, &msg(ts(10, 30).1, 60)); // after -> kept
+        handle_text(&shared, None, 1, &msg(ts(10, 0).1, 1200)); // 10:00 + 20 min -> cut to 5 min
+        handle_text(&shared, None, 1, &msg(ts(10, 7).1, 60)); // inside -> dropped
+        handle_text(&shared, None, 1, &msg(ts(10, 30).1, 60)); // after -> kept
         assert_eq!(db.web_totals(d, d).unwrap().0, 360);
     }
 
@@ -766,7 +768,7 @@ mod tests {
         let msg = format!(r#"{{"Url":"https://github.com/x","Title":"X","Icon":"","Duration":2065,"ActiveTime":{}}}"#, ts(9, 0).1 + 35);
         let secs = |b: Option<&str>| {
             let before = db.web_totals(ts(9, 0).0.date(), ts(9, 0).0.date()).unwrap().0;
-            super::handle_text(&shared, b, &msg);
+            super::handle_text(&shared, b, 1, &msg);
             db.web_totals(ts(9, 0).0.date(), ts(9, 0).0.date()).unwrap().0 - before
         };
         assert_eq!(secs(Some("chrome")), 31);
@@ -928,9 +930,9 @@ mod tests {
         shared.set_paused(true);
         let logs = crate::diag::testlog::capture(|| {
             // starts in 2100, after the pause: dropped
-            handle_text(&shared, None, r#"{"Url":"https://mail.example.com/inbox/secret?id=1","Title":"Secret mail","Icon":"","Duration":30,"ActiveTime":4102444800}"#);
-            handle_text(&shared, None, r#"{"Url":"https://mail.example.com/inbox/secret?id=1","Title":"T","Icon":"","Duration":0,"ActiveTime":1}"#);
-            handle_text(&shared, None, r#"not json https://mail.example.com/inbox/secret"#);
+            handle_text(&shared, None, 1, r#"{"Url":"https://mail.example.com/inbox/secret?id=1","Title":"Secret mail","Icon":"","Duration":30,"ActiveTime":4102444800}"#);
+            handle_text(&shared, None, 1, r#"{"Url":"https://mail.example.com/inbox/secret?id=1","Title":"T","Icon":"","Duration":0,"ActiveTime":1}"#);
+            handle_text(&shared, None, 1, r#"not json https://mail.example.com/inbox/secret"#);
         });
         assert_eq!(logs.len(), 3, "{logs:?}");
         assert!(logs[0].contains("mail.example.com") && logs[0].contains("dropped"));
@@ -946,8 +948,8 @@ mod tests {
         let shared = Shared::new(db.clone(), std::env::temp_dir(), config);
         let (day, at) = ts(10, 0);
         let logs = crate::diag::testlog::capture(|| {
-            handle_text(&shared, None, &format!(r#"{{"Url":"https://github.com/x","Title":"X","Icon":"","Duration":42,"ActiveTime":{at}}}"#));
-            handle_text(&shared, None, &format!(r#"{{"Url":"https://reddit.com/r/secret","Title":"secret","Icon":"","Duration":30,"ActiveTime":{at}}}"#));
+            handle_text(&shared, None, 1, &format!(r#"{{"Url":"https://github.com/x","Title":"X","Icon":"","Duration":42,"ActiveTime":{at}}}"#));
+            handle_text(&shared, None, 1, &format!(r#"{{"Url":"https://reddit.com/r/secret","Title":"secret","Icon":"","Duration":30,"ActiveTime":{at}}}"#));
         });
         let (total, sites, _) = db.web_totals(day.date(), day.date()).unwrap();
         assert_eq!((total, sites), (42, 1));

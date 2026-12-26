@@ -131,7 +131,7 @@ function menu(e: MouseEvent) {
     "-",
     refresh,
     "-",
-    { label: t("simple.menu.category"), off: !cats.value.length, sub: categoryItems("app", a.categoryId, setCat) },
+    { label: t("simple.menu.category"), sub: categoryItems("app", a.categoryId, a.iconFile, setCat) },
     { label: t("simple.menu.alias"), run: run(async () => (await editAlias(appRow(a))) && (app.value = { ...a })) },
     "-",
     { label: t("simple.app.copyName"), run: run(() => copyText(a.name)) },

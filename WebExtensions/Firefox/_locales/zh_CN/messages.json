@@ -1,5 +1,35 @@
 {
+  "extName": {
+    "message": "Tai 网页时长"
+  },
   "extDescription": {
-    "message": "把你浏览网页的时长发给这台电脑上的 Tai。"
+    "message": "为这台电脑上的免费软件 Tai 统计你在各个网站上花的时间，数据只发给 Tai。"
+  },
+  "popOn": {
+    "message": "已连接 Tai"
+  },
+  "popSleep": {
+    "message": "已连接，Tai 现在没有计时"
+  },
+  "popOff": {
+    "message": "没有连接到 Tai"
+  },
+  "popHelp": {
+    "message": "请在这台电脑上启动 Tai，并在它的设置里打开网站浏览统计。这个扩展要和 Tai 一起用。"
+  },
+  "popSends": {
+    "message": "这个扩展发送什么"
+  },
+  "popWhat": {
+    "message": "你正在看的网页：网址、标题、图标地址和看了多久。"
+  },
+  "popWhere": {
+    "message": "只发给这台电脑上的 Tai（127.0.0.1），不会发到任何服务器。"
+  },
+  "popPrivacy": {
+    "message": "隐私说明"
+  },
+  "popTai": {
+    "message": "下载 Tai"
   }
 }

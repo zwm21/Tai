@@ -90,7 +90,7 @@ function menu(e: MouseEvent) {
     { label: t("simple.menu.openSite"), run: run(() => api.openUrl(s.domain)) },
     { label: t("set.srv.refresh"), run: () => void load() },
     "-",
-    { label: t("simple.menu.category"), off: !cats.value.length, sub: categoryItems("site", s.categoryId, setCat) },
+    { label: t("simple.menu.category"), sub: categoryItems("site", s.categoryId, s.iconFile, setCat) },
     { label: t("simple.menu.alias"), run: run(async () => (await editAlias(siteRow(s))) && (site.value = { ...s })) },
     "-",
     {

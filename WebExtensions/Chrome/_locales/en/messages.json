@@ -1,5 +1,35 @@
 {
+  "extName": {
+    "message": "Tai Web Time"
+  },
   "extDescription": {
-    "message": "Sends the time of the pages you visit to the Tai app on this PC."
+    "message": "Counts the time you spend on websites for the free Tai app on this PC. The data goes to Tai only."
+  },
+  "popOn": {
+    "message": "Connected to Tai"
+  },
+  "popSleep": {
+    "message": "Connected, Tai is not counting now"
+  },
+  "popOff": {
+    "message": "Not connected to Tai"
+  },
+  "popHelp": {
+    "message": "Start Tai on this PC and turn on “Track websites” in its settings. This extension only works together with Tai."
+  },
+  "popSends": {
+    "message": "What this extension sends"
+  },
+  "popWhat": {
+    "message": "The page in front of you: its address, title, icon address and how long you look at it."
+  },
+  "popWhere": {
+    "message": "Only to Tai on this PC (127.0.0.1), never to a server."
+  },
+  "popPrivacy": {
+    "message": "Privacy"
+  },
+  "popTai": {
+    "message": "Get Tai"
   }
 }

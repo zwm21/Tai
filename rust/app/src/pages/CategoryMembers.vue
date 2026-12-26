@@ -341,7 +341,7 @@ function pickTarget(ev: MouseEvent, ids: number[], label: string) {
     label: tx("menu.newCategory"),
     icon: "plus",
     run: async () => {
-      const id = await createCategory(kind === "app" ? "app" : "web");
+      const id = await createCategory(kind === "app" ? "app" : "web", ids.map((i) => lookup(i).iconFile).find(Boolean));
       if (id !== null) await move(ids, id, label);
     },
   });
