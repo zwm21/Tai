@@ -2662,7 +2662,6 @@
   "ui.delta.tip": "{v} {label}",
   "ui.list.badFile": "Wrong format: expected a list of text",
   "ui.list.badTip": "The expression may be invalid · Double-click to edit",
-  "ui.list.boxFull": "Add or clear the text in the box first",
   "ui.list.count_one": "**{n}** item",
   "ui.list.count_other": "**{n}** items",
   "ui.list.editTip": "Double-click to edit",

@@ -2439,7 +2439,6 @@
   "ui.delta.tip": "{label} {v}",
   "ui.list.badFile": "文件格式不正确，应为字符串数组",
   "ui.list.badTip": "正则表达式可能无效 · 双击编辑",
-  "ui.list.boxFull": "请先添加或清空输入框中的内容",
   "ui.list.count_other": "**{n}** 项",
   "ui.list.editTip": "双击编辑",
   "ui.list.empty": "空",

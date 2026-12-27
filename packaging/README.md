@@ -4,7 +4,7 @@
 | --- | --- | --- |
 | Scoop | [`bucket/tai.json`](../bucket/tai.json) | 本仓库就是 bucket，合并到 master 后生效 |
 | winget | [`winget/woijfwefw.Tai`](winget/woijfwefw.Tai) | 2.9.0 已提交到 [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs/pull/514991)，等审核合并 |
-| 浏览器扩展商店 | [`browser-stores`](browser-stores/README.md) | Chrome 已提交，等审核；Edge 和 Firefox 暂时不上架 |
+| 浏览器扩展商店 | [`browser-stores`](browser-stores/README.md) | [Chrome 应用商店](https://chromewebstore.google.com/detail/tai-web-time/lojcjfcbehkdeflbmjjannobpongigdn) 已上架，Edge 也从这里安装；Edge 和 Firefox 自己的商店暂时不上架 |
 
 Scoop 和 winget 都要等 Release 正式发布（不是草稿）以后再更新，否则下载地址打不开。
 

@@ -1,6 +1,6 @@
 # 浏览器扩展上架
 
-**现在的状态**：2026-12-25 已提交到 Chrome 应用商店，等审核。Edge 和 Firefox 暂时不上架，下面的内容留着以后用。通过后的地址是 <https://chromewebstore.google.com/detail/lojcjfcbehkdeflbmjjannobpongigdn>。
+**现在的状态**：[Chrome 应用商店](https://chromewebstore.google.com/detail/tai-web-time/lojcjfcbehkdeflbmjjannobpongigdn) 已上架（2026-12-27，1.0.0 版）。Edge 和 Firefox 自己的商店暂时不上架，下面的内容留着以后用。
 
 三个商店分开提交，互不影响。要填的文字都在下面，直接复制；图片在 [`images`](images)。
 
@@ -163,15 +163,16 @@ Tai Web Time sends the address, title and icon address of the page in front of y
 
 安装时 Firefox 会提示「会收集浏览活动」，这是 Mozilla 的规定：数据只要离开浏览器就算，发给本机的 Tai 也一样，所以扩展里如实声明了。
 
-## 审核通过以后
+## 别的商店也上架以后
 
 把商店地址写进这几处：
 
-- `rust/app/src/pages/Settings.vue` 里的 `EXT_CHROME`、`EXT_FIREFOX`
+- `rust/app/src/pages/Settings.vue` 里的 `EXT_FIREFOX`；Edge 现在和 Chrome 共用 `EXT_CHROME`，要另加一个
 - 两个 README 的「启用网站统计」一节
+- `.github/workflows/release.yml` 里的发布说明
 
 ## 以后更新扩展
 
-改了 `WebExtensions` 就把两个 `manifest.json` 的 `version` 加大，商店不接受重复的版本号。Tai 发新版后，在三个后台分别上传新的压缩包。扩展没有改动时不用上传。
+改了 `WebExtensions` 就把两个 `manifest.json` 的 `version` 加大，商店不接受重复的版本号。Tai 发新版后，在已上架的商店后台上传新的压缩包。扩展没有改动时不用上传。
 
 图片全部来自演示数据，没有真实记录。

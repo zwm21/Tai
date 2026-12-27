@@ -34,6 +34,10 @@ function onFocus(e: FocusEvent) {
   if (props.selectOnFocus) el.value?.select();
   emit("focus", e);
 }
+/** The box still has the focus when only the window goes to the background: nobody has left it then. */
+function onBlur(e: FocusEvent) {
+  if (document.activeElement !== el.value) emit("blur", e);
+}
 function onKey(e: KeyboardEvent) {
   if (e.key === "Enter" && !e.isComposing) emit("enter", e);
   else if (e.key === "Escape") emit("escape", e);
@@ -60,7 +64,7 @@ defineExpose({ focus: () => el.value?.focus(), select: () => el.value?.select(),
       @input="onInput"
       @keydown="onKey"
       @focus="onFocus"
-      @blur="emit('blur', $event)"
+      @blur="onBlur"
     />
     <slot name="suffix" />
   </div>

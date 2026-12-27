@@ -153,12 +153,9 @@ winget is not available yet.
 
 1. Turn on “Track websites” in Settings → Websites
 2. Install the browser extension:
-   - Chrome / Edge:
-     1. Download `Tai_extension_chrome_x.y.z.zip` from the [latest release](https://github.com/woijfwefw/Tai/releases/latest) and unzip it into a folder that you keep. The folder [WebExtensions/Chrome](WebExtensions/Chrome) of the source works too
-     2. Open `chrome://extensions` (`edge://extensions` in Edge) and turn on “Developer mode”
-     3. Click “Load unpacked” and choose the folder
-     4. If the old extension Tai Sentry is installed, remove it. This one replaces it
-     5. An extension installed this way does not update itself: after a new version of Tai, unzip the new file over this folder and click the reload button of the extension on that page
+   - Chrome / Edge: install [Tai Web Time](https://chromewebstore.google.com/detail/tai-web-time/lojcjfcbehkdeflbmjjannobpongigdn) from the Chrome Web Store. The first time, Edge asks whether to allow extensions from other stores: choose “Allow”
+     - If you have the old extension Tai Sentry, or installed this one from the zip file, remove the old one and keep only the one from the store
+     - If you can't open the Chrome Web Store: download `Tai_extension_chrome_x.y.z.zip` from the [latest release](https://github.com/woijfwefw/Tai/releases/latest) and unzip it into a folder that you keep. Open `chrome://extensions` (`edge://extensions` in Edge), turn on “Developer mode”, click “Load unpacked” and choose the folder. An extension installed this way does not update itself: unzip the new file over this folder and click the reload button of the extension on that page
    - Firefox: install [Tai Sentry](https://addons.mozilla.org/firefox/addon/tai-sentry/) from the Mozilla store (maintained by the community). After you come back to the PC, version 0.2 in the store counts again only once you switch tabs or windows. [WebExtensions/Firefox](WebExtensions/Firefox) in this repository has the fix but is not in the store yet
 3. The extension sends the time of the current page to Tai over `ws://127.0.0.1:8908/TaiWebSentry` on your own PC. No other server is involved. [What it sends](WebExtensions/PRIVACY.md)
 

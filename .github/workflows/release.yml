@@ -92,7 +92,7 @@ jobs:
             - Coming from 2.7.0 or an older 2.x: download it by hand this once. After that, one click inside Tai downloads and installs an update
             - Coming from 1.x: Tai offers to import your old data on the first start
             - Needs the WebView2 Runtime, the installer downloads it if it is missing
-            - Browser extension (Chrome / Edge): unzip `Tai_extension_chrome___VERSION__.zip`, turn on “Developer mode” in `chrome://extensions`, click “Load unpacked”
+            - Browser extension (Chrome / Edge): install [Tai Web Time](https://chromewebstore.google.com/detail/tai-web-time/lojcjfcbehkdeflbmjjannobpongigdn) from the Chrome Web Store
 
             ---
 
@@ -101,7 +101,7 @@ jobs:
             - 从 2.7.0 或更早的 2.x 升级：这一次需要手动下载，以后在 Tai 里点一下就能下载并安装更新
             - 从 1.x 升级：启动后会自动提示导入旧数据
             - 需要 WebView2 运行时，安装包会自动下载
-            - 浏览器扩展（Chrome / Edge）：下载 `Tai_extension_chrome___VERSION__.zip` 并解压，在 `chrome://extensions` 打开「开发者模式」，点「加载已解压的扩展程序」
+            - 浏览器扩展（Chrome / Edge）：在 Chrome 应用商店安装 [Tai 网页时长](https://chromewebstore.google.com/detail/tai-web-time/lojcjfcbehkdeflbmjjannobpongigdn)
 
       - name: Build
         if: github.ref_type != 'tag'

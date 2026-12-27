@@ -9,7 +9,7 @@
 // All colours are CSS vars / chart tokens, so a palette roll re-themes the page live.
 // Every change auto-saves (debounced). A header search filters rows across all groups.
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, shallowRef, watch } from "vue";
-import { useRoute } from "vue-router";
+import { onBeforeRouteLeave, useRoute } from "vue-router";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { lang, langs, t, tn } from "../i18n";
 import T from "../i18n/T";
@@ -417,6 +417,11 @@ onMounted(async () => {
   }
   jumpToHash();
 });
+// A box takes over what is typed when it is left; `pending` is there one tick later.
+onBeforeRouteLeave(async () => {
+  (document.activeElement as HTMLElement | null)?.blur();
+  await nextTick();
+});
 onBeforeUnmount(() => {
   scroller?.removeEventListener("scroll", onScroll);
   cancelAnimationFrame(raf);
@@ -666,8 +671,8 @@ async function checkUpdate() {
     checking.value = false;
   }
 }
-/** Extension install pages (#294 #388): Chrome / Edge = the zip attached to the release, Firefox = the signed community add-on. */
-const EXT_CHROME = "https://github.com/woijfwefw/Tai/releases/latest";
+/** Extension install pages (#294 #388): Chrome / Edge = ours in the Chrome Web Store, Firefox = the signed community add-on. */
+const EXT_CHROME = "https://chromewebstore.google.com/detail/tai-web-time/lojcjfcbehkdeflbmjjannobpongigdn";
 const EXT_FIREFOX = "https://addons.mozilla.org/firefox/addon/tai-sentry/";
 
 // ------------------------------------------------------------------ 清空已忽略应用的记录 (#383)

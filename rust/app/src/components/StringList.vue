@@ -4,7 +4,7 @@
 // so no fs plugin or broad permissions are needed.
 // shadcn styling (12-dense-varied §3 density): input + outline buttons row (24px), 20px outline-badge mono chips, a filter box once the list is long
 // (>= 16 entries), regex badges, and a thin composition bar (普通 / 正则 / 无效) coloured from the live palette vars.
-import { computed, ref } from "vue";
+import { computed, nextTick, ref } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { t, tn } from "../i18n";
@@ -35,6 +35,8 @@ const list = defineModel<string[]>({ required: true });
 const emit = defineEmits<{ changed: [] }>();
 
 const draft = ref("");
+/** Index in list.value currently being edited (null = adding new entries). */
+const editingIdx = ref<number | null>(null);
 const filter = ref("");
 const inputRef = ref<InstanceType<typeof Input>>();
 
@@ -71,36 +73,60 @@ const comp = computed(() => {
     .map((x) => ({ ...x, w: (x.v / n) * 100 }));
 });
 
-function add() {
-  const parts = draft.value
-    .split(/[\r\n]+/)
-    .map((s) => (props.urls ? urlEntry(s.trim()) : s.trim()))
-    .filter(Boolean);
-  if (!parts.length) return;
-  const fresh = [...new Set(parts)].filter((p) => !list.value.includes(p));
-  if (!fresh.length) {
-    toast(t("ui.list.has"), "error");
+function normOne(s: string) {
+  const t0 = s.trim();
+  return props.urls ? urlEntry(t0) : t0;
+}
+function cancelEdit() {
+  editingIdx.value = null;
+  draft.value = "";
+}
+/** Commit the draft: replace the edited entry, or append new entries (one per line). */
+function commit() {
+  const parts = draft.value.split(/[\r\n]+/).map(normOne).filter(Boolean);
+  const idx = editingIdx.value;
+  if (idx === null) {
+    if (!parts.length) return;
+    const fresh = [...new Set(parts)].filter((p) => !list.value.includes(p));
+    if (!fresh.length) return toast(t("ui.list.has"), "error");
+    list.value = [...list.value, ...fresh];
+    draft.value = "";
+    emit("changed");
     return;
   }
-  list.value = [...list.value, ...fresh];
-  draft.value = "";
+  if (idx >= list.value.length || !parts.length) return cancelEdit();
+  const next = parts[0];
+  if (next === list.value[idx]) return cancelEdit();
+  if (list.value.some((v, j) => j !== idx && v === next)) {
+    toast(t("ui.list.has"), "error");
+    return cancelEdit();
+  }
+  list.value = list.value.map((v, j) => (j === idx ? next : v));
+  cancelEdit();
   emit("changed");
 }
-/** Take over what is typed but not added yet (before the owner saves the list). */
+/** Take over what is typed but not added yet: the box is left, or the owner saves the list. */
 function flush() {
-  if (draft.value.split(/[\r\n]+/).every((s) => !s.trim() || list.value.includes(s.trim()))) draft.value = "";
-  else add();
+  if (editingIdx.value === null && draft.value.split(/[\r\n]+/).every((s) => !s.trim() || list.value.includes(normOne(s)))) draft.value = "";
+  else commit();
 }
 defineExpose({ flush });
 function remove(i: number) {
+  if (editingIdx.value !== null) {
+    if (editingIdx.value === i) cancelEdit();
+    else if (i < editingIdx.value) editingIdx.value -= 1;
+  }
   list.value = list.value.filter((_, j) => j !== i);
   emit("changed");
 }
 function edit(i: number) {
-  if (draft.value.trim()) return toast(t("ui.list.boxFull"), "error");
+  flush();
+  editingIdx.value = i;
   draft.value = list.value[i];
-  remove(i);
-  inputRef.value?.focus();
+  nextTick(() => {
+    inputRef.value?.focus();
+    inputRef.value?.select();
+  });
 }
 
 const readFile = (path: string) => invoke<string>("read_text_file", { path });
@@ -137,8 +163,8 @@ async function exportJson() {
 <template>
   <div class="sl">
     <div class="add">
-      <Input ref="inputRef" v-model="draft" class="inp" size="sm" icon="plus" :placeholder="placeholder" @enter="add" @escape="draft = ''" />
-      <Button size="sm" variant="outline" :disabled="!draft.trim()" @click="add">{{ t('common.add') }}</Button>
+      <Input ref="inputRef" v-model="draft" class="inp" size="sm" icon="plus" :placeholder="placeholder" @enter="commit" @escape="cancelEdit" @blur="flush" />
+      <Button size="sm" variant="outline" :disabled="!draft.trim()" @mousedown.prevent @click="commit">{{ editingIdx !== null ? t('common.save') : t('common.add') }}</Button>
       <template v-if="io">
         <IconButton icon="upload" size="sm" variant="outline" :title="t('ui.list.import')" @click="importJson" />
         <IconButton icon="download" size="sm" variant="outline" :title="t('ui.list.export')" :disabled="!list.length" @click="exportJson" />
