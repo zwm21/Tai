@@ -863,6 +863,7 @@ pub fn merged_config(src_dir: &Path, current: &Config) -> Option<Config> {
         backup: current.backup.clone(),
         live: current.live.clone(),
         sorting: current.sorting.clone(),
+        overview: current.overview.clone(),
     })
 }
 
@@ -911,7 +912,7 @@ pub fn status(db: &Db, root: &Path) -> Result<LegacyStatus> {
     let details = {
         let c = db.conn();
         let mut v = details(&c)?;
-        if !v.contains(&Detail::Titles) && c.query_row("SELECT EXISTS(SELECT 1 FROM CategoryRuleModels WHERE Kind='title')", [], |r| r.get(0))? {
+        if !v.contains(&Detail::Titles) && c.query_row("SELECT EXISTS(SELECT 1 FROM CategoryRuleModels WHERE Kind='title' AND CategoryID>=0)", [], |r| r.get(0))? {
             v.insert(0, Detail::Titles);
         }
         v
@@ -1459,11 +1460,13 @@ mod tests {
         cur.behavior.is_title_notice_shown = true;
         cur.reminders = vec![crate::config::Reminder::default()];
         cur.live = crate::config::Live { strip: true, screen_line: true, panel: true, locked: true };
+        cur.overview = serde_json::json!({ "cards": {}, "l": [] });
         let c = merged_config(&src, &cur).unwrap();
         let b = &c.behavior;
         assert!(!b.is_window_title_enabled && b.is_title_notice_shown && b.title_ignore_process_list == ["notes"], "2.0's window title settings are kept");
         assert_eq!(c.reminders, cur.reminders, "2.0's reminders are kept");
         assert_eq!(c.live, cur.live, "2.0's live displays are kept");
+        assert_eq!(c.overview, cur.overview, "2.0's overview is kept");
         assert!(!c.general.is_startatboot, "2.0's autostart choice is kept");
         assert_eq!(c.general.log_level, "debug", "2.0's log level is kept");
         assert_eq!(c.general.language, "en", "2.0's language is kept");

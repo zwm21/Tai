@@ -17,23 +17,22 @@ import {
   type ResortPlan,
   type SortGoal,
   type SortLook,
-  type SortOptions,
 } from "../lib/api";
 import { normalizeColor } from "../lib/charts";
 import { errCode } from "../lib/err";
-import { lastChoice, loadBatches, resortOpen, undoBatch, whyText } from "../lib/sorting";
+import { loadBatches, resortOpen, undoBatch, useChoice, whyText } from "../lib/sorting";
 import { fail, toast, toastUndo } from "../lib/store";
 import { dur } from "../lib/time";
 import AppIcon from "./AppIcon.vue";
 import CatIcon from "./categories/CatIcon.vue";
 import VirtualList from "./categories/VirtualList.vue";
 import Icon from "./Icon.vue";
-import { Button, Checkbox, Dialog, Popover, Segmented, Select, Skeleton, type SegOption, type SelectOption } from "./ui";
+import { Button, Checkbox, Dialog, Select, Skeleton, type SelectOption } from "./ui";
 
 const open = ref(true);
 const page = ref<1 | 2>(1);
-const choice = ref({ ...lastChoice(), countSites: true });
-const options = shallowRef<SortOptions | null>(null);
+const { choice, loadSets } = useChoice();
+choice.value.countSites = true;
 /** The plan and what comes out of it, always of the same moment. */
 const data = shallowRef<{ p: ResortPlan; r: Resolved } | null>(null);
 const loading = ref(true);
@@ -42,7 +41,7 @@ const behind = ref(false);
 const busy = ref(false);
 
 // ------------------------------------------------------------------ what the user has changed
-// By names that stay the same when the plan is made again for another set.
+// By names that stay the same when the plan is made again.
 const groupGoals = ref(new Map<string, SortGoal>());
 const lineGoals = ref(new Map<string, SortGoal>());
 const ownedGoals = ref(new Map<string, SortGoal>());
@@ -75,10 +74,13 @@ async function load() {
   const mine = ++calls;
   loading.value = true;
   try {
-    const p = await api.resortPlan(choice.value);
+    const p = await api.resortPlan(choice.value, false);
     if (mine !== calls) return;
     const r = await api.resortPreview(p.id, changesFor(p));
-    if (mine === calls && r) data.value = { p, r };
+    if (mine !== calls) return;
+    // Another list has been asked for since, and this is still the one that is wanted.
+    if (!r) return void load();
+    data.value = { p, r };
   } catch (e) {
     if (mine === calls) fail(e);
   } finally {
@@ -108,8 +110,7 @@ async function preview() {
 watch([groupGoals, lineGoals, ownedGoals, keepEmpty, () => choice.value.countSites], preview);
 onMounted(async () => {
   try {
-    options.value = await api.sortOptions();
-    if (!options.value.sets.some((s) => s.id === choice.value.set)) choice.value.set = options.value.sets[0].id;
+    await loadSets();
   } catch (e) {
     fail(e);
   }
@@ -119,18 +120,6 @@ onBeforeUnmount(() => {
   calls++;
   if (data.value) void api.resortClose(data.value.p.id).catch(() => {});
 });
-const sets = computed<SegOption[]>(() => (options.value?.sets ?? []).map((s) => ({ value: s.id, label: s.name, count: s.categories.length })));
-const set = computed({
-  get: () => choice.value.set,
-  set: (v) => {
-    choice.value.set = v;
-    void load();
-  },
-});
-function setOwn(id: string, on: boolean) {
-  choice.value.own = on ? [...choice.value.own, id] : choice.value.own.filter((x) => x !== id);
-  void load();
-}
 
 // ------------------------------------------------------------------ goals as values of a Select
 // `own` = the old category of the group, `k:key` = a new one, `c:id` = another old one.
@@ -394,22 +383,6 @@ function onClosed() {
 <template>
   <Dialog v-model:open="open" :title="tx('resort.title')" :description="tx('resort.lead')" :width="800" :busy="busy" :close-on-mask="false" @close="onClosed">
     <template v-if="page === 1">
-      <div class="opts">
-        <span class="ol">{{ tx("sort.set") }}</span>
-        <Segmented v-if="sets.length" v-model="set" :options="sets" size="sm" />
-        <Popover align="end" padding="md">
-          <template #trigger="{ toggle: show }">
-            <Button size="sm" icon-right="down" @click="show">
-              {{ choice.own.length ? tx("sort.own.n", { n: choice.own.length }) : tx("sort.own") }}
-            </Button>
-          </template>
-          <div class="own">
-            <p>{{ tx("sort.own.d") }}</p>
-            <Checkbox v-for="o in options?.own ?? []" :key="o.id" :model-value="choice.own.includes(o.id)" @update:model-value="setOwn(o.id, $event)">{{ o.name }}</Checkbox>
-          </div>
-        </Popover>
-      </div>
-
       <div class="cols">
         <template v-if="!data">
           <Skeleton v-if="loading" class="wait" :radius="6" />
@@ -502,7 +475,7 @@ function onClosed() {
         </template>
       </div>
 
-      <Checkbox v-model="choice.countSites" class="share">
+      <Checkbox v-model="choice.countSites" :disabled="!data" class="share">
         <span>{{ tx("sort.share") }}</span>
         <span class="sd">{{ tx("sort.share.d") }}</span>
       </Checkbox>
@@ -556,32 +529,14 @@ function onClosed() {
 </template>
 
 <style scoped>
-.opts {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex: none;
-  /* room for the focus ring, the dialog cuts off what is above */
-  padding-top: 3px;
-}
 .ol {
   color: var(--muted-foreground);
 }
-.own {
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
-  max-width: 250px;
-}
-.own p {
-  font-size: 11px;
-  color: var(--muted-foreground);
-}
 .cols {
-  flex: none;
+  flex: 0 1 400px;
+  min-height: 200px;
   display: grid;
-  grid-template-columns: 256px minmax(0, 1fr);
-  height: clamp(200px, calc(100vh - 300px), 400px);
+  grid-template: minmax(0, 1fr) / 256px minmax(0, 1fr);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   overflow: hidden;

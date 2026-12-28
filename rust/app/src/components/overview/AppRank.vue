@@ -31,7 +31,7 @@ export interface RankRow {
 }
 
 const props = withDefaults(
-  defineProps<{ rows: RankRow[]; total: number; prevLabel: string; appCount: number; showDelta?: boolean; emptyText?: string }>(),
+  defineProps<{ rows: RankRow[]; total: number; prevLabel: string; appCount: number; showDelta?: boolean; emptyText?: string; roomy?: boolean }>(),
   { showDelta: true },
 );
 const emit = defineEmits<{ select: [id: number]; menu: [p: { id: number; event: MouseEvent }] }>();
@@ -45,8 +45,8 @@ const n = computed(() => Math.max(1, Math.floor((h.value - FOOT) / MIN)));
 const shown = computed(() => eligible.value.slice(0, n.value));
 /** a short list's rows stretch up to 36px. With a §9.6 companion the card is sized for 30px rows (rankNeedMax), so
  *  36 only kicks in when the card stands alone with < 120px left over — then the blank under the list stays small. */
-const FILL_MAX = 36;
-const rowH = computed(() => (shown.value.length >= n.value ? (h.value - FOOT) / n.value : Math.min(FILL_MAX, (h.value - FOOT) / Math.max(1, shown.value.length))));
+const FILL_MAX = computed(() => (props.roomy ? 52 : 36));
+const rowH = computed(() => (shown.value.length >= n.value ? (h.value - FOOT) / n.value : Math.min(FILL_MAX.value, (h.value - FOOT) / Math.max(1, shown.value.length))));
 const peak = computed(() => Math.max(1, ...shown.value.map((r) => Math.max(r.value, r.prev))));
 const w = (v: number) => `${Math.max(0, Math.min(100, (v / peak.value) * 100))}%`;
 const foot = computed(() => {

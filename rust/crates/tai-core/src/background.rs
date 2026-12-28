@@ -359,7 +359,7 @@ impl Watch {
     /// The picked apps that run or play, each once. `stopped`: paused or locked, nobody looks then. Fast, called every
     /// second by the tracker.
     pub fn runs(&mut self, shared: &Shared, stopped: bool) -> Vec<(String, Run)> {
-        let picked = shared.config.read().behavior.background_apps.clone();
+        let picked = shared.active.read().behavior.background_apps.clone();
         if stopped || picked.is_empty() {
             self.lookers.clear();
             return Vec::new();

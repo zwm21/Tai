@@ -24,6 +24,7 @@
  *                                 avatar when it has no icon file or the file fails; round for kind "site"); only the
  *                                 folded「其他」row keeps a colour square. Tooltip title too.
  *   emptyText?: string
+ *   valueLabel?: string           tooltip name of the values when they are no durations; they are written with `format`
  * Slots: icon="{ item }"   custom leading icon (e.g. <AppIcon>)
  *        value="{ item, share }"   custom right-hand value
  * Emits: select(id)   (「其他」 row emits -1)
@@ -63,6 +64,7 @@ const props = withDefaults(
     selected?: number | string | null;
     icons?: boolean;
     emptyText?: string;
+    valueLabel?: string;
   }>(),
   {
     max: 8,
@@ -140,7 +142,7 @@ function onMove(ev: MouseEvent, r: (typeof rows.value)[number]) {
     emit("hover", r.id);
   }
   const title = tipIconTitle(r.name, showIcons.value && !r.other ? r.icon : undefined, r.kind);
-  showTip(ev, tip(title, tipRow(r.color, t("common.duration"), dur(r.value)), tipRow(null, t("common.share"), `${pct(r.value, denom.value)}%`, { muted: true })));
+  showTip(ev, tip(title, props.valueLabel ? tipRow(r.color, props.valueLabel, fmt(r.value)) : tipRow(r.color, t("common.duration"), dur(r.value)), tipRow(null, t("common.share"), `${pct(r.value, denom.value)}%`, { muted: true })));
 }
 function onLeave() {
   hov.value = null;

@@ -24,6 +24,7 @@ export const REST_ID = "__rest";
  *   valueLabel?: string           tooltip name of the value row (default "时长")
  *   minLabelArea?: number         px² a tile needs for name + second line (default 2600; half of it: name only)
  *   restLabel?: (n: number) => string   name of the merged tile (default "其他 {n} 个")
+ *   thin?: boolean                a merged tile of a few percent may be too thin for its label instead of taking in a large item
  *   height?: number | string      default "100%"
  *   emptyText?: string
  * Tiles that would be too small to show anything (< 24×22) are merged into one quiet "其他 N 个" tile (id REST_ID), so
@@ -66,6 +67,7 @@ const props = withDefaults(
     height?: number | string;
     emptyText?: string;
     restLabel?: (n: number) => string;
+    thin?: boolean;
   }>(),
   { minLabelArea: 2600, height: "100%" },
 );
@@ -195,7 +197,7 @@ const laid = computed(() => {
     const small = items.findIndex((_, k) => k > 0 && (rects[k].w - GAP < MIN_W || rects[k].h - GAP < MIN_H));
     // merge everything from the first too-small tile on (the layout changes, so check again); a too-small merged
     // tile takes one more item in
-    if (small < 0 || keep <= 1) return { items, rects };
+    if (small < 0 || keep <= 1 || (props.thin && small >= keep && rects[small].w * rects[small].h < R.w * R.h * 0.15)) return { items, rects };
     keep = small >= keep ? keep - 1 : small;
   }
   return last;

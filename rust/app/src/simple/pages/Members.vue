@@ -19,7 +19,6 @@ const props = defineProps<{ kind: string; id: string }>();
 const router = useRouter();
 const kind: Kind = props.kind === "site" ? "site" : "app";
 const id = Number(props.id);
-/** Renamed or removed by 重新整理全部 and 撤销 in the settings, while this page waits below them. */
 const cat = computed(() => catsOf(kind).find((c) => c.id === id));
 
 /** With the description, never the alias, as in 1.x. */

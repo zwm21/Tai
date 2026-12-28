@@ -196,6 +196,12 @@ pub fn app_hour_cells(st: State<AppState>, start: String, end: String) -> R<Vec<
     st.shared.db.app_hour_cells(d(&start)?, d(&end)?).map_err(e("app_hour_cells"))
 }
 
+/// The user's own charts on 概览. Contract: `AppCatCell` in `app/src/lib/api.ts`.
+#[tauri::command(async)]
+pub fn app_cat_cells(st: State<AppState>, start: String, end: String) -> R<Vec<tai_core::catalog::AppCatCell>> {
+    st.shared.db.app_cat_cells(d(&start)?, d(&end)?).map_err(e("app_cat_cells"))
+}
+
 /// 概览 › 时间线: from when to when the apps were used on a day. Contract: `AppTime` in `app/src/lib/api.ts`.
 #[tauri::command(async)]
 pub fn app_times(st: State<AppState>, day: String) -> R<Vec<tai_core::timeline::Stretch>> {

@@ -43,7 +43,8 @@ fn window_field(title: String) -> String {
     if title.starts_with(['=', '+', '-', '@']) { format!("'{title}") } else { title }
 }
 
-/// Export app and web data to CSV files in `dir`, and the window titles and the timeline when the range has some.
+/// Export app and web data to CSV files in `dir`, and the window titles and the timeline when the range has some (never
+/// in 1.x 风格).
 /// Returns the written paths.
 pub fn export(db: &Db, dir: &Path, start: NaiveDate, end: NaiveDate) -> Result<Vec<PathBuf>> {
     std::fs::create_dir_all(dir)?;
@@ -53,8 +54,7 @@ pub fn export(db: &Db, dir: &Path, start: NaiveDate, end: NaiveDate) -> Result<V
     let cat = |id: i64| cats.get(&id).cloned().unwrap_or_else(|| tr("rs.uncategorized").into());
     let (daily, hourly) = db.export_rows(start, end)?;
     let web = db.web_export_rows(start, end)?;
-    let windows = db.title_export_rows(start, end)?;
-    let times = joined(&db.timeline_rows(start, end)?);
+    let (windows, times) = if db.is_plain() { Default::default() } else { (db.title_export_rows(start, end)?, joined(&db.timeline_rows(start, end)?)) };
     log::info!(
         "export {start}..{end}: {} day, {} hour, {} web, {} window, {} timeline row(s)",
         daily.len(), hourly.len(), web.len(), windows.len(), times.len()
@@ -268,6 +268,8 @@ mod tests {
              2026-01-06 09:00:00,word,rest,20,Work\n"
         );
         assert_eq!(read(7, 7).len(), 3, "no titles in the range");
+        db.set_plain(true);
+        assert_eq!(read(5, 6).len(), 3, "1.x 风格 has the files of 1.x");
         assert_eq!(window_field("-5 °C".into()), "'-5 °C");
         assert_eq!(window_field("a=b".into()), "a=b");
     }

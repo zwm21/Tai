@@ -8,6 +8,10 @@
 //!
 //! An old category that is mostly of one kind becomes the new category as a whole: it keeps its row, so its rules,
 //! folders and reminders stay valid. Otherwise its items go one by one, and what the library does not know stays.
+//!
+//! 换成系统分类 is the same with `fresh`, and without a list: the categories of the user go ([`Group::goes`]), with their
+//! rules, folders and reminders. What the library is sure of goes to the new set, everything else has no category
+//! afterwards.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -39,6 +43,8 @@ pub struct ResortPlan {
     /// What the user changes and confirms belongs to this plan and to no other one.
     pub id: u64,
     pub choice: Choice,
+    /// The categories of the user go, see [`Group::goes`].
+    pub fresh: bool,
     /// The categories as they are, and one without a category for apps and for websites (`look.id` 0).
     pub groups: Vec<Group>,
     /// Most time first.
@@ -60,6 +66,8 @@ pub struct Group {
     pub whole: String,
     /// Its items go one by one, and some of them the library does not know: they stay until the user says where to.
     pub choose: bool,
+    /// It is not one of the new set and is deleted, with all that belongs to it.
+    pub goes: bool,
 }
 
 /// An app, a website in its website category, or a website that counts in an app category.
@@ -130,7 +138,7 @@ pub struct Changes {
     pub owned: HashMap<usize, Goal>,
     /// See [`Choice::count_sites`].
     pub count_sites: bool,
-    /// Old categories stay when nothing is in them any more.
+    /// Old categories stay when nothing is in them any more. Not those that go anyway.
     pub keep_empty: bool,
 }
 
@@ -138,6 +146,10 @@ pub struct Changes {
 struct Everything {
     cats: HashMap<RuleKind, Vec<Look>>,
     settled: HashMap<RuleKind, HashMap<i64, Vec<String>>>,
+    /// Tai has made them.
+    made: HashMap<RuleKind, HashSet<i64>>,
+    /// Those of the user that Tai has turned into one of the set.
+    turned: HashMap<RuleKind, HashSet<i64>>,
     free: HashMap<ItemKind, HashSet<i64>>,
     none: HashMap<ItemKind, HashSet<i64>>,
     rules: HashMap<RuleKind, RuleSet>,
@@ -242,6 +254,11 @@ fn stay(category: i64) -> Goal {
     Goal { key: String::new(), category }
 }
 
+/// No category.
+fn none() -> Goal {
+    Goal::default()
+}
+
 /// What a rule is for when nothing it has sorted says so: `rider*` is for Rider.
 fn class_of_rule(lib: &Library, kind: RuleKind, text: &str) -> Option<&'static str> {
     let plain = text.trim_matches('*');
@@ -315,6 +332,8 @@ impl Db {
         Ok(Everything {
             cats: both(|k| looks(&c, k))?,
             settled: both(|k| sort_log::settled(&c, k))?,
+            made: both(|k| Ok(sort_log::made_classes(&c, k)?.into_keys().collect()))?,
+            turned: both(|k| crate::resort_undo::turned(&c, k))?,
             free: items(sort_log::free_items)?,
             none: items(sort_log::none_on_purpose)?,
             rules: both(|k| RuleSet::load(&c, k, None))?,
@@ -325,21 +344,36 @@ impl Db {
         })
     }
 
-    /// A category of the set for everything there is. Nothing is written. `about`: as for [`Db::sort_plan`].
-    pub fn resort_plan(&self, choice: &Choice, reminders: &[Reminder], about: impl Fn(&str) -> (String, String)) -> Result<ResortPlan> {
+    /// A category of the set for everything there is. Nothing is written. `fresh`: without the categories of the user.
+    /// `about`: as for [`Db::sort_plan`].
+    pub fn resort_plan(&self, choice: &Choice, fresh: bool, reminders: &[Reminder], about: impl Fn(&str) -> (String, String)) -> Result<ResortPlan> {
         static NEXT: AtomicU64 = AtomicU64::new(1);
         let lib = Library::load();
-        let e = self.read_everything()?;
+        let mut e = self.read_everything()?;
         let targets = lib.targets(&choice.set, &choice.own);
-        let there = homes(&lib, &targets, &e.cats, &e.settled);
+        let mut there = homes(&lib, &targets, &e.cats, &e.settled);
+        if fresh {
+            // One of the user goes also with the name of a system category. Those Tai has made stay, and those it has
+            // turned into one before, unless they have another name since.
+            there.retain(|(kind, key), look| {
+                let named = || targets.iter().any(|t| t.key == *key && (same(&look.name, t.zh) || same(&look.name, t.en)));
+                e.made[kind].contains(&look.id) || (e.turned[kind].contains(&look.id) && named())
+            });
+        }
+        let there = there;
 
         let mut groups: Vec<Group> = Vec::new();
         let mut at: HashMap<(RuleKind, i64), usize> = HashMap::new();
         for kind in BOTH {
             for look in std::iter::once(Look::default()).chain(e.cats[&kind].iter().cloned()) {
                 at.insert((kind, look.id), groups.len());
-                groups.push(Group { kind, look, whole: String::new(), choose: false });
+                let goes = fresh && look.id != 0 && !there.iter().any(|h| h.0 .0 == kind && h.1.id == look.id);
+                groups.push(Group { kind, look, whole: String::new(), choose: false, goes });
             }
+        }
+        // The rules of a category that goes are over: one of a category that stays counts instead.
+        for (kind, rules) in &mut e.rules {
+            rules.retain(|id| at.get(&(*kind, id)).is_some_and(|g| !groups[*g].goes));
         }
         let mut owned: Vec<Owned> = Vec::new();
         for (kind, category, o) in e.owned {
@@ -367,11 +401,12 @@ impl Db {
                 RuleKind::App => e.rules[&kind].best_app(name, file),
                 RuleKind::Site => e.rules[&kind].best_site(name),
             }?;
-            if from != 0 && from != r.category_id {
+            let group = *at.get(&(kind, r.category_id))?;
+            if from != 0 && from != r.category_id && !groups[at[&(kind, from)]].goes {
                 return None;
             }
             match r.as_folder() {
-                Some(dir) => by_folder.get(&(*at.get(&(kind, r.category_id))?, dir.to_string())).copied(),
+                Some(dir) => by_folder.get(&(group, dir.to_string())).copied(),
                 None => by_rule.get(&r.rule_id).copied(),
             }
         };
@@ -444,7 +479,7 @@ impl Db {
         for (i, l) in lines.iter().enumerate() {
             members[l.group].push(i);
         }
-        for (g, group) in groups.iter_mut().enumerate().filter(|g| g.1.look.id != 0) {
+        for (g, group) in groups.iter_mut().enumerate().filter(|g| g.1.look.id != 0 && !g.1.goes) {
             let is_home = |t: &&Target| there.get(&(group.kind, t.key.clone())).is_some_and(|l| l.id == group.look.id);
             if let Some(t) = targets.iter().find(is_home) {
                 group.whole = t.key.clone();
@@ -458,7 +493,9 @@ impl Db {
         // ---------------------------------------------------------- where everything goes
         for (o, x) in owned.iter_mut().enumerate() {
             let group = &groups[x.group];
-            x.goal = if !group.whole.is_empty() {
+            x.goal = if group.goes {
+                none()
+            } else if !group.whole.is_empty() {
                 to(&group.whole)
             } else {
                 let by_it = members[x.group].iter().filter(|i| lines[**i].follows == Some(o));
@@ -476,7 +513,7 @@ impl Db {
         for (l, k) in lines.iter_mut().zip(&known) {
             let group = &groups[l.group];
             // Put there by hand since that category is one of the set: the library changes nothing about it.
-            let on_purpose = l.by_hand && e.settled[&group.kind].get(&group.look.id).is_some_and(|c| !holds(c, &l.class));
+            let on_purpose = l.by_hand && !group.goes && e.settled[&group.kind].get(&group.look.id).is_some_and(|c| !holds(c, &l.class));
             let k = k.as_ref().filter(|_| !on_purpose);
             // The user has taken it out of a category of Tai: it is only listed.
             let taken_out = l.from == 0 && e.none[&l.kind].contains(&l.id);
@@ -492,10 +529,11 @@ impl Db {
                 l.goal = to(&k.key);
             } else {
                 (l.class, l.reason) = Default::default();
+                l.goal = if group.goes { none() } else { stay(l.from) };
             }
         }
         // Everything of a category goes to one place: so does what belongs to it.
-        for (g, _) in groups.iter().enumerate().filter(|g| g.1.look.id != 0 && g.1.whole.is_empty()) {
+        for (g, _) in groups.iter().enumerate().filter(|g| g.1.look.id != 0 && g.1.whole.is_empty() && !g.1.goes) {
             let keys: HashSet<&str> = members[g].iter().map(|i| if lines[*i].sure { lines[*i].goal.key.as_str() } else { "" }).collect();
             let one = keys.iter().next().filter(|k| keys.len() == 1 && !k.is_empty()).map(|k| k.to_string());
             if let Some(key) = one {
@@ -508,11 +546,14 @@ impl Db {
             }
         }
         for (g, group) in groups.iter_mut().enumerate().filter(|g| g.1.look.id != 0) {
-            group.choose = group.whole.is_empty() && members[g].iter().any(|i| !lines[*i].sure);
+            group.choose = group.whole.is_empty() && !group.goes && members[g].iter().any(|i| !lines[*i].sure);
         }
 
         // ---------------------------------------------------------- how the new ones look
-        let goes = |kind: RuleKind, id: i64| groups.iter().any(|g| g.kind == kind && g.look.id == id && !g.whole.is_empty()) && !there.iter().any(|h| h.0 .0 == kind && h.1.id == id);
+        let goes = |kind: RuleKind, id: i64| {
+            let old = |g: &Group| g.kind == kind && g.look.id == id && (g.goes || !g.whole.is_empty());
+            groups.iter().any(old) && !there.iter().any(|h| h.0 .0 == kind && h.1.id == id)
+        };
         let stays: HashMap<RuleKind, Vec<Look>> = BOTH.into_iter().map(|k| (k, e.cats[&k].iter().filter(|x| !goes(k, x.id)).cloned().collect())).collect();
         let new = new_looks(&targets, &there, &stays);
         let look = |kind: RuleKind, key: &str| {
@@ -521,7 +562,7 @@ impl Db {
         };
         let targets = targets.iter().map(|t| PlanTarget { key: t.key.clone(), app: look(RuleKind::App, &t.key), site: look(RuleKind::Site, &t.key) }).collect();
         lines.sort_by(|a, b| b.seconds.cmp(&a.seconds).then_with(|| a.about.cmp(&b.about)).then(a.id.cmp(&b.id)));
-        Ok(ResortPlan { id: NEXT.fetch_add(1, Ordering::Relaxed), choice: choice.clone(), groups, lines, owned, targets, unknown })
+        Ok(ResortPlan { id: NEXT.fetch_add(1, Ordering::Relaxed), choice: choice.clone(), fresh, groups, lines, owned, targets, unknown })
     }
 }
 
@@ -584,6 +625,9 @@ fn home_id(plan: &ResortPlan, kind: RuleKind, key: &str) -> i64 {
 pub fn resolve(plan: &ResortPlan, ch: &Changes) -> Resolved {
     // A category that is one of the new set is named by its key.
     let as_goal = |kind: RuleKind, g: &Goal, from: i64| -> Goal {
+        if plan.fresh && *g == none() {
+            return none();
+        }
         if plan.targets.iter().any(|t| !g.key.is_empty() && t.key == g.key) {
             return to(&g.key);
         }
@@ -600,7 +644,7 @@ pub fn resolve(plan: &ResortPlan, ch: &Changes) -> Resolved {
     }
     for (i, l) in plan.lines.iter().enumerate() {
         let kind = l.kind.categories();
-        let own = stay(l.from);
+        let own = if plan.groups[l.group].goes { none() } else { stay(l.from) };
         let planned = if l.sure { &l.goal } else { &own };
         let chosen = ch.lines.get(&i).or_else(|| l.follows.filter(|_| l.sure).map(|o| &out.owned[o].goal)).or_else(|| ch.groups.get(&l.group));
         let goal = as_goal(kind, chosen.unwrap_or(planned), l.from);
@@ -654,12 +698,11 @@ pub fn resolve(plan: &ResortPlan, ch: &Changes) -> Resolved {
             None => {}
         }
     }
-    if !ch.keep_empty {
-        let goes = |(g, x): &(usize, &Group)| {
-            x.look.id != 0 && size[*g].0 > 0 && !stays.contains(&(x.kind, x.look.id)) && !is_home(x) && !out.renamed.iter().any(|r| r.group == *g)
-        };
-        out.removed = plan.groups.iter().enumerate().filter(goes).map(|x| x.0).collect();
-    }
+    let goes = |(g, x): &(usize, &Group)| {
+        let empty = x.goes || (!ch.keep_empty && size[*g].0 > 0);
+        x.look.id != 0 && empty && !stays.contains(&(x.kind, x.look.id)) && !is_home(x) && !out.renamed.iter().any(|r| r.group == *g)
+    };
+    out.removed = plan.groups.iter().enumerate().filter(goes).map(|x| x.0).collect();
     join_reminders(plan, &mut out);
 
     let mut items: HashMap<(bool, i64), i64> = HashMap::new();
@@ -676,6 +719,9 @@ fn join_reminders(plan: &ResortPlan, out: &mut Resolved) {
     let mut at: BTreeMap<(RuleKind, String, i64), BTreeMap<usize, Vec<usize>>> = BTreeMap::new();
     for (i, o) in plan.owned.iter().enumerate().filter(|o| o.1.what == What::Reminder) {
         let g = &out.owned[i].goal;
+        if *g == none() {
+            continue;
+        }
         at.entry((plan.groups[o.group].kind, g.key.clone(), g.category)).or_default().entry(o.group).or_default().push(i);
     }
     for sources in at.into_values().filter(|s| s.len() > 1) {

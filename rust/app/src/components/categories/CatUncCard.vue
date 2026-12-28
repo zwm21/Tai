@@ -31,7 +31,7 @@ import {
 import type { SortHint, UncHint } from "../../lib/api";
 import { hideTip, showTip, tip, tipRow, tipTitle } from "../../lib/charts";
 import type { Sel } from "../../lib/time";
-import { askUndo, batchFacts, batches, openSort } from "../../lib/sorting";
+import { askUndo, batchFacts, batches, openSort, undoTitle } from "../../lib/sorting";
 import { openMenu } from "../../lib/ui";
 import AppIcon from "../AppIcon.vue";
 import type { Sh } from "../appdetail/geo";
@@ -60,7 +60,7 @@ const emit = defineEmits<{
 }>();
 
 const W = computed(() => catWords(props.sel, props.work));
-const backlog = computed<Backlog | null>(() => (props.hints && props.page ? buildBacklog(props.kind, props.hints, props.page.items) : null));
+const backlog = computed<Backlog | null>(() => (props.hints && props.page ? buildBacklog(props.kind, props.hints, props.page.all) : null));
 const unc = computed(() => props.page?.rows.find((r) => r.id === 0)?.period ?? 0);
 const total = computed(() => props.page?.period ?? 0);
 const classified = computed(() => props.page?.classified ?? 0);
@@ -282,7 +282,7 @@ function moveSel(ev: MouseEvent) {
 }
 
 function undoMenu(ev: MouseEvent) {
-  openMenu(ev, batches.value.map((b) => ({ label: `${tx(`sort.undo.${b.kind}`)} · ${batchFacts(b)}`, icon: "history", run: () => askUndo(b) })));
+  openMenu(ev, batches.value.map((b) => ({ label: `${undoTitle(b)} · ${batchFacts(b)}`, icon: "history", run: () => askUndo(b) })));
 }
 
 /** the user's own category for the rest, whatever language it was named in */

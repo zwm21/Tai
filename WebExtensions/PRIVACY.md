@@ -2,7 +2,7 @@
 
 [中文](#隐私说明tai-网页时长)
 
-This page is about the browser extension Tai Web Time for Chrome, Edge and Firefox. Last change: 25 December 2026.
+This page is about the browser extension Tai Web Time for Chrome, Edge and Firefox. Last change: 28 December 2026.
 
 **In short:** the extension tells the Tai app on your own PC which page you are looking at and for how long. It sends nothing to a server. We, the developers, get no data.
 
@@ -23,9 +23,10 @@ Only to show you in Tai how much time you spend on which website.
 
 ## Where the data goes
 
-- The extension sends it over `ws://127.0.0.1:8908` to Tai. `127.0.0.1` is your own PC, so the data does not leave it.
+- The extension sends it over `ws://127.0.0.1:8908` to Tai. `127.0.0.1` is your own PC.
 - While Tai is not running, the extension keeps up to 500 records in memory and sends them when Tai is back. It writes nothing to the disk. Closing the browser deletes them.
 - Tai stores the records in a database on your PC. They stay there until you delete them in Tai (Settings → Data) or delete Tai’s data folder.
+- Only if you entered your own OpenAI or Jev key in Tai and click “Let AI decide”, Tai (not the extension) sends to the service you chose, for websites without a category that its library does not know or is not sure of: the domain, the titles of up to 10 pages you viewed most there, what the website’s start page says about it, and the names of your categories. If you entered an OpenAI key, OpenAI is also asked about what is still not recognized or fits no category, whichever service you chose, and also gets the share of each category in your time, in percent.
 
 ## What Tai itself loads from the internet
 
@@ -35,7 +36,7 @@ To show the icon of a website, Tai (not the extension) loads it from that websit
 
 - We do not collect, sell or share your data. There is no account, no advertising and no analytics.
 - The extension loads no code from the internet.
-- Nobody but you can read the records, unless you pass them on yourself, for example as an export.
+- Nobody but you can read the records, unless you pass them on yourself, for example as an export or with “Let AI decide”.
 
 The use of information received from Google APIs will adhere to the [Chrome Web Store User Data Policy](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq), including the Limited Use requirements.
 
@@ -51,7 +52,7 @@ Remove the extension in your browser, or turn off “Track websites” in Tai (S
 
 # 隐私说明：Tai 网页时长
 
-这里说的是 Chrome、Edge 和 Firefox 的浏览器扩展「Tai 网页时长」。最近修改：2026 年 12 月 25 日。
+这里说的是 Chrome、Edge 和 Firefox 的浏览器扩展「Tai 网页时长」。最近修改：2026 年 12 月 28 日。
 
 **一句话：** 扩展把你正在看哪个网页、看了多久告诉你自己电脑上的 Tai，不会发到任何服务器，开发者拿不到任何数据。
 
@@ -72,9 +73,10 @@ Remove the extension in your browser, or turn off “Track websites” in Tai (S
 
 ## 数据发到哪里
 
-- 扩展通过 `ws://127.0.0.1:8908` 发给 Tai。`127.0.0.1` 就是你自己的电脑，数据不会离开它。
+- 扩展通过 `ws://127.0.0.1:8908` 发给 Tai。`127.0.0.1` 就是你自己的电脑。
 - Tai 没有运行时，扩展在内存里最多留 500 条记录，等 Tai 启动后补发。扩展不往硬盘写任何东西，关掉浏览器这些记录就没了。
 - Tai 把记录存在你电脑上的数据库里。你在 Tai 里清空（设置 → 数据）或者删掉 Tai 的数据文件夹之前，它们一直在那里。
+- 只有你在 Tai 里填了自己的 OpenAI 或 Jev key，并且点了「让 AI 判断」时，Tai（不是扩展）才会把没有分类、分类库又认不出来或拿不准的网站发给你选的服务：域名、你在那里看得最多的网页的标题（最多 10 个）、网站首页上的介绍，以及你的分类名称。填了 OpenAI 的 key 时，不管你选的是哪个服务，还认不出来或没有合适分类的都会再问 OpenAI，它还会收到各个分类占用时间的百分比。
 
 ## Tai 自己会从网上取什么
 
@@ -84,7 +86,7 @@ Remove the extension in your browser, or turn off “Track websites” in Tai (S
 
 - 我们不收集、不出售、不分享你的数据。没有账号，没有广告，没有统计分析。
 - 扩展不从网上加载任何代码。
-- 除了你自己，没有人能看到这些记录，除非你自己把它们交给别人，比如导出后发给别人。
+- 除了你自己，没有人能看到这些记录，除非你自己把它们交给别人，比如导出后发给别人，或者使用「让 AI 判断」。
 
 从 Google API 收到的信息，使用时遵守 [Chrome 应用商店用户数据政策](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq)，包括其中的「有限使用」要求。
 

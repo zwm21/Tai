@@ -2,10 +2,11 @@
 // 分类列表 (design 16 §2, mock cat_rd2/combo p2.ledger). No title row: tool row (应用 | 网站 · search · + 新建), summary
 // row (本周 · 全天 ▾ 46h · 已归类 46% · legend), then 未分类 (always first) and the used categories by period time — emoji ·
 // name + N 个 · time · share · 比较词 · a progress line with a 1.5 px tick at the previous period. Unused categories:
-// a two-column grid (上次 M/D) or, when the card has no room, one folded line that opens the same grid in a popover.
+// a two-column grid (上次 M/D) or, when the card has no room or nothing is uncategorised, one folded line that opens
+// the same grid in a popover.
 // Every row is a drop target for dragged 未分类 rows (MIME application/x-tai-members); click → members page,
 // right-click → 编辑… / 设提醒… / 删除 (not on 未分类). Row heights come from the page's ledger fit (layout.ts).
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { t as tx, tn } from "../../i18n";
 import T from "../../i18n/T";
 import { catWords, cmpWord, lastText, nMembers, type CatPage, type CatRow, type CatalogKind } from "../../lib/categories";
@@ -134,6 +135,13 @@ function onDrop(e: DragEvent, id: number) {
 }
 
 const idleOpen = ref(false);
+// The line can go while its popover is open: it would open by itself when the line is back.
+watch(
+  () => props.fit.compactIdle && idle.value.length > 0,
+  (on) => {
+    if (!on) idleOpen.value = false;
+  },
+);
 const rowStyle = computed(() => ({
   height: props.fit.row + "px",
   gridTemplateRows: `${props.fit.row >= 32 ? props.fit.row - 14 : props.fit.row - 9}px ${props.fit.row >= 32 ? 14 : 9}px`,
@@ -496,7 +504,12 @@ html:not(:lang(zh)) .nar .lrow {
   font-size: 10.5px;
   color: var(--subtle-foreground);
 }
+.lrows > .ui-pop-trigger {
+  display: flex;
+}
 .idl1 {
+  flex: 1;
+  min-width: 0;
   height: 30px;
   display: flex;
   align-items: center;

@@ -252,6 +252,11 @@ impl RuleSet {
         Ok(RuleSet(out))
     }
 
+    /// Without the rules of the categories for which `keep` says no.
+    pub(crate) fn retain(&mut self, keep: impl Fn(i64) -> bool) {
+        self.0.retain(|r| keep(r.category_id));
+    }
+
     pub(crate) fn best_app(&self, process: &str, file: &str) -> Option<&Compiled> {
         let (name, file) = (lower(process), lower(file));
         self.0.iter().find(|r| r.matches(if r.target == Target::Path { &file } else { &name }))
@@ -272,10 +277,14 @@ impl RuleSet {
     }
 }
 
-/// The category for an app or website that is being added, 0 = none. A problem with the rules must not cost the record.
-pub(crate) fn category_for(c: &Connection, kind: RuleKind, key: &str, file: &str) -> i64 {
+/// The category for an app or website that is being added, 0 = none; `plain`: only by folder, see [`Db::set_plain`]. A
+/// problem with the rules must not cost the record.
+pub(crate) fn category_for(c: &Connection, kind: RuleKind, key: &str, file: &str, plain: bool) -> i64 {
     let set = match RuleSet::load(c, kind, None) {
-        Ok(s) => s,
+        Ok(mut s) => {
+            s.0.retain(|r| !plain || r.as_folder().is_some());
+            s
+        }
         Err(e) => {
             log::warn!("{} category rules: {e:#}", kind.name());
             return 0;
@@ -617,6 +626,25 @@ mod tests {
         // a folder without a separator in it is still a folder
         assert!(Compiled::folder("D:", 1).unwrap().matches(&lower("D:\\a.exe")));
         assert!(Compiled::folder(" ", 1).is_none() && Compiled::folder("\\", 1).is_none());
+    }
+
+    /// 1.x 风格 sorts by the folders of a category, as 1.x did, and by nothing else.
+    #[test]
+    fn only_folders_in_the_1x_style() {
+        let db = Db::open_in_memory().unwrap();
+        let games = save(&db, &folders("games", &["D:\\Games"]), &[]);
+        let steam = save(&db, &cat("steam"), &["steam*"]);
+        let web = save_web(&db, "code", &["*.github.com"]);
+        let app = |name: &str| db.ensure_app(name, "", "D:\\Games\\x.exe", "").unwrap().category_id;
+        let site = |domain: &str| {
+            db.record_web_duration(&format!("https://{domain}/x"), "", 60, chrono::Local::now().naive_local()).unwrap();
+            db.all_sites().unwrap().into_iter().find(|s| s.domain == domain).unwrap().category_id
+        };
+        db.set_plain(true);
+        assert_eq!((app("steam"), app("other"), site("a.github.com")), (games, games, 0));
+        assert_eq!(db.ensure_app("steam2", "", "E:\\x.exe", "").unwrap().category_id, 0);
+        db.set_plain(false);
+        assert_eq!((app("steam3"), site("b.github.com")), (steam, web));
     }
 
     #[test]

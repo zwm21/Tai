@@ -6,7 +6,7 @@
 //! re-applied because legacy C# databases hold duplicate rows). The background / local rules live in
 //! [`crate::filter`] so the list and every chart agree.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use anyhow::{anyhow, Result};
 use chrono::{Datelike, Duration, NaiveDate, NaiveDateTime, Timelike};
@@ -16,8 +16,9 @@ use serde::{Deserialize, Serialize};
 use crate::db::{fmt_dt, parse_dt, Db};
 use crate::filter::{is_background_app, is_local_site, Filter};
 use crate::models::{App, WebSite};
+use crate::site_share::{day_end, midnight};
 use crate::store::{merged_clock_hours, merged_days, merged_hours, row_app, ALL_HI, ALL_LO, DAY_CAP, HOUR_CAP};
-use crate::timeutil::{clock_bounds, clock_time, usage_time};
+use crate::timeutil::{clock_bounds, clock_time, hour_floor, usage_time};
 use crate::usage_days::{usage_in, usage_sql, usage_to};
 use crate::web::{row_site, SITE_COLS};
 
@@ -100,6 +101,17 @@ pub struct AppHourCell {
     pub hour: String,
     pub id: i64,
     /// Merged seconds in that hour, capped at 3600; always >= 1.
+    pub seconds: i64,
+}
+
+/// One app's seconds in one hour that count in one category, for the charts the user makes on the overview.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct AppCatCell {
+    /// `yyyy-MM-dd HH:00`.
+    pub hour: String,
+    pub id: i64,
+    /// As stored: 0 or a deleted one = uncategorized.
+    pub cat: i64,
     pub seconds: i64,
 }
 
@@ -769,6 +781,33 @@ impl Db {
         }
         out.sort_by(|a, b| b.last_used.cmp(&a.last_used).then(a.site.id.cmp(&b.site.id)));
         Ok(out)
+    }
+
+    /// Every app of every hour in `[start, end]` without those left out of statistics. The time of a website or window that
+    /// counts in another category than its app is a cell of its own, so the categories add up as in [`Db::category_hourly`].
+    pub fn app_cat_cells(&self, start: NaiveDate, end: NaiveDate) -> Result<Vec<AppCatCell>> {
+        if end < start {
+            return Ok(Vec::new());
+        }
+        let c = self.conn();
+        let mut s = c.prepare(&format!(
+            "SELECT h.DataTime, h.AppModelID, COALESCE(a.CategoryID,0), h.Time FROM ({}) h JOIN AppModels a ON a.ID = h.AppModelID",
+            merged_hours(&format!("AND AppModelID <> 0{}", self.stats_excl(&c, "AppModelID")?))
+        ))?;
+        let mut rows = s.query(params![ds(start), de(end)])?;
+        let mut cells: BTreeMap<(NaiveDateTime, i64, i64), i64> = BTreeMap::new();
+        while let Some(r) = rows.next()? {
+            let Some(t) = r.get::<_, Option<String>>(0)?.as_deref().and_then(parse_dt) else { continue };
+            // Legacy rows may sit at odd minutes inside one hour.
+            let v = cells.entry((hour_floor(t), r.get(1)?, r.get(2)?)).or_default();
+            *v = (*v + r.get::<_, i64>(3)?).min(HOUR_CAP);
+        }
+        for m in self.hour_moves(&c, midnight(start), day_end(end))? {
+            *cells.entry((m.hour, m.app, m.from)).or_default() -= m.secs;
+            *cells.entry((m.hour, m.app, m.to)).or_default() += m.secs;
+        }
+        let cell = |((t, id, cat), seconds): ((NaiveDateTime, i64, i64), i64)| AppCatCell { hour: t.format("%Y-%m-%d %H:00").to_string(), id, cat, seconds };
+        Ok(cells.into_iter().filter(|x| x.1 > 0).map(cell).collect())
     }
 
     /// 明细 feed (design 14 §13): every `(clock hour, app)` in `[start, end]` with >= 1 s, merged and capped

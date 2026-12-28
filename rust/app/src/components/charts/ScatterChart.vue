@@ -13,6 +13,7 @@
  *   xLog?: boolean                       log x axis (default false)
  *   labelTop?: number                    labelled points (default 8)
  *   sizeRange?: [number, number]         px diameter range when points carry `size` (default [6, 18])
+ *   xAxis?, yAxis?: object               ECharts options that replace those of the axis (e.g. lib/charts durAxis)
  *   median?: boolean                     dashed median cross-lines (default false)
  *   height?: number | string             default "100%"
  *   emptyText?: string
@@ -43,6 +44,8 @@ const props = withDefaults(
     labelTop?: number;
     sizeRange?: [number, number];
     median?: boolean;
+    xAxis?: { axisLabel?: object };
+    yAxis?: { axisLabel?: object };
     height?: number | string;
     emptyText?: string;
   }>(),
@@ -72,6 +75,7 @@ const option = computed(() => {
     .slice(0, props.labelTop)
     .map((p) => p.id);
   const labelled = new Set(rank);
+  const xmax = Math.max(...list.map((p) => p.x));
   const axisLabel = { color: t.muted, fontSize: TICK_FS, margin: 6 };
   return {
     grid: { left: 4, right: 10, top: 10, bottom: 4, outerBoundsMode: "same", outerBoundsContain: "axisLabel" },
@@ -89,7 +93,8 @@ const option = computed(() => {
       axisLine: { show: false },
       axisTick: { show: false },
       splitLine: { show: false },
-      axisLabel: { ...axisLabel, formatter: (v: number) => xf(v), hideOverlap: true },
+      ...props.xAxis,
+      axisLabel: { ...axisLabel, formatter: (v: number) => xf(v), ...props.xAxis?.axisLabel, hideOverlap: true },
     },
     yAxis: {
       type: "value",
@@ -97,7 +102,8 @@ const option = computed(() => {
       axisLine: { show: false },
       axisTick: { show: false },
       splitLine: { show: true, lineStyle: { color: t.grid, type: GRID_DASH } },
-      axisLabel: { ...axisLabel, formatter: (v: number) => yf(v) },
+      ...props.yAxis,
+      axisLabel: { ...axisLabel, formatter: (v: number) => yf(v), ...props.yAxis?.axisLabel },
     },
     series: [
       {
@@ -110,7 +116,7 @@ const option = computed(() => {
             symbolSize: hasSize ? s0 + (s1 - s0) * Math.sqrt(Math.max(0, p.size ?? 0) / smax) : 8,
             itemStyle: { color: alpha(c, 0.85), borderColor: t.card, borderWidth: 1 },
             label: labelled.has(p.id)
-              ? { show: true, formatter: p.name.length > 10 ? p.name.slice(0, 9) + "…" : p.name, position: "right", distance: 3, color: t.fg, fontSize: TICK_FS, fontFamily: t.font }
+              ? { show: true, formatter: p.name.length > 10 ? p.name.slice(0, 9) + "…" : p.name, position: p.x > xmax * 0.7 ? "left" : "right", distance: 3, color: t.fg, fontSize: TICK_FS, fontFamily: t.font }
               : { show: false },
           };
         }),

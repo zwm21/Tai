@@ -8,13 +8,15 @@ import MergeDialog from "./components/MergeDialog.vue";
 import ReminderDialog from "./components/ReminderDialog.vue";
 import SortDialog from "./components/SortDialog.vue";
 import ResortDialog from "./components/ResortDialog.vue";
+import SystemCatsDialog from "./components/SystemCatsDialog.vue";
+import AiKeyDialog from "./components/AiKeyDialog.vue";
 import UpdateDialog from "./components/UpdateDialog.vue";
 import { isTauri } from "./lib/api";
 import { mergeReq } from "./lib/mergeApps";
 import { simple } from "./lib/mode";
 import { watchOldStart } from "./lib/oldStart";
 import { reminderReq } from "./lib/reminders";
-import { resortOpen, sortReq } from "./lib/sorting";
+import { aiKeyReq, resortOpen, sortReq, systemCatsOpen, watchOpen } from "./lib/sorting";
 import { watchTitleNotice } from "./lib/titles";
 import { updateReq, watchUpdates } from "./lib/update";
 import { computed, defineAsyncComponent, ref, watch } from "vue";
@@ -29,7 +31,9 @@ const content = ref<HTMLElement | null>(null);
 // the left one. They still scroll (scrollbar only when needed) if the window is shorter than their minimum height.
 const route = useRoute();
 if (isTauri) {
-  watchTitleNotice(useRouter());
+  const router = useRouter();
+  watchTitleNotice(router);
+  void watchOpen(router);
   watchUpdates();
   watchOldStart();
 }
@@ -66,6 +70,8 @@ watch(
     <MergeDialog v-if="mergeReq" />
     <SortDialog v-if="sortReq" />
     <ResortDialog v-if="resortOpen" />
+    <SystemCatsDialog v-if="systemCatsOpen" />
+    <AiKeyDialog v-if="aiKeyReq" />
     <UpdateDialog v-if="updateReq" :key="updateReq.version" />
   </div>
 </template>

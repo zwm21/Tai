@@ -17,6 +17,8 @@ const tip = ref<HTMLElement>();
 const show = ref(false);
 const pos = ref({ left: 0, top: 0 });
 let timer: ReturnType<typeof setTimeout> | undefined;
+/** What it shows can come later. */
+let ro: ResizeObserver | null = null;
 const has = computed(() => !props.disabled && (!!props.content || !!slots.content));
 
 function enter() {
@@ -24,15 +26,25 @@ function enter() {
   clearTimeout(timer);
   timer = setTimeout(open, props.delay);
 }
+/** Only for the keyboard: a click leaves the focus where it was, and it comes back with the window. */
+function focus(e: FocusEvent) {
+  if ((e.target as HTMLElement).matches(":focus-visible")) enter();
+}
 async function open() {
   show.value = true;
   window.addEventListener("scroll", hide, true);
   await nextTick();
   place();
+  if (!tip.value) return;
+  ro?.disconnect();
+  ro = new ResizeObserver(place);
+  ro.observe(tip.value);
 }
 function hide() {
   clearTimeout(timer);
   show.value = false;
+  ro?.disconnect();
+  ro = null;
   window.removeEventListener("scroll", hide, true);
 }
 function place() {
@@ -77,7 +89,7 @@ onBeforeUnmount(hide);
     @pointerenter="enter"
     @pointerleave="hide"
     @pointerdown="hide"
-    @focusin="enter"
+    @focusin="focus"
     @focusout="hide"
   >
     <slot />

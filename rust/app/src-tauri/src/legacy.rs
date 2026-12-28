@@ -208,17 +208,27 @@ fn import(app: &AppHandle, dir: &Path, mode: ImportMode) -> R<ImportSummary> {
     let mut cfg = old_config.unwrap_or_else(|| current.clone());
     let mut reminders_lost = 0;
     // A merge keeps the ids, except of apps that turned out to be another one here.
-    if report.merge.as_ref().is_none_or(|m| m.joined > 0) {
+    let joined = report.merge.as_ref().is_none_or(|m| m.joined > 0);
+    // The cards of the overview name their apps.
+    let follow = |c: &mut Config| {
+        c.keep_switches(&shared.config.read());
+        if joined {
+            tai_core::overview::apps_joined(&mut c.overview, &shared.db);
+        }
+    };
+    let mut now = current.clone();
+    follow(&mut now);
+    if joined {
         (cfg.reminders, reminders_lost) = reminders::remap(&shared.db, current.reminders.clone(), &targets).unwrap_or_else(|e| {
             log::error!("legacy import: reminders: {e:#}");
             (vec![], current.reminders.len())
         });
     }
-    if config_imported || cfg.reminders != current.reminders {
+    if config_imported || cfg.reminders != current.reminders || now.overview != current.overview {
         let saved = {
             let _w = st.config_write.lock();
             // the tray and the question about updates can have switched them meanwhile
-            cfg.keep_switches(&shared.config.read());
+            follow(&mut cfg);
             cfg.save(&st.config_path).map(|()| shared.set_config(cfg.clone()))
         };
         match saved {
@@ -228,7 +238,7 @@ fn import(app: &AppHandle, dir: &Path, mode: ImportMode) -> R<ImportSummary> {
                 log::error!("legacy import: save config: {e:#}");
                 config_imported = false;
                 let mut kept = Config { reminders: cfg.reminders.clone(), ..current.clone() };
-                kept.keep_switches(&shared.config.read());
+                follow(&mut kept);
                 shared.set_config(kept);
             }
             Err(e) => {

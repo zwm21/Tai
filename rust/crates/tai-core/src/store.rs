@@ -239,7 +239,7 @@ impl Db {
             self.apps_changed();
             return Ok((App { name: name.into(), ..a }, false));
         }
-        let category = category_for(&c, RuleKind::App, name, file);
+        let category = category_for(&c, RuleKind::App, name, file, self.is_plain());
         c.execute(
             "INSERT INTO AppModels (Name, Alias, Description, File, CategoryID, IconFile, TotalTime) VALUES (?1,'',?2,?3,?5,?4,0)",
             params![name, description, file, icon_file, category],
@@ -260,7 +260,7 @@ impl Db {
             )
             .optional()?;
         let category = match row {
-            Some((name, true)) if !file.is_empty() => category_for(&c, RuleKind::App, &name, file),
+            Some((name, true)) if !file.is_empty() => category_for(&c, RuleKind::App, &name, file, self.is_plain()),
             _ => 0,
         };
         c.execute(
@@ -273,10 +273,12 @@ impl Db {
     }
 
     pub fn set_app_category(&self, app_ids: &[i64], category_id: i64) -> Result<()> {
+        // 1.x 风格 sets the category and nothing else, like 1.x: the sorting takes that for a choice by hand.
+        let put = if self.is_plain() { sort_log::set } else { sort_log::by_hand };
         let mut c = self.conn();
         let tx = c.transaction()?;
         for id in app_ids {
-            sort_log::by_hand(&tx, ItemKind::App, *id, category_id)?;
+            put(&tx, ItemKind::App, *id, category_id)?;
         }
         tx.commit()?;
         Ok(())

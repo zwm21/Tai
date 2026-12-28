@@ -347,7 +347,7 @@ const ariaOf = (r: Row) => `${r.name} ${tot(r.x)} ${word(r)}`;
 </script>
 
 <template>
-  <div ref="root" class="cs" :class="{ compact, narrow }">
+  <div ref="root" class="cs" :class="{ compact, narrow, bare: W < 225 }">
     <template v-if="W > 8 && H > 8">
       <div v-if="!rows.length && !(total > 0)" class="cs-empty">{{ emptyText }}</div>
       <template v-else>
@@ -525,7 +525,8 @@ const ariaOf = (r: Row) => `${r.name} ${tot(r.x)} ${word(r)}`;
 .cs-rows.wide {
   grid-template-columns: 12px minmax(48px, max-content) minmax(0, 1fr) minmax(52px, max-content) minmax(72px, max-content) minmax(84px, max-content);
 }
-.narrow .cs-rows {
+.cs.narrow .cs-rows,
+.ov.narrow:not(.free) .cs-rows {
   grid-template-columns: 12px minmax(36px, max-content) minmax(0, 1fr) minmax(46px, max-content) minmax(58px, max-content);
 }
 .cs-row {
@@ -593,6 +594,10 @@ const ariaOf = (r: Row) => `${r.name} ${tot(r.x)} ${word(r)}`;
   height: var(--ic);
   min-width: 0;
   overflow: hidden;
+}
+/* no room for one icon */
+.ov.free .cs.bare .cs-ic {
+  visibility: hidden;
 }
 .cs-more {
   flex: none;

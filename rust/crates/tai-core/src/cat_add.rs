@@ -95,7 +95,7 @@ impl<'a> Adder<'a> {
                     out.colors.insert(r.get::<_, String>(2)?.to_lowercase());
                 }
             }
-            let mut s = c.prepare("SELECT CategoryID, Pattern FROM CategoryRuleModels WHERE Kind=?1 ORDER BY ID")?;
+            let mut s = c.prepare("SELECT CategoryID, Pattern FROM CategoryRuleModels WHERE Kind=?1 AND CategoryID>=0 ORDER BY ID")?;
             let mut rows = s.query([kind.name()])?;
             while let Some(r) = rows.next()? {
                 if let Some(p) = clean_rule(kind, &r.get::<_, String>(1)?) {
@@ -112,7 +112,7 @@ impl<'a> Adder<'a> {
                 out.with_folders.insert(id);
             }
         }
-        let mut s = c.prepare("SELECT Process, Pattern, CategoryID FROM CategoryRuleModels WHERE Kind='title' ORDER BY ID")?;
+        let mut s = c.prepare("SELECT Process, Pattern, CategoryID FROM CategoryRuleModels WHERE Kind='title' AND CategoryID>=0 ORDER BY ID")?;
         let mut rows = s.query([])?;
         while let Some(r) = rows.next()? {
             let key = (process_key(&r.get::<_, String>(0)?), r.get::<_, String>(1)?.to_lowercase());
@@ -154,11 +154,11 @@ impl<'a> Adder<'a> {
             self.colors.insert(color.to_lowercase());
         }
         self.names.insert((kind, name.to_string()), id);
+        let batch = if new.untouched { self.batch()? } else { 0 };
+        if new.untouched {
+            sort_log::made(self.c, batch, kind, id)?;
+        }
         if !new.class.is_empty() {
-            let batch = if new.untouched { self.batch()? } else { 0 };
-            if new.untouched {
-                sort_log::made(self.c, batch, kind, id)?;
-            }
             sort_log::link(self.c, batch, kind, &new.class, id)?;
             self.links.insert((kind, new.class.clone()), id);
         }

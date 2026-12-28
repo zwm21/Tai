@@ -106,11 +106,12 @@ pub const RUST_TABLES: &[&str] = &[
 const RUST_LATE_COLUMNS: &[(&str, &str, &str)] = &[("CategoryRuleModels", "Process", "nvarchar NOT NULL DEFAULT ''")];
 
 /// Rules and websites of categories that are gone (deleted by 1.x, which does not know these tables), and merged names
-/// whose app is gone: its id is given out again. Rules of a kind this version does not know are left alone.
+/// whose app is gone: its id is given out again. Rules of a kind this version does not know are left alone, and so are
+/// those that wait for an undo (-1, see `resort_undo.rs`).
 const DROP_OWNERLESS: &str = "
-DELETE FROM CategoryRuleModels WHERE (Kind='app' AND CategoryID NOT IN (SELECT ID FROM CategoryModels))
+DELETE FROM CategoryRuleModels WHERE CategoryID<>-1 AND ((Kind='app' AND CategoryID NOT IN (SELECT ID FROM CategoryModels))
   OR (Kind='title' AND CategoryID<>0 AND CategoryID NOT IN (SELECT ID FROM CategoryModels))
-  OR (Kind='site' AND CategoryID NOT IN (SELECT ID FROM WebSiteCategoryModels));
+  OR (Kind='site' AND CategoryID NOT IN (SELECT ID FROM WebSiteCategoryModels)));
 DELETE FROM SiteAppCategoryModels WHERE CategoryID NOT IN (SELECT ID FROM CategoryModels) OR SiteID NOT IN (SELECT ID FROM WebSiteModels);
 DELETE FROM AppAliasModels WHERE AppID NOT IN (SELECT ID FROM AppModels);
 ";
@@ -182,6 +183,8 @@ pub struct Db {
     pub(crate) cleared: Mutex<crate::cleared::Marks>,
     /// See [`Db::set_timeline`].
     pub(crate) timeline: AtomicBool,
+    /// See [`Db::set_plain`].
+    plain: AtomicBool,
     /// What the temporary object `UsageDays` of the connection was made for ([`crate::usage_days`]). Locked after the
     /// connection.
     pub(crate) usage_days: Mutex<crate::usage_days::Built>,
@@ -189,6 +192,8 @@ pub struct Db {
     pub(crate) sorter: parking_lot::RwLock<Option<std::sync::Arc<crate::sorter::Sorter>>>,
     /// See [`Db::take_sorted`].
     pub(crate) sorted: std::sync::atomic::AtomicBool,
+    /// For the notification, see `sort_news.rs`.
+    pub(crate) fresh: Mutex<Vec<crate::sort_news::Fresh>>,
     /// See [`Db::set_host`].
     pub(crate) host: std::sync::OnceLock<String>,
     /// An import is running ([`Db::begin_import`]). Only changed while the connection is locked.
@@ -279,9 +284,11 @@ impl Db {
             names: Default::default(),
             cleared: Default::default(),
             timeline: Default::default(),
+            plain: Default::default(),
             usage_days: Mutex::new(Some((0, 0))),
             sorter: Default::default(),
             sorted: Default::default(),
+            fresh: Mutex::default(),
             host: Default::default(),
             importing: Default::default(),
             snapshot: Default::default(),
@@ -320,6 +327,17 @@ impl Db {
     pub(crate) fn web_deleted(&self) {
         self.web_changed();
         self.epoch.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// 1.x 风格 ([`crate::config::Config::active`]): categories work as in 1.x. The time of an app counts for its category
+    /// only, whatever websites and window titles belong elsewhere; a new app is sorted by the folders of a category and by
+    /// nothing else, a new website joins no app category; and an export has the files of 1.x. Nothing stored changes.
+    pub fn set_plain(&self, on: bool) {
+        self.plain.store(on, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    pub(crate) fn is_plain(&self) -> bool {
+        self.plain.load(std::sync::atomic::Ordering::Relaxed)
     }
 
     pub fn path(&self) -> &Path {

@@ -24,6 +24,7 @@ use crate::live::{LiveNow, RunTracker};
 use crate::pending::{Pending, Write};
 use crate::reminders::{Fired, Notice};
 use crate::session::{Engine, Observation, Observed, Segment, State, TitleSpan, SUSPEND_GAP_SECS};
+use crate::sort_news::SortNews;
 use crate::web_gate::WebGate;
 #[cfg(windows)]
 use crate::session::{PadWatch, SAMPLE_FROM_MS};
@@ -50,12 +51,17 @@ pub type StatusHook = Box<dyn Fn(&Status) + Send + Sync>;
 pub type WebHook = Box<dyn Fn(&'static str) + Send + Sync>;
 /// A usage reminder fired, see [`Shared::on_reminder`].
 pub type ReminderHook = Box<dyn Fn(Notice) + Send + Sync>;
+/// New apps or websites were sorted by themselves, see [`Shared::on_sorted`].
+pub type SortedHook = Box<dyn Fn(Vec<SortNews>) + Send + Sync>;
 
 /// Shared, live-updatable tracking context.
 pub struct Shared {
     pub db: Arc<Db>,
     pub data_dir: PathBuf,
+    /// The settings as saved. What Tai does goes by `active`.
     pub config: RwLock<Config>,
+    /// [`Config::active`] of `config`.
+    pub active: RwLock<Config>,
     pub filter: RwLock<Filter>,
     pub status: Mutex<Status>,
     /// Recording paused by the user. Runtime only: not persisted, a restart records again.
@@ -72,6 +78,8 @@ pub struct Shared {
     pub on_web: Mutex<Option<WebHook>>,
     /// Called from the tracker or an extension thread for each reminder that fires; the shell shows the notification.
     pub on_reminder: Mutex<Option<ReminderHook>>,
+    /// The same for new apps and websites that were sorted, unless the user wants no notification.
+    pub on_sorted: Mutex<Option<SortedHook>>,
     /// The reminders that fired today; None until first needed (then read from disk).
     pub(crate) reminders_fired: Mutex<Option<Fired>>,
     /// See `web_gate.rs`.
@@ -90,18 +98,21 @@ pub struct Shared {
 
 impl Shared {
     pub fn new(db: Arc<Db>, data_dir: PathBuf, config: Config) -> Arc<Self> {
-        let filter = Filter::new(&config.behavior);
-        db.set_stats_filter(config.stats_filter());
-        db.set_timeline(config.behavior.records_timeline());
-        if let Err(e) = db.set_day_start(config.behavior.day_start()) {
+        let active = config.active();
+        let filter = Filter::new(&active.behavior);
+        db.set_stats_filter(active.stats_filter());
+        db.set_timeline(active.behavior.records_timeline());
+        db.set_plain(active.general.is_simple());
+        if let Err(e) = db.set_day_start(active.behavior.day_start()) {
             // The setting stays: the next start tries again. The pages ask for the hour in force.
             log::warn!("the day starts at {}: {e:#}", crate::timeutil::day_start());
         }
-        db.set_sorter(config.sorting.for_new());
+        db.set_sorter(active.sorting.for_new());
         Arc::new(Self {
             db,
             data_dir,
             config: RwLock::new(config),
+            active: RwLock::new(active),
             filter: RwLock::new(filter),
             status: Mutex::new(Status::new(State::Idle, None)),
             paused: AtomicBool::new(false),
@@ -110,6 +121,7 @@ impl Shared {
             on_status: Mutex::new(None),
             on_web: Mutex::new(None),
             on_reminder: Mutex::new(None),
+            on_sorted: Mutex::new(None),
             reminders_fired: Mutex::new(None),
             web_gate: Mutex::default(),
             icons_tried: Arc::default(),
@@ -170,20 +182,29 @@ impl Shared {
 
     /// Replace the config and rebuild the filter (and the statistics rule when it changed).
     pub fn set_config(&self, c: Config) {
+        let a = c.active();
         let (stats_changed, sorting_changed) = {
-            let old = self.config.read();
-            let stats = old.general.hide_ignored_in_stats != c.general.hide_ignored_in_stats
-                || old.behavior.ignore_process_list != c.behavior.ignore_process_list;
-            (stats, old.sorting != c.sorting)
+            let old = self.active.read();
+            let stats = old.general.hide_ignored_in_stats != a.general.hide_ignored_in_stats
+                || old.behavior.ignore_process_list != a.behavior.ignore_process_list;
+            (stats, old.sorting != a.sorting)
         };
         if sorting_changed {
-            self.db.set_sorter(c.sorting.for_new());
+            self.db.set_sorter(a.sorting.for_new());
         }
         if stats_changed {
-            self.db.set_stats_filter(c.stats_filter());
+            self.db.set_stats_filter(a.stats_filter());
         }
-        self.db.set_timeline(c.behavior.records_timeline());
-        *self.filter.write() = Filter::new(&c.behavior);
+        self.db.set_timeline(a.behavior.records_timeline());
+        self.db.set_plain(a.general.is_simple());
+        // Another one only when the pages were changed. Asked here: the database can be busy.
+        if a.general.is_simple() != self.active.read().general.is_simple() && a.behavior.day_start() != crate::timeutil::day_start() {
+            if let Err(e) = self.db.set_day_start(a.behavior.day_start()) {
+                log::warn!("the day starts at {}: {e:#}", crate::timeutil::day_start());
+            }
+        }
+        *self.filter.write() = Filter::new(&a.behavior);
+        *self.active.write() = a;
         *self.config.write() = c;
     }
 
@@ -335,10 +356,14 @@ impl OsProbe {
     }
 
     fn observe(&mut self, shared: &Shared, t: NaiveDateTime, paused: bool, sleep_watch: bool) -> Observation {
-        let away_ms = shared.config.read().behavior.away_ms();
+        let (away_ms, plain) = {
+            let c = shared.active.read();
+            (c.behavior.away_ms(), c.general.is_simple())
+        };
         let input_idle = crate::win::idle_millis();
-        // Gamepads are polled only without keyboard / mouse input and only when it matters (#99).
-        let idle = if paused || !sleep_watch {
+        // Gamepads are polled only without keyboard / mouse input and only when it matters (#99). 1.x knew neither them nor
+        // full-screen games.
+        let idle = if paused || !sleep_watch || plain {
             input_idle
         } else {
             self.pads.idle_ms(crate::win::tick_millis(), input_idle, crate::win::gamepad_state)
@@ -371,7 +396,7 @@ impl OsProbe {
             audio_playing: idle_long && self.audio.is_playing(),
             sleep_watch,
             paused,
-            fullscreen: idle_long && crate::win::is_d3d_fullscreen(),
+            fullscreen: idle_long && !plain && crate::win::is_d3d_fullscreen(),
         }
     }
 }
@@ -394,23 +419,38 @@ fn run(shared: Arc<Shared>, stop: Arc<AtomicBool>) {
     #[cfg(windows)]
     crate::win::com_init();
     log::info!("tracker started");
-    let t0 = std::time::Instant::now();
-    match shared.db.repair_details() {
-        Ok((0, 0)) => {}
-        Ok((titles, times)) => log::info!("without app time, removed: {titles} window title row(s), {times} timeline row(s)"),
-        Err(e) => log::error!("repair window titles and timeline: {e:#}"),
+    // In 1.x 风格 when 完整 comes back.
+    let mut checked = !shared.db.is_plain();
+    if checked {
+        repair_details(&shared.db);
     }
-    log::debug!("window titles and timeline checked in {} ms", t0.elapsed().as_millis());
     let mut probe = OsProbe::new();
     let mut watch = Watch::default();
     run_loop(
         &shared,
         &stop,
         Duration::from_secs(1),
-        |sh, t, paused, sleep_watch| probe.observe(sh, t, paused, sleep_watch),
+        |sh, t, paused, sleep_watch| {
+            if !checked && !sh.db.is_plain() {
+                checked = true;
+                repair_details(&sh.db);
+            }
+            probe.observe(sh, t, paused, sleep_watch)
+        },
         |sh, stopped| watch.runs(sh, stopped),
     );
     log::info!("tracker stopped");
+}
+
+/// Once, before window titles and the timeline can be recorded.
+fn repair_details(db: &Db) {
+    let t0 = std::time::Instant::now();
+    match db.repair_details() {
+        Ok((0, 0)) => {}
+        Ok((titles, times)) => log::info!("without app time, removed: {titles} window title row(s), {times} timeline row(s)"),
+        Err(e) => log::error!("repair window titles and timeline: {e:#}"),
+    }
+    log::debug!("window titles and timeline checked in {} ms", t0.elapsed().as_millis());
 }
 
 /// A longer gap is always taken for a suspend: the computer can go to sleep while a tick waits for the database.
@@ -458,7 +498,7 @@ fn run_loop(
                 refreshed_day = t.date();
             }
             let (sleep_watch, away_ms) = {
-                let c = shared.config.read();
+                let c = shared.active.read();
                 (c.behavior.is_sleep_watch, c.behavior.away_ms())
             };
             // Applied live: a changed away time counts from the next tick.
@@ -534,7 +574,7 @@ fn run_loop(
                     let last = Ticked { state: State::Error, back: clock.finish(now()), ..finish(&mut engine) };
                     let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| commit(shared, &mut runs, now(), last)));
                     engine = Engine::new();
-                    engine.set_away_ms(shared.config.read().behavior.away_ms());
+                    engine.set_away_ms(shared.active.read().behavior.away_ms());
                     refreshed.clear();
                     shared.publish_status(Status::new(State::Error, None));
                     log::error!("tracker keeps failing: status set to error, session restarted");
@@ -614,6 +654,7 @@ fn ensure_app(shared: &Shared, process: &str, exe: &str) -> bool {
         }
         if is_new {
             db.sort_new_app(app.id, &product, &company);
+            shared.tell_sorted();
         }
         Ok(())
     })();
@@ -675,7 +716,12 @@ impl Drop for LiveGuard<'_> {
 /// Store what a tick gave and publish the live numbers, also when it gave nothing to store.
 pub(crate) fn commit(shared: &Shared, runs: &mut RunTracker, t: NaiveDateTime, tick: Ticked) {
     // before the write, so the current use stays right when that fails
-    let run = runs.feed(t, &tick.segs, tick.open, tick.state, tick.gap, &shared.db.names());
+    let run = if shared.db.is_plain() {
+        *runs = RunTracker::default(); // only for the live displays
+        None
+    } else {
+        runs.feed(t, &tick.segs, tick.open, tick.state, tick.gap, &shared.db.names())
+    };
     let waiting = shared.has_pending();
     let some = !tick.segs.is_empty() || !tick.titles.is_empty() || !tick.back.is_empty();
     let written = {
@@ -688,6 +734,7 @@ pub(crate) fn commit(shared: &Shared, runs: &mut RunTracker, t: NaiveDateTime, t
     // Both read the database: not when it is stuck, each would wait for it once more.
     if written {
         shared.check_reminders();
+        shared.tell_sorted();
         shared.notify();
     }
 }

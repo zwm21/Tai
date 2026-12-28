@@ -13,7 +13,7 @@ import Btn from "./Btn.vue";
 import IcoBtn from "./IcoBtn.vue";
 import Names from "./Names.vue";
 
-const props = defineProps<{ name: string; text: string; placeholder: string; /** Websites: an address is kept as its domain. */ urls?: boolean; /** No 导入 and 导出. */ fixed?: boolean }>();
+const props = defineProps<{ name: string; text: string; placeholder: string; /** Websites: an address is kept as its domain. */ urls?: boolean }>();
 const list = defineModel<string[]>({ required: true });
 const draft = ref("");
 const error = ref("");
@@ -68,7 +68,7 @@ const more = (e: MouseEvent) =>
   <div class="o-texts">
     <div class="hd">
       <span>{{ text }}</span>
-      <IcoBtn v-if="!fixed" icon="More" class="mo" :aria-label="t('common.more')" @click="more" />
+      <IcoBtn icon="More" class="mo" :aria-label="t('common.more')" @click="more" />
     </div>
     <div class="ad">
       <Box v-model="draft" class="in" :placeholder="placeholder" :error="error" @enter="add" />

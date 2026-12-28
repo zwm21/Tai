@@ -215,6 +215,7 @@ fn reads(db: &Db) -> BTreeMap<String, Value> {
         put("focus_blocks", json(db.focus_blocks(a, b).unwrap()));
         put("category_apps", json(db.category_apps(a, b, 3).unwrap()));
         put("app_hour_cells", json(db.app_hour_cells(a, b).unwrap()));
+        put("app_cat_cells", json(db.app_cat_cells(a, b).unwrap()));
         put("site_app_usage", json(db.site_app_usage(a, b).unwrap()));
         put("window_usage", json(db.window_usage(a, b).unwrap()));
         put("background_days", json(db.background_days(a, b, &filter).unwrap()));
@@ -721,6 +722,14 @@ fn from_the_settings() {
         assert_eq!(day_start(), 6);
         shared(0);
         assert_eq!(day_start(), 0);
+        // in 1.x 风格 it starts at midnight
+        let s = shared(5);
+        let mut c = s.config.read().clone();
+        for (mode, hour) in [("simple", 0), ("full", 5), ("", 5), ("simple", 0)] {
+            c.general.ui_mode = mode.into();
+            s.set_config(c.clone());
+            assert_eq!((day_start(), s.config.read().behavior.day_start_hour), (hour, 5), "{mode}");
+        }
     });
 }
 

@@ -7,6 +7,8 @@ import type { MenuItem } from "./ui";
 
 /** The app to merge away while the dialog is open. */
 export const mergeReq = ref<App | null>(null);
+/** Goes up when two apps were merged. */
+export const mergeGen = ref(0);
 export const mergeItem = (a: App): MenuItem => ({ label: t("menu.merge"), icon: "transfer", run: () => (mergeReq.value = a) });
 
 const plain = (s: string | null | undefined) =>

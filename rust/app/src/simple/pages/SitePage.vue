@@ -2,13 +2,12 @@
 // 网站 (Views/WebSiteDetailPage): what it is, its time in a period, and the pages that were open.
 import { computed, ref, shallowRef, watch } from "vue";
 import { t, tn } from "../../i18n";
-import SortedBy from "../../components/SortedBy.vue";
 import { api, type PageVisit, type WebSite } from "../../lib/api";
 import { fail } from "../../lib/store";
 import { addDays, parseYmd, sameDay, today, ymd } from "../../lib/time";
 import { copyText } from "../../lib/ui";
 import { catsOf, latest, onOutside, own, siteRow, type Series } from "../data";
-import { categoryItems, editAlias, setIgnored } from "../menus";
+import { categoryItem, editAlias, setIgnored } from "../menus";
 import { ask, done, openMenu } from "../msg";
 import { onF5 } from "../page";
 import { usePeriod } from "../period";
@@ -90,7 +89,7 @@ function menu(e: MouseEvent) {
     { label: t("simple.menu.openSite"), run: run(() => api.openUrl(s.domain)) },
     { label: t("set.srv.refresh"), run: () => void load() },
     "-",
-    { label: t("simple.menu.category"), sub: categoryItems("site", s.categoryId, s.iconFile, setCat) },
+    categoryItem("site", s.categoryId, setCat),
     { label: t("simple.menu.alias"), run: run(async () => (await editAlias(siteRow(s))) && (site.value = { ...s })) },
     "-",
     {
@@ -138,7 +137,6 @@ function when(v: PageVisit) {
             <div class="g"><span :title="t('simple.site.domain')">{{ site.domain }}</span></div>
           </template>
           <Pick v-if="hasCat" class="cat" pad="0 10px" :height="30" :options="cats" :model-value="site.categoryId" :title="t('remind.kind.siteCategory')" :label="t('remind.kind.siteCategory')" @pick="setCat" />
-          <SortedBy kind="site" :id="site.id" :category="site.categoryId" />
         </div>
       </div>
       <Tabs v-model="period.at.tab" class="tabs" :width="180" :items="[t('simple.by.day'), t('simple.by.week'), t('simple.by.month'), t('simple.by.year')]" />

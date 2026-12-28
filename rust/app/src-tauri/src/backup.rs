@@ -64,6 +64,12 @@ impl Job {
         }
     }
 
+    /// 1.x 风格 has no automatic backup: end the thread of [`start`], and the backup it is at.
+    pub fn rest(&self) {
+        *self.poke.lock() = None;
+        self.stop();
+    }
+
     /// The backup settings were changed: check now, and forget how often it failed.
     pub fn poke(&self) {
         if let Some(tx) = self.poke.lock().as_ref() {
@@ -173,15 +179,22 @@ fn run(app: &AppHandle, how: &str) -> Option<Result<Done, BackupError>> {
 
 fn is_due(app: &AppHandle) -> bool {
     let st = app.state::<AppState>();
-    let cfg = st.shared.config.read().backup.clone();
+    let cfg = st.shared.active.read().backup.clone();
     let state = st.backup.state.lock();
     backup::is_due(&cfg, &state, Local::now().naive_local())
 }
 
-/// Make the due backups for as long as Tai runs.
+/// Make the due backups until Tai closes or [`Job::rest`]. Nothing in 1.x 风格, or when it is at it already.
 pub fn start(app: AppHandle) {
     let (tx, rx) = channel();
-    *app.state::<AppState>().backup.poke.lock() = Some(tx);
+    {
+        let st = app.state::<AppState>();
+        let mut poke = st.backup.poke.lock();
+        if poke.is_some() || st.shared.active.read().general.is_simple() {
+            return;
+        }
+        *poke = Some(tx);
+    }
     let _ = std::thread::Builder::new().name("tai-backup".into()).spawn(move || {
         let mut wait = START_DELAY;
         let mut fails = 0;

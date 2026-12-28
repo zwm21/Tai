@@ -23,6 +23,7 @@
  *   highlightRow?: number | null      row label in foreground + bold (e.g. today)
  *   height?: number | string          default "100%"
  *   emptyText?: string
+ *   valueLabel?: string           tooltip name of the value row (default "时长")
  * Emits: hover({ row, col, value, event } | null)   pick({ row, col, value, event })   (click a cell)
  */
 import { computed, ref } from "vue";
@@ -57,6 +58,7 @@ const props = withDefaults(
     highlightRow?: number | null;
     height?: number | string;
     emptyText?: string;
+    valueLabel?: string;
   }>(),
   {
     color: "var(--primary)",
@@ -105,7 +107,7 @@ function onMove(ev: MouseEvent, r: number, c: number) {
     hov.value = [r, c];
     emit("hover", { row: r, col: c, value: v, event: ev });
   }
-  if (props.tooltip) showTip(ev, tip(tipTitle(`${props.rowTitles?.[r] ?? props.rows[r]} · ${colText(c)}`), tipRow(ramp.value[Math.max(1, level.value(v))], t("common.duration"), v > 0 ? fmt(v) : t("chart.noneDay"))));
+  if (props.tooltip) showTip(ev, tip(tipTitle(`${props.rowTitles?.[r] ?? props.rows[r]} · ${colText(c)}`), tipRow(ramp.value[Math.max(1, level.value(v))], props.valueLabel ?? t("common.duration"), v > 0 ? fmt(v) : t("chart.noneDay"))));
 }
 function onLeave() {
   hov.value = null;

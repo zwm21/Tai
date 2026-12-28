@@ -19,6 +19,7 @@
  *   gap?: number                                px (default 2)
  *   height?: number | string                    default "100%"
  *   emptyText?: string
+ *   valueLabel?: string           tooltip name of the value row (default "时长")
  * Slots: footer-left  text left of the legend (e.g. "共 312 天有记录")
  * Emits: hover({ date, value, event } | null)   pick({ date, value, event })
  */
@@ -50,11 +51,16 @@ const props = withDefaults(
     legend?: boolean;
     dayLabels?: boolean;
     maxCell?: number;
+    /** Values the colour steps are taken from (default: the days shown). */
+    levels?: number[];
+    /** `end` has an outline (default true). */
+    markEnd?: boolean;
     gap?: number;
     height?: number | string;
     emptyText?: string;
+    valueLabel?: string;
   }>(),
-  { weeks: 53, color: "var(--primary)", legend: true, dayLabels: true, maxCell: 16, gap: 2, height: "100%" },
+  { weeks: 53, color: "var(--primary)", legend: true, dayLabels: true, maxCell: 16, gap: 2, height: "100%", markEnd: true },
 );
 const emit = defineEmits<{ hover: [e: CalendarEvent | null]; pick: [e: CalendarEvent] }>();
 
@@ -100,7 +106,7 @@ const columns = computed(() => {
   }
   return out;
 });
-const level = computed(() => quantileLevels(columns.value.flat().filter((c) => !c.future).map((c) => c.value)));
+const level = computed(() => quantileLevels(props.levels ?? columns.value.flat().filter((c) => !c.future).map((c) => c.value)));
 const empty = computed(() => !columns.value.some((c) => c.some((x) => x.value > 0)));
 const total = computed(() => columns.value.flat().reduce((a, c) => a + c.value, 0));
 const activeDays = computed(() => columns.value.flat().filter((c) => c.value > 0).length);
@@ -149,7 +155,7 @@ function onMove(ev: MouseEvent, c: { date: string; value: number; future: boolea
     hov.value = c.date;
     emit("hover", { date: c.date, value: c.value, event: ev });
   }
-  showTip(ev, tip(tipTitle(dateTitle(c.date)), tipRow(ramp.value[Math.max(1, level.value(c.value))], t("common.duration"), c.value > 0 ? fmt(c.value) : t("chart.noneDay"))));
+  showTip(ev, tip(tipTitle(dateTitle(c.date)), tipRow(ramp.value[Math.max(1, level.value(c.value))], props.valueLabel ?? t("common.duration"), c.value > 0 ? fmt(c.value) : t("chart.noneDay"))));
 }
 function onLeave() {
   if (hov.value != null) emit("hover", null);
@@ -176,7 +182,7 @@ defineExpose({ total, activeDays });
                 v-for="c in col"
                 :key="c.date"
                 class="ch-c"
-                :class="{ fut: c.future, today: c.date === endStr, on: hov === c.date }"
+                :class="{ fut: c.future, today: markEnd && c.date === endStr, on: hov === c.date }"
                 :style="c.future ? undefined : { background: ramp[level(c.value)] }"
                 @mousemove="onMove($event, c)"
                 @click="!c.future && emit('pick', { date: c.date, value: c.value, event: $event })"

@@ -280,6 +280,7 @@ impl Shared {
             return;
         }
         self.check_reminders();
+        self.tell_sorted();
         // After the pages, whose rows they go to.
         for (url, icon) in icons {
             crate::webserver::want_icon(self, &url, &icon);

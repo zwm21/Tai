@@ -29,7 +29,8 @@ import { hourRange, tip, tipAppRow, tipTitle, type CalloutContent } from "../lib
 import { iconColor, itemColor } from "../lib/iconColor";
 import PeriodNav from "../components/PeriodNav.vue";
 import Icon from "../components/Icon.vue";
-import { Skeleton } from "../components/ui";
+import { IconButton, Skeleton } from "../components/ui";
+import { openDialogs } from "../components/ui/dialogs";
 import { TreemapChart, type TreemapItem } from "../components/charts";
 import { REST_ID } from "../components/charts/TreemapChart.vue";
 import HourPopover from "../components/overview/HourPopover.vue";
@@ -50,6 +51,12 @@ import AppRank, { rankNeed, rankNeedMax, type RankRow } from "../components/over
 import AppLanes, { lanesNeed, type Lane } from "../components/overview/AppLanes.vue";
 import ShrinkStack from "../components/overview/ShrinkStack.vue";
 import { useSize } from "../components/overview/useSize";
+import { askEdit, BLOCKS, isBlock, useBoard, type BlockId } from "../components/overview/board";
+import BoardFrames from "../components/overview/BoardFrames.vue";
+import BoardPanel from "../components/overview/BoardPanel.vue";
+import { autoTitle, forget, goOn } from "../components/overview/recipe";
+import RecipeCard from "../components/overview/RecipeCard.vue";
+import { openMenu } from "../lib/ui";
 import HeatCard from "../components/overview/HeatCard.vue";
 import CardRange from "../components/overview/CardRange.vue";
 import SiteHourPopover from "../components/web/HourPopover.vue";
@@ -116,7 +123,11 @@ const layout = computed(() => (vw.value >= 1600 ? "wide" : vw.value >= 1360 ? "b
  *  看看如何动态调解", §9.8.8): mid = clamp(even third, need, inner − 2 gaps − TOP_MIN − BOT_MIN), where `inner` has no timeline in it */
 const heatNeed = ref(0);
 const ovEl = ref<HTMLElement>();
-const { h: ovH } = useSize(ovEl);
+const { w: ovW, h: ovH } = useSize(ovEl);
+const scrEl = ref<HTMLElement>();
+const { h: scrH } = useSize(scrEl);
+const rowEl = ref<HTMLElement>();
+const { w: rowW } = useSize(rowEl);
 const ROW_GAP = 8;
 /** height of the timeline */
 const lineH = computed(() => (vh.value <= 800 ? 74 : 84));
@@ -140,7 +151,45 @@ const rowsStyle = computed(() => {
   const top = Math.max(TOP_MIN, rest - bot);
   return { gridTemplateRows: `minmax(0, ${top}fr) minmax(0, ${mid}fr) minmax(0, ${rest - top}fr) ${line}` };
 });
-const compact = computed(() => vw.value < 1200 || (vh.value - 44 - 24 - 3 * ROW_GAP - lineH.value) / 3 < 225);
+// ------------------------------------------------------------------ the user's own arrangement (components/overview/board.ts)
+const names = computed<Record<BlockId, string>>(() => ({
+  a: tx("ov.screen.title"), i: tx("ov.insights"), b: tx("nav.categories"), e: tx("ov.heat.title"), f: tx("common.sites"), d: tx("ov.rank.title"), n: tx("ov.trend.title"), t: tx("ov.line.title"),
+}));
+const cardName = (id: string): string => {
+  const own = board.recipeOf(id);
+  return isBlock(id) ? names.value[id] : own ? own.title || autoTitle(own) : "";
+};
+const board = useBoard({ root: rowEl, board: ovEl, scroller: scrEl, w: ovW, fullW: computed(() => Math.min(1920, rowW.value)), h: scrH, name: cardName });
+const { panel, on: free } = board;
+const place = (id: string) => ({ "data-card": id, style: board.at(id), inert: panel.value ? true : undefined });
+if (askEdit.value) {
+  askEdit.value = false;
+  panel.value = "add";
+}
+/** A card is moved by its title. */
+function grab(e: PointerEvent) {
+  const el = e.target as HTMLElement;
+  const id = el.closest<HTMLElement>("[data-card]")?.dataset.card;
+  if (id && el.closest(".bc-h") && !el.closest("button, a, input, [role=radio]")) board.move(e, id);
+}
+function boardMenu(e: MouseEvent) {
+  const at = document.elementsFromPoint(e.clientX, e.clientY).map((x) => (x as HTMLElement).dataset);
+  const id = at.map((x) => x?.card ?? x?.frame).find(Boolean);
+  // the default cards have menus of their own for apps and websites
+  if (e.defaultPrevented && (!id || isBlock(id))) return;
+  e.preventDefault();
+  const own = id && board.recipeOf(id);
+  openMenu(e, [
+    ...(id && own ? [{ label: tx("common.edit"), icon: "edit", run: () => (panel.value = { id }) }, { label: tx("common.copy"), icon: "copy", run: () => void board.copy(id) }] : []),
+    ...(id ? [{ label: tx("common.delete"), icon: "trash", run: () => board.del(id) }, "-" as const] : []),
+    { label: tx("bd.add"), icon: "plus", run: () => (panel.value = "add") },
+    ...(board.custom.value ? [{ label: tx("ov.edit.reset"), icon: "restore", run: board.reset }] : []),
+  ]);
+}
+const onEsc = (e: KeyboardEvent) => e.key === "Escape" && !e.defaultPrevented && !openDialogs.length && !board.held.value && (panel.value = null);
+onMounted(() => window.addEventListener("keydown", onEsc));
+onBeforeUnmount(() => window.removeEventListener("keydown", onEsc));
+const compact = computed(() => vw.value < 1200 || (free.value ? 28 * board.u.value - 8 : (vh.value - 44 - 24 - 3 * ROW_GAP - lineH.value) / 3) < 225);
 
 // ------------------------------------------------------------------ data
 const r = ref(curRange());
@@ -149,6 +198,10 @@ const extra = ref<InsightExtra | null>(null);
 /** 分类 card: usual per category (§9.4.4); null while loading */
 const catNorm = ref<CatNorm | null>(null);
 const loaded = ref(false);
+/** The cards there are; the data on the page is for those in `got`. */
+const shown = computed(() => BLOCKS.filter(board.isShown).join(""));
+const got = ref("");
+const has = (id: BlockId) => loaded.value && got.value.includes(id);
 const dim = ref(false);
 const iconTick = ref(0);
 /** A 屏幕时间 range: "p" = the period itself (today / this week), else a rolling window ending refDay */
@@ -163,15 +216,20 @@ interface ASpan { unit: CatUnit; s: string; e: string; key: string }
 const aCats = shallowRef<(ASpan & { buckets: CategoryBucket[] }) | null>(null);
 const catsOf = async (q: ASpan) => ({ ...q, buckets: await api.categorySeries(q.unit === "hour" ? "hour" : "day", q.s, q.e) });
 let ticket = 0;
+/** The cards the newest load is for. */
+let wanted = "";
 async function load(silent = false) {
   const s = ++ticket;
   const rr = curRange();
+  const want = shown.value;
+  wanted = want;
+  goOn(rr.today);
   let t: ReturnType<typeof setTimeout> | undefined;
   if (!silent) t = setTimeout(() => s === ticket && (dim.value = true), 150);
   try {
     const [d, bars] = await Promise.all([
-      loadBento(rr, webEnabled.value),
-      catsOf(aSpanOf(rr)).catch((e) => (s === ticket && fail(e), null)),
+      loadBento(rr, webEnabled.value, new Set(want) as Set<BlockId>),
+      want.includes("a") && catsOf(aSpanOf(rr)).catch((e) => (s === ticket && fail(e), null)),
     ]);
     if (s !== ticket) return;
     if (rr.mode !== r.value.mode || rr.anchor !== r.value.anchor) {
@@ -180,15 +238,19 @@ async function load(silent = false) {
     }
     r.value = rr;
     data.value = d;
-    if (bars?.key === aSpan.value.key) aCats.value = bars;
+    got.value = want;
+    if (bars && bars.key === aSpan.value.key) aCats.value = bars;
     else syncBars();
     loaded.value = true;
     resolveIcons(d);
-    loadCatNorm(rr, d).then((n) => s === ticket && (catNorm.value = n), () => s === ticket && (catNorm.value = { cut: new Map(), full: new Map(), n: 0 }));
+    if (want.includes("b")) loadCatNorm(rr, d).then((n) => s === ticket && (catNorm.value = n), () => s === ticket && (catNorm.value = { cut: new Map(), full: new Map(), n: 0 }));
+    if (!want.includes("i")) return;
     const x = await loadInsightExtra(rr, d, webEnabled.value);
     if (s === ticket) extra.value = x;
   } catch (e) {
-    if (s === ticket) fail(e);
+    if (s !== ticket) return;
+    wanted = got.value;
+    fail(e);
   } finally {
     clearTimeout(t);
     if (s === ticket) dim.value = false;
@@ -214,12 +276,15 @@ watch(
   { immediate: true },
 );
 watch(webEnabled, () => load(true));
+// a card is back
+watch(shown, (now) => [...now].some((x) => !wanted.includes(x)) && load(true));
 watch(
   () => state.tick,
   () => r.value.live && load(true),
 );
 function reload() {
   clearCaches();
+  forget();
   load(true);
 }
 // Records deleted or moved by something that does not reload this page itself (撤销 clicked after coming here)
@@ -375,7 +440,7 @@ const aStats = computed(() => {
   };
 });
 const aDelta = computed(() => {
-  if (!loaded.value) return null;
+  if (!has("a")) return null;
   const s = aStats.value;
   if (hourlyA.value || aRange.value === "p") return deltaOf(s.total, s.prev, tx("cmp.total", { ref: cap(words.value.prev), dur: durShort(s.prev) }));
   return deltaOf(s.avg, s.prevAvg, tn("ov.screen.prevAvg", screen.value.days.length, { dur: durShort(s.prevAvg) }));
@@ -398,7 +463,7 @@ let asked = "";
 /** The bars of the range just picked on the card (a page range brings its own, see `load`). */
 async function syncBars() {
   const q = aSpan.value;
-  if (aCats.value?.key === q.key || asked === q.key) return;
+  if (aCats.value?.key === q.key || asked === q.key || !shown.value.includes("a")) return;
   asked = q.key;
   let got: typeof aCats.value = { ...q, buckets: [] };
   try {
@@ -459,7 +524,7 @@ const insLimit = ref(0);
 const insight = computed<InsightResult | null>(() => {
   const x = extra.value;
   const b = d.value;
-  if (!x || !b || !insLimit.value) return null;
+  if (!x || !b || !insLimit.value || !got.value.includes("i")) return null;
   return buildInsights({ r: r.value, b, x, now: usageNow(), webEnabled: webEnabled.value }, insLimit.value);
 });
 watch(insight, (v) => v && r.value.live && markShown(v.groups.flatMap((g) => g.rows), r.value.today));
@@ -639,6 +704,8 @@ const siteItems = computed<TreemapItem[]>(() => {
 });
 /** F has something to show: it gets the room of two rows */
 const sitesTall = computed(() => webEnabled.value && (!d.value || siteItems.value.length > 0));
+// the borders of the default cards move without a new size of the page
+watch([rowsStyle, layout, sitesTall], () => requestAnimationFrame(() => requestAnimationFrame(board.measure)), { flush: "post" });
 const siteById = computed(() => new Map((web.value?.sites ?? []).map((s) => [s.site.id, s.site])));
 const siteFoot = computed(() => {
   const sites = web.value?.sites ?? [];
@@ -755,6 +822,7 @@ function openHour(date: string, hour: number, popAnchor: PopAnchor = null) {
 <template>
   <div class="ov-root" @pointerdown.capture="trackPointer">
     <Teleport to="#tb-title" defer>
+      <IconButton v-if="vw >= 960" icon="grid" size="sm" :active="!!panel" :title="tx('ov.edit')" @click="panel = panel ? null : 'add'" />
       <span class="tb-t" :title="topTitle">{{ topTitle }}</span>
       <span v-if="emptyLive" class="tb-hint">{{ tx("ov.few") }} · <button type="button" class="link" @click="goYesterday">{{ tx("ov.seeYesterday") }}</button></span>
     </Teleport>
@@ -762,23 +830,25 @@ function openHour(date: string, hour: number, popAnchor: PopAnchor = null) {
       <PeriodNav v-model:period="period" v-model:anchor="anchor" v-model:end="endD" :periods="PERIODS" hotkeys size="sm" />
     </Teleport>
 
-    <div ref="ovEl" class="ov" :class="[layout, { dim, compact, flat: !sitesTall }]" :style="rowsStyle">
+    <div ref="rowEl" class="ov-main">
+    <div ref="scrEl" class="scr" :class="{ free: free || panel }">
+    <div ref="ovEl" class="ov" :class="[layout, { dim, compact, free, editing: !!panel, held: !!board.held.value, flat: !sitesTall }]" :style="[free ? { height: `${board.height.value}px` } : rowsStyle, { minWidth: panel ? `${board.least.value}px` : '' }]" @contextmenu="boardMenu" @pointerenter="board.measure" @pointerdown="grab">
       <!-- A · 屏幕时间 -->
-      <BCard class="ca" :title="tx('ov.screen.title')" :description="loaded ? aDesc : ''">
+      <BCard v-if="board.isShown('a')" v-bind="place('a')" class="ca" :title="tx('ov.screen.title')" :description="has('a') ? aDesc : ''">
         <template #meta>
-          <span class="tot tnum">{{ loaded ? durShort(aStats.total) : "—" }}</span>
+          <span class="tot tnum">{{ has("a") ? durShort(aStats.total) : "—" }}</span>
           <DeltaBadge v-if="aDelta" v-bind="aDelta" />
-          <span v-if="loaded && !hourlyA && aStats.avg > 0" class="avg tnum" :title="tx('ov.screen.recorded', { n: aStats.rec, all: aStats.n })">{{ tx("apps.avg", { dur: durShort(aStats.avg) }) }}</span>
+          <span v-if="has('a') && !hourlyA && aStats.avg > 0" class="avg tnum" :title="tx('ov.screen.recorded', { n: aStats.rec, all: aStats.n })">{{ tx("apps.avg", { dur: durShort(aStats.avg) }) }}</span>
         </template>
         <template #right>
           <CardRange :options="aShownOptions" :value="aKey" :custom="aRange === 'custom' ? aCustom : null" @pick="pickA" @custom="pickACustom" />
         </template>
-        <template v-if="loaded && aBars?.layers.length" #footer>
+        <template v-if="has('a') && aBars?.layers.length" #footer>
           <span class="lgs">
             <span v-for="l in aBars.layers" :key="l.id" class="lg" :title="`${l.name} ${durShort(l.total)}`"><i :style="{ background: l.color }" /><span class="truncate">{{ l.name }}</span></span>
           </span>
         </template>
-        <Skeleton v-if="!loaded || !aBars" height="100%" :radius="6" />
+        <Skeleton v-if="!has('a') || !aBars" height="100%" :radius="6" />
         <Fill v-else v-slot="{ h }">
           <ScreenChart
             :class="{ old: aCats?.key !== aSpan.key }"
@@ -798,7 +868,7 @@ function openHour(date: string, hour: number, popAnchor: PopAnchor = null) {
       </BCard>
 
       <!-- I · 洞察 -->
-      <BCard class="ci" :title="tx('ov.insights')">
+      <BCard v-if="board.isShown('i')" v-bind="place('i')" class="ci" :title="tx('ov.insights')">
         <template #right>
           <span class="ins-basis">{{ insight?.basis ?? "" }}</span>
         </template>
@@ -806,11 +876,11 @@ function openHour(date: string, hour: number, popAnchor: PopAnchor = null) {
       </BCard>
 
       <!-- B · 分类 -->
-      <BCard class="cb" :title="tx('nav.categories')">
+      <BCard v-if="board.isShown('b')" v-bind="place('b')" class="cb" :title="tx('nav.categories')">
         <template #right>
-          <span v-if="loaded" class="ins-basis">{{ catNote }}</span>
+          <span v-if="has('b')" class="ins-basis">{{ catNote }}</span>
         </template>
-        <Skeleton v-if="!loaded" height="100%" :radius="6" />
+        <Skeleton v-if="!has('b')" height="100%" :radius="6" />
         <CategoryStrip
           v-else
           :cats="d?.catTotals ?? []"
@@ -830,14 +900,14 @@ function openHour(date: string, hour: number, popAnchor: PopAnchor = null) {
       </BCard>
 
       <!-- E · 时段热力 -->
-      <HeatCard class="ce" :r="r" :page-period="period" :web-enabled="webEnabled" :tick="state.tick" @hour="onHeatHour" @open="(to: string) => router.push(to)" @menu="onHeatMenu" @need="(v: number) => (heatNeed = v)" />
+      <HeatCard v-if="board.isShown('e')" v-bind="place('e')" class="ce" :roomy="free" :r="r" :page-period="period" :web-enabled="webEnabled" :tick="state.tick" @hour="onHeatHour" @open="(to: string) => router.push(to)" @menu="onHeatMenu" @need="(v: number) => (heatNeed = v)" />
 
       <!-- F · 网站 -->
-      <BCard class="cf" :title="tx('common.sites')" :description="siteDesc" :foot="siteFoot.foot" :foot-sub="siteFoot.sub">
+      <BCard v-if="board.isShown('f')" v-bind="place('f')" class="cf" :title="tx('common.sites')" :description="siteDesc" :foot="siteFoot.foot" :foot-sub="siteFoot.sub">
         <template v-if="webEnabled" #right>
           <button type="button" class="more" @click="router.push(`/apps?tab=sites&${periodLink}`)">{{ tx("common.all") }}<Icon name="right" :size="11" /></button>
         </template>
-        <Skeleton v-if="!loaded" height="100%" :radius="6" />
+        <Skeleton v-if="!has('f')" height="100%" :radius="6" />
         <div v-else-if="!webEnabled" class="none">{{ tx("ov.sites.turnOn") }}</div>
         <Fill v-else v-slot="{ h }">
           <TreemapChart :items="siteItems" :height="h" :min-label-area="3584" :rest-label="(n: number) => tn('ov.sites.others', n)" :empty-text="tx('ov.sites.none')" @select="openSite" @menu="siteIdMenu" />
@@ -845,14 +915,14 @@ function openHour(date: string, hour: number, popAnchor: PopAnchor = null) {
       </BCard>
 
       <!-- D · 应用排行 (+ 什么时候用的 when the list is short, §9.6) -->
-      <ShrinkStack class="cd" :need="loaded && rankShown ? rankNeed(rankShown) : null" :need-max="rankNeedMax(rankShown)" :comp-need="lanesNeed(lanes.length)" :on="loaded && lanes.length >= 2">
+      <ShrinkStack v-if="board.isShown('d')" v-bind="place('d')" class="cd" :need="has('d') && rankShown ? rankNeed(rankShown) : null" :need-max="rankNeedMax(rankShown)" :comp-need="lanesNeed(lanes.length)" :on="has('d') && lanes.length >= 2">
         <BCard :title="tx('ov.rank.title')" :description="tx('ov.rank.desc', { ref: prevWord })">
           <template #right>
             <button type="button" class="more" @click="router.push(`/apps?tab=apps&${periodLink}`)">{{ tx("common.all") }}<Icon name="right" :size="11" /></button>
           </template>
-          <Skeleton v-if="!loaded" height="100%" :radius="6" />
+          <Skeleton v-if="!has('d')" height="100%" :radius="6" />
           <Fill v-else>
-            <AppRank :rows="rankRows" :total="total" :prev-label="prevLabel" :app-count="appCount" :show-delta="vw >= 1200" :empty-text="noneText" @select="openAppId" @menu="appIdMenu" />
+            <AppRank :roomy="free" :rows="rankRows" :total="total" :prev-label="prevLabel" :app-count="appCount" :show-delta="vw >= 1200" :empty-text="noneText" @select="openAppId" @menu="appIdMenu" />
           </Fill>
         </BCard>
         <template #companion>
@@ -863,15 +933,22 @@ function openHour(date: string, hour: number, popAnchor: PopAnchor = null) {
       </ShrinkStack>
 
       <!-- N · 应用走势 · 近 8 周 -->
-      <BCard class="cn" :title="tx(isRange ? 'ov.trend.title' : 'ov.trend.title8')" :description="bumpDesc" :foot="bump.mover" :foot-sub="bump.mover ? tx('ov.trend.mover') : ''">
-        <Skeleton v-if="!loaded" height="100%" :radius="6" />
+      <BCard v-if="board.isShown('n')" v-bind="place('n')" class="cn" :title="tx(isRange ? 'ov.trend.title' : 'ov.trend.title8')" :description="bumpDesc" :foot="bump.mover" :foot-sub="bump.mover ? tx('ov.trend.mover') : ''">
+        <Skeleton v-if="!has('n')" height="100%" :radius="6" />
         <Fill v-else>
           <AppBump :lanes="bump.lanes" :windows="bump.windows" :ticks="bump.ticks" :live="bump.live" @select="openAppId" />
         </Fill>
       </BCard>
 
       <!-- T · 时间线 -->
-      <TimelineCard class="ct" :r="r" :color="colorOfApp" />
+      <TimelineCard v-if="board.isShown('t')" v-bind="place('t')" class="ct" :r="r" :color="colorOfApp" />
+
+      <RecipeCard v-for="c in board.cards.value" :key="c.id" v-bind="place(c.id)" :recipe="c.recipe" :page="r" @open="(to: string) => router.push(to)" @change="(x) => board.edit(c.id, x)" />
+
+      <BoardFrames :board="board" :name="cardName" />
+    </div>
+    </div>
+    <BoardPanel v-if="panel" :board="board" :page="r" :web="webEnabled" :name="cardName" />
     </div>
 
     <HourPopover v-model:open="pop.open" :date="pop.date || r.anchor" :hour="pop.hour" :x="pop.x" :y="pop.y" :anchor="pop.anchor" @menu="onAppMenu" />
@@ -881,6 +958,8 @@ function openHour(date: string, hour: number, popAnchor: PopAnchor = null) {
 
 <style scoped>
 .ov-root {
+  display: flex;
+  flex-direction: column;
   height: 100%;
   min-height: 0;
   background: var(--background);
@@ -931,6 +1010,40 @@ function openHour(date: string, hour: number, popAnchor: PopAnchor = null) {
     "f f f f f e e e e d d d"
     "n n n n n n n n n d d d"
     "t t t t t t t t t t t t";
+}
+/* built by the user: placed by board.ts, may be higher than the window */
+.ov-main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.scr {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.ov {
+  position: relative;
+}
+.ov :deep(.bc-h) {
+  cursor: grab;
+}
+.scr.free {
+  overflow: auto;
+}
+.ov.free {
+  display: block;
+  padding: 0;
+}
+.ov.free > [data-card] {
+  position: absolute;
+}
+.ov.free:not(.held) > [data-card] {
+  transition: left 0.16s, top 0.16s, width 0.16s, height 0.16s;
+}
+/* its place belongs to the controls of the frame */
+.ov.editing :deep(.bc-r) {
+  visibility: hidden;
 }
 .ov.dim {
   opacity: 0.55;

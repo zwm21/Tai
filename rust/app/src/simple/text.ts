@@ -1,7 +1,6 @@
 // How 1.x writes durations and dates (Core/Librarys/Time.cs): what is left over is cut off, not rounded.
 import { t } from "../i18n";
 import { compareNames, dateText, hourNum, onDay } from "../i18n/fmt";
-import { withDayStart } from "../lib/actions";
 import { today, ymd } from "../lib/time";
 
 /** 36分钟16秒, 1小时6分. With the same steps as 1.x, whose division by 60 now and then loses a second. */
@@ -30,11 +29,6 @@ export const dayOrToday = (d: Date) => (ymd(d) === ymd(today()) ? t("date.today"
 /** 2026年12月24日 09点. `h` is counted from the start of the day, see i18n/fmt.ts. */
 export const hourText = (day: string, h: number) =>
   t("simple.dateHour", { date: day, at: onDay(h, t("simple.hour", { h: String(hourNum(h)).padStart(2, "0") })) });
-/** A question about days: first when they start, if not at midnight. */
-export function askDays(q: string): string {
-  const a = withDayStart("");
-  return a ? t("common.sentences", { a, b: q }) : q;
-}
 /** Latin names come before Chinese ones, as .NET sorts them. */
 export function byName(a: string, b: string): number {
   let i = 0;

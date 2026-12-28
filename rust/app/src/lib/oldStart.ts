@@ -6,8 +6,7 @@ import { openDialogs } from "../components/ui/dialogs";
 import { t } from "../i18n";
 import { api } from "./api";
 import { legacyDialog } from "./legacy";
-import { modeOpen } from "./mode";
-import { untold } from "./notice";
+import { modeOpen, noticeDue } from "./mode";
 import { onScreen, state, toast, toastAction, undoToast } from "./store";
 
 const TOLD_KEY = "tai.oldStartTold";
@@ -30,11 +29,8 @@ export function watchOldStart() {
   void findOldStart();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const stop = watch(
-    () => {
-      const c = state.config;
-      // After the import dialog, which can turn it off itself, and after the notice about what is recorded.
-      return oldStart.value && !!c && !untold(c.Behavior).length && onScreen.value && !legacyDialog.busy && !modeOpen.value && !openDialogs.length && !undoToast.value;
-    },
+    // After the import dialog, which can turn it off itself, and after the notice about what is recorded.
+    () => oldStart.value && !!state.config && !noticeDue.value && onScreen.value && !legacyDialog.busy && !modeOpen.value && !openDialogs.length && !undoToast.value,
     (due) => {
       clearTimeout(timer);
       if (!due) return;

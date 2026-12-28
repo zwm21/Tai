@@ -448,6 +448,8 @@ impl Live {
 pub struct Sorting {
     /// Sort new apps and websites.
     pub is_enabled: bool,
+    /// Without a notification for each of them.
+    pub is_silent: bool,
     /// What was chosen last, see [`crate::sorter::Choice`].
     pub set: String,
     pub own: Vec<String>,
@@ -471,6 +473,10 @@ pub struct Config {
     pub backup: Backup,
     pub live: Live,
     pub sorting: Sorting,
+    /// The overview as the user has arranged it ([`crate::overview`]); null = as it comes. Whatever is in it, the rest of
+    /// the file stays readable.
+    #[serde(skip_serializing_if = "serde_json::Value::is_null")]
+    pub overview: serde_json::Value,
 }
 
 impl Config {
@@ -524,6 +530,11 @@ impl Config {
         Ok(())
     }
 
+    /// The arrangement of the overview for the log, without what is in it.
+    fn overview_text(&self) -> String {
+        crate::overview::own_cards(&self.overview).map_or("default".into(), |n| format!("arranged ({n} own cards)"))
+    }
+
     pub fn frequent_count(&self) -> usize {
         (self.general.index_page_frequent_use_num.max(0) + 1) as usize
     }
@@ -538,7 +549,7 @@ impl Config {
         let on = |v: bool| if v { "on" } else { "off" };
         let told = |v: bool, told: bool| if v && !told { "on (notice pending)" } else { on(v) };
         format!(
-            "web stats {}, sleep watch {} ({} min), whitelist {} ({} entries), url whitelist {} ({} entries), ignored apps {}, ignored urls {}, overlay apps {}, background apps {}, day starts at {}, office hours {}-{}, window titles {} ({} apps excluded), timeline {}, hide ignored in stats {}, links {} ({} active), reminders {} ({} on), auto backup {}, live strip {} (second line {}), desktop panel {}, live locked {}, sorting {}, autostart {}, tray icon {}, pages {}, language {}, zoom {}%, font {}, corners {}{}, update check {}, log level {}",
+            "web stats {}, sleep watch {} ({} min), whitelist {} ({} entries), url whitelist {} ({} entries), ignored apps {}, ignored urls {}, overlay apps {}, background apps {}, day starts at {}, office hours {}-{}, window titles {} ({} apps excluded), timeline {}, hide ignored in stats {}, links {} ({} active), reminders {} ({} on), auto backup {}, live strip {} (second line {}), desktop panel {}, live locked {}, sorting {}, autostart {}, tray icon {}, pages {}, overview {}, language {}, zoom {}%, font {}, corners {}{}, update check {}, log level {}",
             on(g.is_web_enabled),
             on(b.is_sleep_watch),
             b.away_ms() / 60_000,
@@ -569,7 +580,8 @@ impl Config {
             on(self.sorting.is_enabled),
             on(g.is_startatboot),
             on(g.show_tray_icon),
-            g.mode_kind(),
+            if g.is_simple() { "simple (functions of 2.x off)" } else { g.mode_kind() },
+            self.overview_text(),
             g.language_kind(),
             g.zoom_percent(),
             g.font_kind(),
@@ -578,6 +590,39 @@ impl Config {
             on(g.check_update_on_start),
             if g.log_level.is_empty() { "default" } else { g.log_level.as_str() },
         )
+    }
+
+    /// The settings in force. 1.x 风格 has the functions of Tai 1.x and no others: whatever came later is off there and
+    /// records nothing. Only what 1.x had is taken over, so a new setting is off there by itself (a new one in
+    /// [`General`], or one that is on by default, has to be named here). What the user has chosen stays in the file,
+    /// 完整 goes on with it.
+    pub fn active(&self) -> Config {
+        if !self.general.is_simple() {
+            return self.clone();
+        }
+        let (g, b) = (self.general.clone(), self.behavior.clone());
+        Config {
+            links: self.links.clone(),
+            general: General {
+                hide_ignored_in_stats: false,
+                check_update_on_start: false,
+                show_tray_icon: true,
+                ui_zoom: *UI_ZOOM_RANGE.start(),
+                font_family: String::new(),
+                ..g
+            },
+            behavior: Behavior {
+                is_sleep_watch: b.is_sleep_watch,
+                ignore_process_list: b.ignore_process_list,
+                ignore_url_list: b.ignore_url_list,
+                is_white_list: b.is_white_list,
+                process_white_list: b.process_white_list,
+                is_window_title_enabled: false,
+                is_timeline_enabled: false,
+                ..Default::default()
+            },
+            ..Default::default()
+        }
     }
 
     /// Take over what has a command of its own from the settings in use: `self` can be an older copy (the page's, or the
@@ -589,6 +634,7 @@ impl Config {
         self.general.check_update_on_start = now.general.check_update_on_start;
         self.live = now.live.clone();
         self.sorting = now.sorting.clone();
+        self.overview = now.overview.clone();
     }
 
     /// What changed from `old` to `self`, for the log: switches by value, lists by size only (never their contents).
@@ -619,6 +665,7 @@ impl Config {
         flag("desktop panel", old.live.panel, self.live.panel);
         flag("live locked", old.live.locked, self.live.locked);
         flag("sorting of new items", old.sorting.is_enabled, self.sorting.is_enabled);
+        flag("sorting without notifications", old.sorting.is_silent, self.sorting.is_silent);
         let mut list = |name: &str, a: &[String], b: &[String]| {
             if a != b {
                 out.push(format!("{name} {} -> {} entries", a.len(), b.len()));
@@ -645,6 +692,10 @@ impl Config {
         }
         if og.mode_kind() != ng.mode_kind() {
             out.push(format!("pages {} -> {}", og.mode_kind(), ng.mode_kind()));
+        }
+        let (oo, no) = (old.overview_text(), self.overview_text());
+        if oo != no {
+            out.push(format!("overview {oo} -> {no}"));
         }
         if og.language != ng.language {
             out.push(format!("language {} -> {}", og.language_kind(), ng.language_kind()));
@@ -694,6 +745,71 @@ fn backup_path(path: &Path) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 1.x 风格 has the functions of 1.x only; 完整, and nobody's choice yet, have all of them.
+    #[test]
+    fn functions_of_the_1x_style() {
+        let v = |s: &str| vec![s.to_string()];
+        let mut c = Config {
+            links: vec![Link { name: "a".into(), process_list: vec!["x".into(), "y".into()] }],
+            reminders: vec![Reminder { id: 1, target_id: 2, ..Default::default() }],
+            backup: Backup { is_enabled: true, folder: "D:\\b".into(), every_days: 7, keep_count: 3 },
+            live: Live { strip: true, screen_line: true, panel: true, locked: true },
+            sorting: Sorting { is_enabled: true, set: "simple".into(), ..Default::default() },
+            ..Default::default()
+        };
+        c.general = General { theme: 1, theme_color: "#ff0000".into(), is_web_enabled: true, start_page: 2, language: "en".into(), ..c.general };
+        c.general = General { check_update_on_start: true, show_tray_icon: false, ui_zoom: 125, font_family: "Arial".into(), ..c.general };
+        c.behavior = Behavior { ignore_process_list: v("i"), ignore_url_list: v("u"), is_white_list: true, process_white_list: v("w"), is_sleep_watch: false, ..c.behavior };
+        c.behavior = Behavior { is_url_white_list: true, url_white_list: v("a.com"), away_minutes: 30, overlay_process_list: v("o"), day_start_hour: 5, ..c.behavior };
+        c.behavior.background_apps = vec![BackgroundApp { process: "m".into(), when: "run".into() }];
+        assert!(c.behavior.mark_told());
+        for mode in ["", "full"] {
+            c.general.ui_mode = mode.into();
+            assert_eq!(c.active(), c);
+        }
+
+        c.general.ui_mode = UI_SIMPLE.into();
+        let a = c.active();
+        let (g, b) = (&a.general, &a.behavior);
+        assert_eq!((&a.links, g.theme, g.theme_color.as_str(), g.is_web_enabled, g.start_page, g.language.as_str()), (&c.links, 1, "#ff0000", true, 2, "en"));
+        assert_eq!((&b.ignore_process_list, &b.ignore_url_list, b.is_white_list, &b.process_white_list, b.is_sleep_watch), (&v("i"), &v("u"), true, &v("w"), false));
+        assert!(!b.records_titles() && !b.records_timeline() && b.background_apps.is_empty() && b.overlay_process_list.is_empty() && !b.is_url_white_list);
+        assert_eq!((b.away_ms(), b.day_start()), (300_000, 0));
+        assert!(a.reminders.is_empty() && !a.backup.is_enabled && a.live == Live::default() && a.sorting.for_new().is_none() && a.stats_filter().is_none());
+        assert_eq!((g.check_update_on_start, g.show_tray_icon, g.zoom_percent(), g.font_family.as_str()), (false, true, 100, ""));
+        assert!(c.summary().contains("pages simple (functions of 2.x off), "), "{}", c.summary());
+        assert_eq!(a.active(), a);
+    }
+
+    /// A new setting: is it off in 1.x 风格? Decide in [`Config::active`], test it above, and add it here.
+    #[test]
+    fn every_setting_is_known_to_the_1x_style() {
+        let v = serde_json::to_value(Config::default()).unwrap();
+        let keys = |v: &serde_json::Value| v.as_object().unwrap().keys().cloned().collect::<Vec<_>>().join(" ");
+        let sorted = |s: &str| {
+            let mut l: Vec<&str> = s.split_whitespace().collect();
+            l.sort_unstable();
+            l.join(" ")
+        };
+        assert_eq!(sorted(&keys(&v)), sorted("Links General Behavior Reminders Backup Live Sorting"));
+        assert_eq!(
+            sorted(&keys(&v["General"])),
+            sorted(
+                "IsStartatboot Theme ThemeColor ThemeSkin DarkThemeSkin IsSaveWindowSize WindowWidth WindowHeight IsWindowMaximized StartPage
+                 IsStartupShowMainWindow ShowTrayIcon IndexPageFrequentUseNum IndexPageMoreNum IsWebEnabled HideIgnoredInStats UiZoom FontFamily
+                 CheckUpdateOnStart CornerSize IsSquircle UiMode Language"
+            )
+        );
+        assert_eq!(
+            sorted(&keys(&v["Behavior"])),
+            sorted(
+                "IsSleepWatch IgnoreProcessList IgnoreURLList IsWhiteList ProcessWhiteList IsURLWhiteList URLWhiteList AwayMinutes OverlayProcessList
+                 IsWindowTitleEnabled TitleIgnoreProcessList IsTitleNoticeShown IsTimelineEnabled IsTimelineNoticeShown BackgroundApps DayStartHour
+                 WorkFrom WorkTo"
+            )
+        );
+    }
 
     #[test]
     fn reads_csharp_config() {
@@ -786,6 +902,7 @@ mod tests {
         now.sorting.is_enabled = true;
         let mut old = Config::default();
         old.general.theme = 1;
+        now.overview = serde_json::json!({ "cards": {}, "l": [] });
         old.keep_switches(&now);
         assert_eq!(old.general.theme, 1);
         old.general.theme = now.general.theme;
@@ -903,6 +1020,23 @@ mod tests {
         assert_eq!(serde_json::from_str::<Config>(&serde_json::to_string(&new).unwrap()).unwrap(), new);
         assert_eq!(new.switch_diff(&Config::default()), ["live strip off -> on", "desktop panel off -> on", "live locked off -> on"]);
         assert!(new.summary().contains("live strip on (second line app), desktop panel on, live locked on, sorting off, autostart"), "{}", new.summary());
+    }
+
+    #[test]
+    fn overview_of_the_user() {
+        let text = serde_json::to_string(&Config::default()).unwrap();
+        assert!(!text.contains("Overview"), "{text}");
+        let json = r#"{"General":{"Theme":1},"Overview":{"cards":{"c1":{"title":"SecretCard","data":[{"m":"app","cats":["SecretCat"]}]}},"l":[{"id":"c1","x":0}]}}"#;
+        let c: Config = serde_json::from_str(json).unwrap();
+        assert_eq!(serde_json::from_str::<Config>(&serde_json::to_string(&c).unwrap()).unwrap(), c);
+        assert!(c.summary().contains("overview arranged (1 own cards)") && !c.summary().contains("Secret"), "{}", c.summary());
+        assert!(Config::default().summary().contains("overview default"));
+        assert_eq!(c.switch_diff(&Config { general: c.general.clone(), ..Default::default() }), ["overview default -> arranged (1 own cards)"]);
+        // never the reason to lose the other settings
+        for bad in ["5", "[1]", "\"x\"", "{\"cards\":7}"] {
+            let c: Config = serde_json::from_str(&format!(r#"{{"General":{{"Theme":1}},"Overview":{bad}}}"#)).unwrap();
+            assert_eq!(c.general.theme, 1);
+        }
     }
 
     #[test]

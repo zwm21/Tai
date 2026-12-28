@@ -4,17 +4,16 @@ import { computed, ref, shallowRef, watch } from "vue";
 import { useRouter } from "vue-router";
 import { t } from "../../i18n";
 import { dateText } from "../../i18n/fmt";
-import SortedBy from "../../components/SortedBy.vue";
 import { api, type App } from "../../lib/api";
 import { fail, state } from "../../lib/store";
 import { rangeOf, today, ymd } from "../../lib/time";
 import { copyText } from "../../lib/ui";
 import { appRow, catsOf, latest, onOutside, own, type Series } from "../data";
-import { categoryItems, editAlias, openFolder, setIgnored, setWhite } from "../menus";
+import { categoryItem, editAlias, openFolder, setIgnored, setWhite } from "../menus";
 import { ask, done, openMenu, say, wrong } from "../msg";
 import { onF5 } from "../page";
 import { untilToday, usePeriod } from "../period";
-import { askDays, dur } from "../text";
+import { dur } from "../text";
 import Btn from "../ui/Btn.vue";
 import Columns from "../ui/Columns.vue";
 import DateRow from "../ui/DateRow.vue";
@@ -62,18 +61,18 @@ function loadChart() {
 }
 const month = ref(today());
 untilToday(month);
-const days = shallowRef<{ month: Date; by: Map<string, number>; sum: number; all: number; back: number; best: { day: string; secs: number } | null } | null>(null);
+const days = shallowRef<{ month: Date; by: Map<string, number>; sum: number; all: number; best: { day: string; secs: number } | null } | null>(null);
 async function loadMonth() {
   const m = month.value;
   const r = rangeOf("month", m);
   const [a, b] = [ymd(r.start), ymd(r.end)];
   await readMonth(
-    () => Promise.all([api.appSeries("day", a, b, id), api.appSeries("day", a, b), api.backgroundDays(a, b)]),
-    ([own, all, back]) => {
+    () => Promise.all([api.appSeries("day", a, b, id), api.appSeries("day", a, b)]),
+    ([own, all]) => {
       const sum = (l: { seconds: number }[]) => l.reduce((s, x) => s + x.seconds, 0);
       const used = own.filter((x) => x.seconds > 0);
       const top = used.reduce<(typeof used)[number] | null>((p, x) => (p && p.seconds >= x.seconds ? p : x), null);
-      days.value = { month: m, by: new Map(used.map((x) => [x.time.slice(0, 10), x.seconds])), sum: sum(own), all: sum(all), back: sum(back.days.filter((x) => x.id === id)), best: top && { day: top.time.slice(8, 10), secs: top.seconds } };
+      days.value = { month: m, by: new Map(used.map((x) => [x.time.slice(0, 10), x.seconds])), sum: sum(own), all: sum(all), best: top && { day: top.time.slice(8, 10), secs: top.seconds } };
     },
   );
 }
@@ -114,7 +113,7 @@ async function clearAll() {
 }
 async function clearMonth() {
   const m = month.value;
-  if (!(await ask(t("simple.clear.title"), askDays(t("simple.clear.month", { month: dateText("date.ym", m) }))))) return;
+  if (!(await ask(t("simple.clear.title"), t("simple.clear.month", { month: dateText("date.ym", m) })))) return;
   say(t("simple.clear.busy"), "info", "Accept");
   const r = rangeOf("month", m);
   await own(() => api.clearApp(id, { kind: "range", start: ymd(r.start), end: ymd(r.end) }));
@@ -131,7 +130,7 @@ function menu(e: MouseEvent) {
     "-",
     refresh,
     "-",
-    { label: t("simple.menu.category"), sub: categoryItems("app", a.categoryId, a.iconFile, setCat) },
+    categoryItem("app", a.categoryId, setCat),
     { label: t("simple.menu.alias"), run: run(async () => (await editAlias(appRow(a))) && (app.value = { ...a })) },
     "-",
     { label: t("simple.app.copyName"), run: run(() => copyText(a.name)) },
@@ -169,7 +168,6 @@ function menu(e: MouseEvent) {
           </template>
           <div class="g" :title="t('simple.app.file')">{{ app.file }}</div>
           <Pick v-if="hasCat" class="cat" pad="0 10px" :height="30" :options="cats" :model-value="app.categoryId" :title="t('nav.categories')" :label="t('nav.categories')" @pick="setCat" />
-          <SortedBy kind="app" :id="app.id" :category="app.categoryId" />
         </div>
         <div class="rt">
           <Btn v-if="!regex" class="bl" :width="120" :icon="ignored ? 'Remove' : 'StatusCircleBlock'" @click="block(!ignored)">{{ t(ignored ? "menu.unignore" : "menu.ignoreApp") }}</Btn>
@@ -196,7 +194,6 @@ function menu(e: MouseEvent) {
                 <div class="bx">
                   <div class="l1">{{ t("simple.month.sum") }} <b>{{ dur(days?.sum ?? 0) }}</b></div>
                   <div class="l2">{{ days?.best ? t("simple.month.longest", { d: days.best.day, dur: dur(days.best.secs) }) : t("common.noData") }}</div>
-                  <div v-if="days?.back" class="l2">{{ t("simple.month.back", { dur: dur(days.back) }) }}</div>
                   <Ico n="DateTimeMirrored" :size="30" />
                 </div>
                 <div class="bx b2">

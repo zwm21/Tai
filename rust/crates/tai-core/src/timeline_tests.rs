@@ -350,11 +350,26 @@ fn through_the_tracker() {
     go("05 09:11:02", None, 5);
     assert_eq!(rows(&db), ["a 05 09:00:00-09:10:02 600", "b 05 09:10:02-09:11:02 60"]);
     c.behavior.is_timeline_enabled = false;
-    shared.set_config(c);
+    shared.set_config(c.clone());
     go("05 10:00:00", Some("a"), 90);
     go("05 10:01:30", None, 1);
     assert_eq!(db.app_day_seconds(1, day(5)).unwrap(), 780);
     assert_eq!(rows(&db).len(), 2, "off: nothing new, and what is there stays");
+    // 1.x 风格 records the time and nothing else; 完整 goes on with it
+    c.behavior.is_timeline_enabled = true;
+    c.general.ui_mode = crate::config::UI_SIMPLE.into();
+    shared.set_config(c.clone());
+    assert!(!shared.filter.read().records_title("a"));
+    go("05 11:00:00", Some("a"), 90);
+    go("05 11:01:30", None, 1);
+    assert_eq!((db.app_day_seconds(1, day(5)).unwrap(), rows(&db).len()), (870, 2));
+    assert_eq!(*shared.config.read(), c, "what the user has chosen stays");
+    c.general.ui_mode = "full".into();
+    shared.set_config(c);
+    assert!(shared.filter.read().records_title("a"));
+    go("05 12:00:00", Some("a"), 90);
+    go("05 12:01:30", None, 1);
+    assert_eq!(rows(&db).len(), 3);
 }
 
 /// The newest row before a moment and the rows of a day are asked for all the time.

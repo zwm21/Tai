@@ -154,7 +154,7 @@ async function insightsOf(n, name, now) {
       back.view.cut = day.usageNow();
       L.clearCaches();
       const r = rangeFor('day', new Date(+name.slice(0, 4), +name.slice(5, 7) - 1, +name.slice(8)), null);
-      const b = await L.loadBento(r, true);
+      const b = await L.loadBento(r, true, new Set('aibefdnt'));
       const x = await L.loadInsightExtra(r, b, true);
       return m.buildInsights({ r, b, x, now: day.usageNow(), webEnabled: true }, 400).groups.flatMap((g) => g.rows);
     });

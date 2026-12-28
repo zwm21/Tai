@@ -2,7 +2,6 @@
 // The navigation of 1.x: a page name with its icon; the chosen one shows the icon alone, and a bar slides to it.
 import { ref, watch } from "vue";
 import { t } from "../i18n";
-import { updateNews } from "../lib/update";
 import type { IconName } from "./icons";
 import Ico from "./ui/Ico.vue";
 
@@ -40,7 +39,6 @@ watch(
     </button>
     <button type="button" class="it set" :aria-label="t('nav.settings')" @click="emit('settings')">
       <Ico n="Settings" :size="17" class="ic" /><span class="tt">{{ t("nav.settings") }}</span>
-      <em v-if="updateNews" :title="t('top.update', { v: updateNews.version })" />
     </button>
   </nav>
 </template>
@@ -108,14 +106,5 @@ watch(
 }
 .on .tt {
   visibility: hidden;
-}
-em {
-  position: absolute;
-  right: 12px;
-  top: 10px;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--o-danger);
 }
 </style>

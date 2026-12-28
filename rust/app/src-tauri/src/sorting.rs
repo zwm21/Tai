@@ -1,13 +1,22 @@
 //! Sorting by the category library: 整理未分类, the switch for new apps and websites, and taking it back
-//! (`tai_core::sorter`, `tai_core::sort_log`).
+//! (`tai_core::sorter`, `tai_core::sort_log`). Also 让 AI 判断 with the key of the user (`tai_core::ai_run`).
+
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, LazyLock};
 
 use parking_lot::Mutex;
 use serde_json::json;
+use tai_core::ai_run::{self, Known, News, Wrong};
 use tai_core::config::{Config, Sorting};
+use tai_core::decide::{self, AiError, AiStatus, Provider};
+use tai_core::extend::Model;
+use tai_core::filter::Filter;
+use tai_core::overview::{self, CatNames};
 use tai_core::resort::{self, Changes, Resolved, ResortError, ResortPlan, Resorted};
 use tai_core::sort_log::{BatchKind, ItemKind, SortBatch, Undone};
-use tai_core::sorter::{self, Choice, Options, Pick, SortHint, SortPlan, Sorted, SortedBy};
-use tauri::{AppHandle, Emitter, State};
+use tai_core::sort_news::ItemHint;
+use tai_core::sorter::{self, Choice, Idea, Pick, SetOption, SortHint, SortPlan, Sorted, SortedBy};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::diagnostics::ipc_err;
 use crate::err::coded;
@@ -44,7 +53,9 @@ fn with_settings<T, E>(st: &AppState, cmd: &str, work: impl FnOnce(&mut Config) 
     let _w = st.config_write.lock();
     let old = st.shared.config.read().clone();
     let mut config = old.clone();
+    let before = CatNames::of(&st.shared.db);
     let done = work(&mut config)?;
+    overview::categories_renamed(&mut config.overview, &before, &CatNames::of(&st.shared.db));
     if config != old {
         // The database is changed: the settings must follow, for now at least.
         if let Err(e) = config.save(&st.config_path) {
@@ -59,14 +70,14 @@ fn keep(s: &mut Sorting, choice: Choice) {
     (s.set, s.own, s.count_sites) = (choice.set, choice.own, choice.count_sites);
 }
 
-/// What the user has chosen last.
+/// What new apps and websites are sorted by, else what the lists would begin with.
 fn last(st: &AppState) -> Choice {
     let s = st.shared.config.read().sorting.clone();
-    Choice { set: s.set, own: s.own, count_sites: s.count_sites }
+    s.for_new().unwrap_or_else(|| sorter::last_choice(&s))
 }
 
 #[tauri::command(async)]
-pub fn sort_options() -> Options {
+pub fn sort_options() -> Vec<SetOption> {
     sorter::options()
 }
 
@@ -83,10 +94,16 @@ fn about() -> impl Fn(&str) -> (String, String) {
     }
 }
 
+/// What the user ignores. One of its own: that of the recording is not held while files are read.
+fn filter(st: &AppState) -> Filter {
+    let behavior = st.shared.config.read().behavior.clone();
+    Filter::new(&behavior)
+}
+
 /// What 整理未分类 would do. Writes nothing.
 #[tauri::command(async)]
 pub fn sort_plan(st: State<AppState>, choice: Choice) -> R<SortPlan> {
-    st.shared.db.sort_plan(&choice, about()).map_err(ipc_err("sort_plan"))
+    st.shared.db.sort_plan(&choice, &filter(&st), about()).map_err(ipc_err("sort_plan"))
 }
 
 /// What the library knows of the items without a category, for the category page.
@@ -96,9 +113,9 @@ pub fn sort_hints(st: State<AppState>) -> R<Vec<SortHint>> {
 }
 
 #[tauri::command(async)]
-pub fn sort_apply(app: AppHandle, st: State<AppState>, choice: Choice, picks: Vec<Pick>) -> R<Sorted> {
+pub fn sort_apply(app: AppHandle, st: State<AppState>, choice: Choice, picks: Vec<Pick>, ideas: Vec<Idea>) -> R<Sorted> {
     let Some(_one) = crate::legacy::Importing::begin() else { return Err(coded("sort_apply", "busy", json!({}))) };
-    let done = st.shared.db.sort_apply(&choice, &picks).map_err(ipc_err("sort_apply"))?;
+    let done = st.shared.db.sort_apply(&choice, &picks, &ideas).map_err(ipc_err("sort_apply"))?;
     // Sorted already: only what is proposed the next time depends on it.
     if let Err(e) = update(&st, |s| keep(s, choice)) {
         log::warn!("sort_apply: save settings: {e:#}");
@@ -119,15 +136,33 @@ pub fn set_sorting(st: State<AppState>, enabled: bool, choice: Option<Choice>) -
     .map_err(ipc_err("set_sorting"))
 }
 
+/// A notification for what the switch has sorted, or none.
+#[tauri::command(async)]
+pub fn set_sort_notice(st: State<AppState>, on: bool) -> R<Sorting> {
+    update(&st, |s| s.is_silent = !on).map_err(ipc_err("set_sort_notice"))
+}
+
+/// What the lists show about an app or website under the pointer.
+#[tauri::command(async)]
+pub fn item_hint(st: State<AppState>, kind: ItemKind, id: i64) -> R<ItemHint> {
+    st.shared.db.item_hint(kind, id).map_err(ipc_err("item_hint"))
+}
+
 /// The list of 重新整理全部 that is open. What the user changes and confirms is about this one.
 static RESORT: Mutex<Option<ResortPlan>> = Mutex::new(None);
+/// How many were asked for. One that takes longer than the next one must not take its place.
+static RESORTS: AtomicU64 = AtomicU64::new(0);
 
-/// What 重新整理全部 would do. Writes nothing.
+/// What 重新整理全部 would do, or 换成系统分类 (`fresh`). Writes nothing.
 #[tauri::command(async)]
-pub fn resort_plan(st: State<AppState>, choice: Choice) -> R<ResortPlan> {
+pub fn resort_plan(st: State<AppState>, choice: Choice, fresh: bool) -> R<ResortPlan> {
+    let mine = RESORTS.fetch_add(1, Ordering::SeqCst) + 1;
     let reminders = st.shared.config.read().reminders.clone();
-    let plan = st.shared.db.resort_plan(&choice, &reminders, about()).map_err(ipc_err("resort_plan"))?;
-    *RESORT.lock() = Some(plan.clone());
+    let plan = st.shared.db.resort_plan(&choice, fresh, &reminders, about()).map_err(ipc_err("resort_plan"))?;
+    let mut open = RESORT.lock();
+    if mine == RESORTS.load(Ordering::SeqCst) {
+        *open = Some(plan.clone());
+    }
     Ok(plan)
 }
 
@@ -194,4 +229,108 @@ pub fn sort_undo(app: AppHandle, st: State<AppState>, batch: i64) -> R<Undone> {
 #[tauri::command(async)]
 pub fn sorted_by(st: State<AppState>, kind: ItemKind, id: i64) -> R<Option<SortedBy>> {
     st.shared.db.sorted_by(kind, id).map_err(ipc_err("sorted_by"))
+}
+
+// ------------------------------------------------------------------ 让 AI 判断
+
+/// What a run does and finds, [`Told`].
+const AI_EVENT: &str = "tai://ai";
+
+#[derive(Clone, serde::Serialize)]
+struct Told {
+    run: u32,
+    #[serde(flatten)]
+    news: News,
+}
+
+/// The run that is under way: there is one at a time.
+static RUN: Mutex<Option<(u32, Arc<AtomicBool>)>> = Mutex::new(None);
+
+fn ai_err(cmd: &'static str) -> impl FnOnce(AiError) -> String {
+    move |e| {
+        let args = if let AiError::Failed(status) = e { json!({ "status": status }) } else { json!({}) };
+        coded(cmd, e.code(), args)
+    }
+}
+
+/// Which services have a key. Never the key.
+#[tauri::command(async)]
+pub fn ai_status(st: State<AppState>) -> AiStatus {
+    decide::status(&st.shared.data_dir)
+}
+
+/// Try the key with one small question, and keep it when it works. `switch`: decide with this service from now on.
+#[tauri::command(async)]
+pub fn ai_save_key(st: State<AppState>, provider: Provider, key: String, switch: bool) -> R<AiStatus> {
+    decide::check(provider, &key).map_err(ai_err("ai_save_key"))?;
+    decide::save_key(&st.shared.data_dir, provider, &key, switch).map_err(ipc_err("ai_save_key"))?;
+    Ok(decide::status(&st.shared.data_dir))
+}
+
+#[tauri::command(async)]
+pub fn ai_remove_key(st: State<AppState>, provider: Provider) -> R<AiStatus> {
+    decide::remove_key(&st.shared.data_dir, provider).map_err(ipc_err("ai_remove_key"))?;
+    Ok(decide::status(&st.shared.data_dir))
+}
+
+/// Use another service that has a key.
+#[tauri::command(async)]
+pub fn ai_use(st: State<AppState>, provider: Provider) -> R<AiStatus> {
+    decide::set_provider(&st.shared.data_dir, provider).map_err(ipc_err("ai_use"))?;
+    Ok(decide::status(&st.shared.data_dir))
+}
+
+/// What was found out about programs and websites since Tai was started.
+static KNOWN: LazyLock<Known> = LazyLock::new(Default::default);
+
+/// Find a category for everything without one that the library is not sure of (`tai_core::ai_run`). Writes nothing: the
+/// answers go to the list of 整理未分类 as [`AI_EVENT`]. Ends when all are there, or with what went wrong. `run`: a number of
+/// the page. `answered`: not again. `ideas`: new categories of a run before, to choose from too; `thought`: this one goes on
+/// with it and needs no others. `model` is remembered.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn ai_sort(app: AppHandle, run: u32, choice: Choice, answered: Vec<(ItemKind, i64)>, ideas: Vec<Idea>, thought: bool, model: Model) -> R<()> {
+    // It takes minutes: not on a thread the other commands need.
+    let work = move || sort_now(&app, run, &choice, &answered, &ideas, thought, model.known());
+    tauri::async_runtime::spawn_blocking(work).await.map_err(ipc_err("ai_sort"))?
+}
+
+fn sort_now(app: &AppHandle, run: u32, choice: &Choice, answered: &[(ItemKind, i64)], ideas: &[Idea], thought: bool, model: Model) -> R<()> {
+    const CMD: &str = "ai_sort";
+    let st = app.state::<AppState>();
+    let stop = begin(run);
+    if let Err(e) = decide::save_model(&st.shared.data_dir, &model) {
+        log::warn!("{CMD}: remember the model: {e:#}");
+    }
+    let db = &st.shared.db;
+    let mut q = db.sort_questions(choice, answered, &filter(&st), about()).map_err(ipc_err(CMD))?;
+    q.add(ideas);
+    let shares = db.category_shares().map_err(ipc_err(CMD))?;
+    let dress = |new: Vec<Idea>| db.dress_ideas(choice, ideas, new);
+    let done = ai_run::run(&st.shared.data_dir, &model, q, thought, &shares, &KNOWN, &stop, &about(), &dress, &|news| {
+        let _ = app.emit(AI_EVENT, Told { run, news });
+    });
+    RUN.lock().take_if(|r| r.0 == run);
+    done.map_err(|Wrong { error, writer }| {
+        let status = if let AiError::Failed(status) = error { status } else { 0 };
+        // There is no choice of a model for the decisions.
+        let code = if error == AiError::Model && !writer { "aiNoModel" } else { error.code() };
+        coded(CMD, code, json!({ "status": status, "writer": writer }))
+    })
+}
+
+/// Ends the run of before.
+fn begin(run: u32) -> Arc<AtomicBool> {
+    let stop = Arc::new(AtomicBool::new(false));
+    if let Some((_, old)) = RUN.lock().replace((run, stop.clone())) {
+        old.store(true, Ordering::Relaxed);
+    }
+    stop
+}
+
+#[tauri::command]
+pub fn ai_stop(run: u32) {
+    if let Some((_, stop)) = RUN.lock().as_ref().filter(|r| r.0 == run) {
+        stop.store(true, Ordering::Relaxed);
+    }
 }

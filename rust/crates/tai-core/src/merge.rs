@@ -287,11 +287,13 @@ fn add_categories(tx: &Connection, src: &Connection, ids: &Ids, own_backup: bool
     to.keep_sorted = own_backup;
     let read = |kind: RuleKind| -> Result<HashMap<i64, NewCategory>> {
         let mut classes = sort_log::made_classes(src, kind)?;
+        let made = sort_log::made_categories(src, kind)?;
         let mut s = src.prepare(&format!("SELECT ID, COALESCE(Name,''), COALESCE(Color,''), COALESCE(IconFile,'') FROM {}", kind.categories()))?;
         let v = s
             .query_map([], |r| {
-                let (class, untouched) = classes.remove(&r.get(0)?).unwrap_or_default();
-                Ok((r.get(0)?, NewCategory { name: r.get(1)?, color: r.get(2)?, icon_file: r.get(3)?, class, untouched }))
+                let id = r.get(0)?;
+                let (class, _) = classes.remove(&id).unwrap_or_default();
+                Ok((id, NewCategory { name: r.get(1)?, color: r.get(2)?, icon_file: r.get(3)?, class, untouched: made.contains(&id) }))
             })?
             .collect::<rusqlite::Result<_>>()?;
         Ok(v)

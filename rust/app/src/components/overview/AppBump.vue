@@ -14,14 +14,15 @@ import { useSize } from "./useSize";
 export interface BumpLane {
   id: number;
   name: string;
-  icon: string;
+  /** undefined = a category: its colour */
+  icon?: string;
   color: string;
   /** rank per window (1-based; > 6 lands on the floor band; null = not used) */
   ranks: (number | null)[];
   /** seconds per window */
   secs: number[];
 }
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   lanes: BumpLane[];
   /** window labels for the tooltip ("12/8–12/14") */
   windows: string[];
@@ -30,20 +31,26 @@ const props = defineProps<{
   /** last window still running (hollow last point, "进行中") */
   live?: boolean;
   emptyText?: string;
-}>();
+  /** Ranks with a line of their own. */
+  top?: number;
+  /** Names and hours at the right end, else only the icons. */
+  names?: boolean;
+}>(), { top: 6, names: true });
 const emit = defineEmits<{ select: [id: number] }>();
 
 const box = ref<HTMLElement>();
 const { w: W, h: H } = useSize(box);
 const LEFT = 18;
-const RIGHT = computed(() => Math.min(156, Math.max(112, W.value * 0.28)));
+const RIGHT = computed(() => (props.names ? Math.min(156, Math.max(112, W.value * 0.28)) : 22));
 const TOP = 7;
 const BOTTOM = 16;
-const ROWS = 7; // ranks 1..6 + floor
+const ROWS = computed(() => props.top + 1); // ranks 1..6 + floor
 const n = computed(() => props.windows.length);
 const x = (i: number) => LEFT + 6 + (i * (W.value - LEFT - RIGHT.value - 12)) / Math.max(1, n.value - 1);
-const rowH = computed(() => (H.value - TOP - BOTTOM) / ROWS);
-const yOf = (rank: number) => TOP + (Math.min(rank, 7) - 0.5) * rowH.value;
+/** In a narrow card only every second or third tick has its label, counted from the last one. */
+const every = computed(() => Math.max(1, Math.ceil(33 / Math.max(1, x(1) - x(0)))));
+const rowH = computed(() => (H.value - TOP - BOTTOM) / ROWS.value);
+const yOf = (rank: number) => TOP + (Math.min(rank, ROWS.value) - 0.5) * rowH.value;
 const peakSec = computed(() => Math.max(1, ...props.lanes.flatMap((l) => l.secs)));
 const rad = (s: number) => 2 + 3 * Math.sqrt(s / peakSec.value);
 
@@ -117,10 +124,12 @@ function leave() {
   <div ref="box" class="bump" @mouseleave="leave">
     <svg v-if="W > 40 && H > 40 && lanes.length" :width="W" :height="H" class="svg">
       <!-- 6+ floor band -->
-      <rect :x="LEFT" :y="TOP + 6 * rowH" :width="W - LEFT - RIGHT" :height="rowH" :rx="corner(3)" class="floor" />
-      <text v-for="r in 6" :key="r" :x="LEFT - 6" :y="yOf(r) + 3.5" class="rk" text-anchor="end">{{ r }}</text>
-      <text :x="LEFT - 4" :y="yOf(7) + 3.5" class="rk" text-anchor="end">6+</text>
-      <text v-for="(t, i) in ticks" :key="'t' + i" :x="x(i) + (small && i === ticks.length - 1 ? 4 : 0)" :y="H - 3" class="tk" :text-anchor="small && i === ticks.length - 1 ? 'end' : 'middle'">{{ t }}</text>
+      <rect :x="LEFT" :y="TOP + top * rowH" :width="W - LEFT - RIGHT" :height="rowH" :rx="corner(3)" class="floor" />
+      <text v-for="r in top" :key="r" :x="LEFT - 6" :y="yOf(r) + 3.5" class="rk" text-anchor="end">{{ r }}</text>
+      <text :x="LEFT - 4" :y="yOf(ROWS) + 3.5" class="rk" text-anchor="end">{{ top }}+</text>
+      <template v-for="(t, i) in ticks" :key="'t' + i">
+        <text v-if="(ticks.length - 1 - i) % every === 0" :x="x(i) + (small && i === ticks.length - 1 ? 4 : 0)" :y="H - 3" class="tk" :text-anchor="small && i === ticks.length - 1 ? 'end' : 'middle'">{{ t }}</text>
+      </template>
       <g v-for="(l, k) in lanes" :key="l.id" :style="{ opacity: opacity(k), color: l.color }" class="lane" @mouseenter="hov = k" @click="emit('select', l.id)">
         <path :d="paths[k]" class="ln" />
         <path :d="paths[k]" class="hit" />
@@ -145,12 +154,16 @@ function leave() {
       @mousemove="onPoint($event, t.l, t.i)"
       @click="emit('select', t.l.id)"
     >
-      <AppIcon :file="t.l.icon || undefined" :name="t.l.name" :size="12" :radius="3" />
+      <AppIcon v-if="t.l.icon !== undefined" :file="t.l.icon || undefined" :name="t.l.name" :size="12" :radius="3" />
+      <i v-else :style="{ background: t.l.color }" />
     </span>
     <div v-for="e in ends" :key="e.l.id" class="end" :class="{ small }" :style="{ top: e.y - 8 + 'px', left: W - RIGHT + 6 + 'px', width: RIGHT - 6 + 'px', opacity: opacity(e.k) }" @mouseenter="hov = e.k" @click="emit('select', e.l.id)">
-      <AppIcon :file="e.l.icon || undefined" :name="e.l.name" :size="small ? 11 : 13" :radius="3" />
-      <span class="en">{{ e.l.name }}</span>
-      <span class="ev tnum">{{ durShort(e.l.secs[n - 1] ?? 0) }}</span>
+      <AppIcon v-if="e.l.icon !== undefined" :file="e.l.icon || undefined" :name="e.l.name" :size="small ? 11 : 13" :radius="3" />
+      <i v-else :style="{ background: e.l.color }" />
+      <template v-if="names">
+        <span class="en">{{ e.l.name }}</span>
+        <span class="ev tnum">{{ durShort(e.l.secs[n - 1] ?? 0) }}</span>
+      </template>
     </div>
     <div v-if="!lanes.length" class="none">{{ emptyText ?? tx("ov.trend.none") }}</div>
   </div>
@@ -227,6 +240,13 @@ function leave() {
   transition: opacity 150ms;
   border-radius: 3px;
   box-shadow: 0 0 0 1.5px var(--card);
+}
+i {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  place-self: center;
 }
 .en {
   min-width: 0;

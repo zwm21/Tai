@@ -1,16 +1,21 @@
 // Sorting by the category library (tai-core `sorter.rs`, `resort.rs`): 整理未分类, the switch for new apps and websites,
-// 重新整理全部, 撤销. Any page opens the dialogs mounted in App.vue with `openSort()` and `openResort()`.
-import { ref } from "vue";
+// 重新整理全部, 换成系统分类, 撤销, and the key for 让 AI 判断 (`decide.rs`). Any page opens the dialogs mounted in App.vue
+// with `openSort()`, `openResort()`, `openSystemCats()` and `openAiKey()`.
+import { listen } from "@tauri-apps/api/event";
+import { computed, ref, shallowRef } from "vue";
+import type { Router } from "vue-router";
 import { t, tn } from "../i18n";
 import { dateText } from "../i18n/fmt";
-import { api, isTauri, type SortBatch, type SortChoice } from "./api";
+import { api, isTauri, type AiProvider, type AiStatus, type Decided, type SortBatch, type SortChoice, type SortGoal, type SortIdea, type SortPlan } from "./api";
+import { logError } from "./errlog";
+import { lookedUp } from "./lookUp";
 import { fail, state, toast } from "./store";
 import { confirm } from "./ui";
 
-/** Set while the dialog is open. `forSwitch`: it was opened by turning the switch on. */
-export const sortReq = ref<{ forSwitch: boolean } | null>(null);
-export function openSort(forSwitch = false) {
-  sortReq.value = { forSwitch };
+/** Set while the dialog is open. `forSwitch`: it was opened by turning the switch on. `ai`: it begins with 让 AI 判断. */
+export const sortReq = ref<{ forSwitch: boolean; ai: boolean } | null>(null);
+export function openSort(forSwitch = false, ai = false) {
+  sortReq.value = { forSwitch, ai };
 }
 
 /** Set while the dialog of 重新整理全部 is open. */
@@ -18,12 +23,84 @@ export const resortOpen = ref(false);
 export function openResort() {
   resortOpen.value = true;
 }
-
-/** The choice of the last time. */
-export function lastChoice(): SortChoice {
-  const s = state.config?.Sorting;
-  return { set: s?.Set ?? "", own: [...(s?.Own ?? [])], countSites: !!s?.CountSites };
+/** Set while the question of 换成系统分类 is open. */
+export const systemCatsOpen = ref(false);
+export function openSystemCats() {
+  systemCatsOpen.value = true;
 }
+
+/** What the dialogs begin with: the choice of the last time. */
+export function useChoice() {
+  const s = state.config?.Sorting;
+  const choice = ref<SortChoice>({ set: s?.Set ?? "", own: [], countSites: !!s?.CountSites });
+  async function loadSets() {
+    const all = await api.sortOptions();
+    const x = all.find((o) => o.id === choice.value.set) ?? all[0];
+    choice.value = { ...choice.value, set: x.id, own: x.own };
+  }
+  return { choice, loadSets };
+}
+
+// ------------------------------------------------------------------ 让 AI 判断
+/** What it has found, and what the user has changed in the list. It is paid for: closing the dialog does not lose it. By
+ * kind and id of the item. */
+export const kept = {
+  decided: shallowRef(new Map<string, Decided>()),
+  /** The run that asks for these once more was stopped: they still have the answer of before. */
+  again: shallowRef(new Set<string>()),
+  /** New categories a model has thought of. */
+  ideas: shallowRef<SortIdea[]>([]),
+  /** Their pictures, and that of `REST`, are saved with the list. */
+  drawn: new Map<string, Blob>(),
+  restIcon: shallowRef(""),
+  /** The run that was stopped had thought of them: the next one goes on with it. */
+  thought: false,
+  /** Ticked or not, where it differs from the plan. */
+  ticks: ref(new Map<string, boolean>()),
+  /** Another category than the one of the plan. */
+  goals: ref(new Map<string, SortGoal>()),
+  names: new Map<string, string>(),
+};
+/** After a backup is put back an id can be the one of another item. */
+export function keepOnly(p: SortPlan) {
+  const others: string[] = [];
+  for (const i of [...p.items, ...p.unknown]) {
+    const k = i.kind + i.id;
+    if ((kept.names.get(k) ?? i.about) !== i.about) others.push(k);
+    kept.names.set(k, i.about);
+  }
+  if (!others.length) return;
+  lookedUp.reset();
+  const without = <T>(m: Map<string, T>) => new Map([...m].filter(([k]) => !others.includes(k)));
+  kept.decided.value = without(kept.decided.value);
+  kept.ticks.value = without(kept.ticks.value);
+  kept.goals.value = without(kept.goals.value);
+  kept.again.value = new Set([...kept.again.value].filter((k) => !others.includes(k)));
+}
+
+/** The key of the category for what fits nowhere, tai-core `sorter.rs`. */
+export const REST = "rest";
+/** What is left for it: the library does not know it or is not sure of it, and the user does not ignore it. */
+export const forAi = (p: SortPlan) => [...p.items.filter((i) => !i.sure), ...p.unknown].filter((i) => !i.ignored);
+export const AI_NAMES: Record<AiProvider, string> = { openai: "OpenAI", jev: "Jev" };
+export const ai = ref<AiStatus | null>(null);
+/** Last characters of the key that is used; undefined = there is none. */
+export const aiKeyEnd = computed(() => ai.value?.keys[ai.value.provider]);
+export async function loadAi() {
+  if (!isTauri) return;
+  try {
+    ai.value = await api.aiStatus();
+  } catch (e) {
+    fail(e);
+  }
+}
+/** Set while the dialog for the key is open. `then`: when there is a key that works. `only`: it has to be of this service. */
+export const aiKeyReq = shallowRef<{ then?: () => void; only?: AiProvider } | null>(null);
+export function openAiKey(then?: () => void, only?: AiProvider) {
+  aiKeyReq.value = { then, only };
+}
+/** The row in the settings. */
+export const aiText = () => (aiKeyEnd.value === undefined ? t("set.sort.ai.off") : t("set.sort.ai.on", { name: AI_NAMES[ai.value!.provider], x: aiKeyEnd.value || "…" }));
 
 /** The switch. On: the list of what has no category comes first, and turns it on when it is confirmed. */
 export async function setAutoSort(on: boolean) {
@@ -33,6 +110,28 @@ export async function setAutoSort(on: boolean) {
     if (state.config) state.config.Sorting = s;
   } catch (e) {
     fail(e);
+  }
+}
+
+export async function setSortNotice(on: boolean) {
+  try {
+    const s = await api.setSortNotice(on);
+    if (state.config) state.config.Sorting = s;
+  } catch (e) {
+    fail(e);
+  }
+}
+/** A notification was clicked: the page of what it was about. It may have waited for this window. */
+export async function watchOpen(router: Router) {
+  const go = async () => {
+    const path = await api.takeOpen();
+    if (path) void router.push(path);
+  };
+  try {
+    await listen("tai://open", () => void go().catch((e) => logError("open", e)));
+    await go();
+  } catch (e) {
+    logError("open", e);
   }
 }
 
@@ -49,6 +148,7 @@ export async function loadBatches() {
     fail(e);
   }
 }
+export const undoTitle = (b: SortBatch) => t(b.fresh ? "sort.undo.fresh" : `sort.undo.${b.kind}`);
 /** Date and number of a run. */
 export function batchFacts(b: SortBatch): string {
   const [day, time] = b.at.split(" ");
@@ -60,12 +160,13 @@ export function batchFacts(b: SortBatch): string {
 /** Take a run back, without a question. */
 export async function undoBatch(id: number) {
   const r = await api.sortUndo(id);
-  toast([r.items ? tn("sort.undone", r.items) : t("common.undone"), r.kept ? tn("sort.undone.kept", r.kept) : ""].filter(Boolean).join(t("common.clauseSep")));
+  const text = [r.items ? tn("sort.undone", r.items) : t("common.undone"), r.later ? tn("sort.undone.later", r.later) : "", r.kept ? tn("sort.undone.kept", r.kept) : ""];
+  toast(text.filter(Boolean).join(t("common.clauseSep")));
   await loadBatches();
 }
 export async function askUndo(b: SortBatch) {
-  const text = [batchFacts(b), t("sort.undo.ask"), b.kind === "all" ? t("sort.undo.all.d") : "", b.kind === "auto" && state.config?.Sorting?.IsEnabled ? t("sort.undo.off") : ""].filter(Boolean).join("\n");
-  if (!(await confirm(t(`sort.undo.${b.kind}`), text, { ok: t("common.undo") }))) return;
+  const text = [batchFacts(b), t("sort.undo.ask"), b.kind === "all" ? t(b.fresh ? "sort.undo.fresh.d" : "sort.undo.all.d") : "", b.kind === "auto" && state.config?.Sorting?.IsEnabled ? t("sort.undo.off") : ""].filter(Boolean).join("\n");
+  if (!(await confirm(undoTitle(b), text, { ok: t("common.undo") }))) return;
   try {
     await undoBatch(b.id);
   } catch (e) {
@@ -73,7 +174,7 @@ export async function askUndo(b: SortBatch) {
   }
 }
 
-const WHY = ["name", "folder", "product", "similar", "engine", "domain", "word", "rule", "follow", "with"] as const;
+const WHY = ["name", "folder", "product", "similar", "engine", "domain", "word", "rule", "follow", "with", "local", "withheld", "browser", "installer", "unknown", "nofit", "ai"] as const;
 /** Why an item goes into its category; `reason` = `code` or `code:text` from tai-core. */
 export function whyText(reason: string): string {
   const i = reason.indexOf(":");

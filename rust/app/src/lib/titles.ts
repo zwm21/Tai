@@ -5,22 +5,21 @@ import type { Router } from "vue-router";
 import { t } from "../i18n";
 import { api } from "./api";
 import { legacyDialog } from "./legacy";
-import { modeOpen } from "./mode";
+import { modeOpen, noticeDue, simple } from "./mode";
 import { notice, untold } from "./notice";
-import { fail, onScreen, state, toastAction } from "./store";
+import { closeAction, fail, onScreen, state, toastAction } from "./store";
 
 export function watchTitleNotice(router: Router) {
   let telling = false;
+  let bar = 0;
+  watch(simple, (on) => on && closeAction(bar));
   watch(
-    () => {
-      const b = state.config?.Behavior;
-      return !!b && !!untold(b).length && onScreen.value && !legacyDialog.busy && !modeOpen.value;
-    },
+    () => noticeDue.value && onScreen.value && !legacyDialog.busy && !modeOpen.value,
     async (due) => {
       if (!due || telling) return;
       telling = true;
       const { text, hash } = notice(untold(state.config!.Behavior));
-      toastAction(t(text), t("apps.toSettings"), () => void router.push(`/settings${hash}`), true);
+      bar = toastAction(t(text), t("apps.toSettings"), () => void router.push(`/settings${hash}`), true);
       try {
         state.config = await api.noticeShown();
       } catch (e) {

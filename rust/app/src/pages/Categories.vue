@@ -4,6 +4,7 @@
 //   layout  : left column WL (420 / < 1200: 330) = 分类列表 (height from the ledger fit, layout.ts) over 未分类 · 先归大头;
 //             right 2 × 2 = 时间花在哪几类 (55 %) | 近 13 个月 ; 分类大事记 | 每天用得最多的是哪类 (equal halves).
 //             Row 1 = 50.7 % of the usable height. No page scroll; every card sizes its drawing from its own box.
+//             With nothing uncategorised the events stand there, and the day heat has the whole second row.
 // URL state: kind=app|site, p / d | s / e (period), h=work (list, share chart and 未分类 count only the working hours).
 // Moves (drag & drop, 移到…, 一键移到) go through lib/categories
 // moveTo and show the undo toast (lib/store toastUndo) over the 未分类 card; everything reloads after a move.
@@ -12,6 +13,8 @@ import { useRoute, useRouter } from "vue-router";
 import { t } from "../i18n";
 import { api, dataGen, type SortHint, type UncHint } from "../lib/api";
 import {
+  allSorted,
+  buildBacklog,
   catInfos,
   catOfId,
   catWords,
@@ -25,6 +28,7 @@ import {
   statsItems,
   loadShareMonths,
   moveTo,
+  noteSorted,
   undoMove,
   type CatPage,
   type CatalogKind,
@@ -48,7 +52,7 @@ import CatShareTrend from "../components/categories/CatShareTrend.vue";
 import CatEvents from "../components/categories/CatEvents.vue";
 import CatDayHeat from "../components/categories/CatDayHeat.vue";
 import type { DragMembers } from "../components/categories/draw";
-import { GAP, ledgerFit, mainGeom } from "../components/categories/layout";
+import { GAP, ledgerFit, ledgerOverEvents, mainGeom } from "../components/categories/layout";
 import { useWindowWidth } from "../components/apps/useWindowWidth";
 import { useSize } from "../components/overview/useSize";
 
@@ -94,6 +98,7 @@ const { work, hours, hoursKey, hoursQuery } = useWorkHours();
 // ------------------------------------------------------------------ data
 const page = shallowRef<CatPage | null>(null);
 const hints = shallowRef<UncHint[] | null>(null);
+const sorted = computed(() => allSorted[kind.value]);
 const known = shallowRef<SortHint[]>([]);
 const months = shallowRef<ShareMonth[] | null>(null);
 const fallback = shallowRef<MekkoFallback | null>(null);
@@ -101,11 +106,14 @@ const busy = ref(false);
 const heatTick = ref(0);
 let seq = 0;
 let lastLoad = 0;
+/** New hints were asked for and have not arrived: a load that overtakes another one has to read them itself. */
+let oldHints = false;
 /** The page was read while its period was still running. */
 let loadedLive = false;
 async function load(withHints = true) {
   const my = ++seq;
   lastLoad = Date.now();
+  oldHints ||= withHints;
   busy.value = true;
   const k = kind.value;
   const s = sel.value;
@@ -113,15 +121,18 @@ async function load(withHints = true) {
     if (!state.categories.length && !state.webCategories.length) await loadCategories();
     const pP = loadCatPage(k, s, hours());
     const mP = loadShareMonths(k, s);
-    const hP = withHints || !hints.value ? api.uncategorizedHints(k, ymd(today())) : Promise.resolve(hints.value);
+    const hP = oldHints || !hints.value || sorted.value ? api.uncategorizedHints(k, ymd(today())) : Promise.resolve(hints.value);
     const p = await pP;
     if (my !== seq) return;
     page.value = p;
     loadedLive = p.range.live;
+    if (!p.rows.find((r) => r.id === 0)?.members) allSorted[k] = true;
     const [m, h] = await Promise.all([mP, hP]);
     if (my !== seq) return;
     months.value = m;
     hints.value = h;
+    oldHints = false;
+    noteSorted(k, buildBacklog(k, h, p.all));
     // 数据太少 (§4): the last 30 days for the mekko's right side
     if (isLowData(s, p.period) && !p.range.hours) {
       const r = fallbackRange(p.range);
@@ -180,6 +191,7 @@ watch(
 // Records deleted or moved by something that does not reload this page itself (撤销 clicked after coming back here)
 watch(dataGen, () => {
   void loadSorting();
+  oldHints = true;
   const n = seq;
   setTimeout(() => {
     if (n !== seq) return;
@@ -200,8 +212,9 @@ const narrow = computed(() => ww.value < 1200);
 const geom = computed(() => mainGeom(pw.value, ph.value, narrow.value));
 const usedCats = computed(() => (page.value?.rows ?? []).filter((r) => r.id !== 0 && r.period > 0).length);
 const idleCats = computed(() => (page.value?.rows ?? []).filter((r) => r.id !== 0 && r.period <= 0).length);
-const fit = computed(() => ledgerFit(geom.value, usedCats.value, idleCats.value));
-/** right 2 × 2: columns a | b | c with mek = a + b, trd = c, events = a, heat = b + c (16 §1) */
+const fit = computed(() => (sorted.value ? ledgerOverEvents : ledgerFit)(geom.value, usedCats.value, idleCats.value));
+/** right 2 × 2: columns a | b | c with mek = a + b, trd = c, events = a, heat = b + c (16 §1); nothing
+ *  uncategorised: heat = a + b + c */
 const gridStyle = computed(() => {
   const g = geom.value;
   const b = Math.max(0, g.C1 - g.S1 - GAP);
@@ -341,7 +354,7 @@ const tbTitle = computed(() => t("cats.title", { period: W.value.tag }));
         />
         <Skeleton v-else class="sk" :radius="8" />
       </div>
-      <div ref="uncBox" class="cell unc">
+      <div v-if="!sorted" ref="uncBox" class="cell unc">
         <CatUncCard
           v-if="page"
           :kind="page.kind"
@@ -357,8 +370,12 @@ const tbTitle = computed(() => t("cats.title", { period: W.value.tag }));
         />
         <Skeleton v-else class="sk" :radius="8" />
       </div>
+      <div v-else class="cell evt">
+        <CatEvents v-if="page" :kind="page.kind" :page="page" @open-cat="openCat" @open-item="openItemMonth" />
+        <Skeleton v-else class="sk" :radius="8" />
       </div>
-      <div class="rgrid" :style="gridStyle">
+      </div>
+      <div class="rgrid" :class="{ sorted }" :style="gridStyle">
       <div class="cell mek">
         <CatMekko
           v-if="page"
@@ -377,7 +394,7 @@ const tbTitle = computed(() => t("cats.title", { period: W.value.tag }));
         <CatShareTrend v-if="page" :kind="page.kind" :sel="sel" :months="months" :page="page" @open-cat="openCat" @open-item="openItem" />
         <Skeleton v-else class="sk" :radius="8" />
       </div>
-      <div class="cell evt">
+      <div v-if="!sorted" class="cell evt">
         <CatEvents v-if="page" :kind="page.kind" :page="page" @open-cat="openCat" @open-item="openItemMonth" />
         <Skeleton v-else class="sk" :radius="8" />
       </div>
@@ -416,7 +433,8 @@ const tbTitle = computed(() => t("cats.title", { period: W.value.tag }));
 .cell.led {
   flex: none;
 }
-.cell.unc {
+.cell.unc,
+.lcol .cell.evt {
   flex: 1;
 }
 .rgrid {
@@ -427,6 +445,11 @@ const tbTitle = computed(() => t("cats.title", { period: W.value.tag }));
   grid-template-areas:
     "mek mek trd"
     "evt hm hm";
+}
+.rgrid.sorted {
+  grid-template-areas:
+    "mek mek trd"
+    "hm hm hm";
 }
 .cell {
   min-width: 0;

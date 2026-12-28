@@ -91,7 +91,12 @@ fn content(db: &Db) -> BTreeMap<String, Vec<String>> {
 
 fn plan_of(db: &Db, set: &str, cfg: &Config) -> ResortPlan {
     let choice = Choice { set: set.into(), ..Default::default() };
-    db.resort_plan(&choice, &cfg.reminders, |_| Default::default()).unwrap()
+    db.resort_plan(&choice, false, &cfg.reminders, |_| Default::default()).unwrap()
+}
+
+/// 换成系统分类.
+fn fresh_plan(db: &Db, cfg: &Config) -> ResortPlan {
+    db.resort_plan(&Choice::default(), true, &cfg.reminders, |_| Default::default()).unwrap()
 }
 
 fn line(p: &ResortPlan, kind: ItemKind, about: &str) -> usize {
@@ -158,8 +163,34 @@ fn three_own_categories() {
 
         let list = db.sort_batches().unwrap();
         assert_eq!(list.iter().map(|b| (b.id, b.kind, b.items)).collect::<Vec<_>>(), [(done.batch, BatchKind::All, 11)]);
-        assert_eq!(undo(&db, done.batch, &mut cfg), Undone { kind: BatchKind::All, items: 11, kept: 0, categories: 3 });
+        assert_eq!(undo(&db, done.batch, &mut cfg), Undone { kind: BatchKind::All, items: 11, kept: 0, later: 0, categories: 3 });
         assert_eq!((dump(&db), cfg), (before, Config::default()));
+    });
+}
+
+/// The category for the rest is none of the set: what the library knows by now leaves it, the others stay.
+#[test]
+fn the_category_for_the_rest() {
+    english(|| {
+        let db = Db::open_in_memory().unwrap();
+        let ids = ["ChromeSetup", "nobody knows", "steam"].map(|n| app(&db, n));
+        let goal = crate::sorter::Goal { key: crate::sorter::REST.into(), category: 0 };
+        let one = |(id, name): (i64, &str)| crate::sorter::Pick { kind: APP, id, name: name.into(), goal: goal.clone(), class: String::new(), reason: "unknown".into(), by_hand: false };
+        let picks: Vec<_> = ids.into_iter().zip(["ChromeSetup", "nobody knows", "steam"]).map(one).collect();
+        assert_eq!(db.sort_apply(&Choice::default(), &picks, &[]).unwrap().items, 3);
+        let (before, mut cfg) = (content(&db), Config::default());
+        let done = resort(&db, &mut cfg);
+        assert_eq!(["ChromeSetup", "nobody knows", "steam"].map(|n| app_at(&db, n)), ["Other", "Other", "Games"]);
+        undo(&db, done.batch, &mut cfg);
+        assert_eq!(content(&db), before);
+        // 换成系统分类 starts from nothing: it is made again when something goes into it.
+        let p = fresh_plan(&db, &cfg);
+        db.resort(&p, &Changes::default(), &mut cfg).unwrap();
+        assert_eq!((app_at(&db, "nobody knows"), names(&db, RuleKind::App)), (String::new(), vec!["Games".to_string()]));
+        let left = db.sort_plan(&Choice::default(), &crate::filter::Filter::new(&Default::default()), |_| Default::default()).unwrap();
+        assert_eq!((left.items.len(), left.items[0].goal.key.as_str(), left.unknown.len()), (1, crate::sorter::REST, 1));
+        assert_eq!(db.sort_apply(&Choice::default(), &picks[1..2], &[]).unwrap().categories, 1);
+        assert_eq!(app_at(&db, "nobody knows"), "Other");
     });
 }
 
@@ -611,5 +642,321 @@ fn a_copy_is_made_first() {
         assert_eq!((sorted.items, copies().len()), (1, 2), "steam has no category again");
         assert_eq!(resort_with_backup(&db, root, &plan_of(&db, "", &cfg), &counted(), &mut cfg).unwrap(), Resorted::default());
         assert_eq!(copies().len(), 2);
+    });
+}
+
+/// 换成系统分类: nothing the user has made is left, and all of it comes back.
+#[test]
+fn only_the_system_categories() {
+    english(|| {
+        let db = Db::open_in_memory().unwrap();
+        let [work, ..] = three(&db);
+        cat(&db, "Empty", &[]);
+        let mine = Category { id: work, name: "Work".into(), color: "#123456".into(), directories: vec![r"D:\work".into()], is_directory_match: true, ..Default::default() };
+        db.save_category(&mine, Some(&["steam*".to_string()]), &[]).unwrap();
+        let excel = db.app_by_name("EXCEL").unwrap().unwrap().id;
+        db.save_window_rule(None, excel, "*budget*", work).unwrap();
+        let web = web_cat(&db, "Clips", "#abcdef", &["bilibili.com", "nobody.example.org"]);
+        let remind = |id: i64, kind: ReminderKind, target: i64| Reminder { id, kind, target_id: target, minutes: 60, enabled: true, ..Default::default() };
+        let mut cfg = Config { reminders: vec![remind(1, ReminderKind::Category, work), remind(2, ReminderKind::SiteCategory, web), remind(3, ReminderKind::App, excel)], ..Default::default() };
+        let (before, was) = (dump(&db), cfg.clone());
+
+        let p = fresh_plan(&db, &cfg);
+        assert_eq!(dump(&db), before, "a plan writes nothing");
+        assert!(p.groups.iter().all(|g| g.goes == (g.look.id != 0) && g.whole.is_empty() && !g.choose));
+        let r = resolve(&p, &counted());
+        assert_eq!((r.removed.len(), r.renamed.len()), (5, 0));
+        let done = db.resort(&p, &counted(), &mut cfg).unwrap();
+        assert_eq!((done.removed, done.renamed, done.skipped), (5, 0, 0));
+        assert_eq!((done.items, done.unsorted), (r.items, 3), "my tool, odd and nobody.example.org");
+        let left = names(&db, RuleKind::App);
+        assert!(["Work", "Play", "Fun", "Empty"].iter().all(|n| !left.contains(&n.to_string())), "{left:?}");
+        assert_eq!(names(&db, RuleKind::Site), [MEDIA]);
+        assert_eq!(["WINWORD", "steam", "Code", "my tool", "odd", "nobody knows"].map(|n| app_at(&db, n)), [OFFICE, "Games", DEV, "", "", ""]);
+        assert_eq!(cfg.reminders.iter().map(|r| r.id).collect::<Vec<_>>(), [3]);
+
+        // The rules are out of use, also after a start.
+        crate::db::migrate(&db.conn()).unwrap();
+        assert_eq!(app_at(&db, "steam"), "Games");
+        let new = db.ensure_app("steamnew", r"D:\work\steamnew.exe", "", "").unwrap();
+        assert_eq!(new.category_id, 0);
+        db.conn().execute("DELETE FROM AppModels WHERE ID=?1", [new.id]).unwrap();
+        assert!(db.window_rules().unwrap().is_empty());
+
+        let list = db.sort_batches().unwrap();
+        assert_eq!((list.len(), list[0].fresh, list[0].items), (1, true, done.items as i64));
+        undo(&db, done.batch, &mut cfg);
+        assert_eq!((dump(&db), cfg), (before, was));
+    });
+}
+
+/// The name of a system category does not save one of the user, what Tai has made stays.
+#[test]
+fn own_ones_with_a_system_name() {
+    english(|| {
+        let db = Db::open_in_memory().unwrap();
+        let games = cat(&db, "Games", &["steam", "home made"]);
+        cat(&db, "Chat", &["Telegram"]);
+        let (before, mut cfg) = (dump(&db), Config::default());
+        let p = fresh_plan(&db, &cfg);
+        assert!(p.groups.iter().all(|g| g.goes == (g.look.id != 0)));
+        assert!(p.targets.iter().all(|t| t.app.id == 0 && t.site.id == 0));
+        let done = db.resort(&p, &counted(), &mut cfg).unwrap();
+        assert_eq!((done.removed, done.made), (2, 2));
+        assert_eq!(["steam", "home made"].map(|n| app_at(&db, n)), ["Games", ""]);
+        let new = db.app_by_name("steam").unwrap().unwrap().category_id;
+        assert_ne!(new, games);
+
+        // Again: nothing is left to do.
+        let (once, p) = (dump(&db), fresh_plan(&db, &cfg));
+        assert!(p.groups.iter().all(|g| !g.goes));
+        let r = resolve(&p, &counted());
+        assert_eq!((r.items, r.removed.len(), r.made.len()), (0, 0, 0));
+        assert_eq!(db.resort(&p, &counted(), &mut cfg).unwrap().batch, 0);
+        assert_eq!(dump(&db), once);
+        undo(&db, done.batch, &mut cfg);
+        assert_eq!(dump(&db), before);
+    });
+}
+
+/// What has no category since then can be sorted again, and is no choice of the user.
+#[test]
+fn sorted_after_the_system_categories() {
+    english(|| {
+        let db = Db::open_in_memory().unwrap();
+        three(&db);
+        let (before, mut cfg) = (dump(&db), Config::default());
+        let done = db.resort(&fresh_plan(&db, &cfg), &counted(), &mut cfg).unwrap();
+        let all = crate::filter::Filter::new(&Default::default());
+        let q = db.sort_questions(&Choice::default(), &[], &all, |_| Default::default()).unwrap();
+        let mut asked: Vec<&str> = q.items.iter().map(|i| i.name.as_str()).collect();
+        asked.sort();
+        assert_eq!(asked, ["infuse", "my tool", "nobody knows", "odd"]);
+        let odd = db.app_by_name("odd").unwrap().unwrap().id;
+        // What has an answer is not asked again.
+        let rest = db.sort_questions(&Choice::default(), &[(APP, odd)], &all, |_| Default::default()).unwrap();
+        assert_eq!(rest.items.len(), 3);
+        assert!(rest.items.iter().all(|i| i.id != odd || i.kind != APP));
+        let pick = crate::sorter::Pick { kind: APP, id: odd, name: "odd".into(), goal: to("dev"), class: String::new(), reason: "ai:88".into(), by_hand: false };
+        let sorted = db.sort_apply(&Choice::default(), &[pick], &[]).unwrap();
+        assert_eq!((sorted.items, app_at(&db, "odd")), (1, DEV.to_string()));
+        assert_eq!(db.sorted_by(APP, odd).unwrap().unwrap().reason, "ai:88");
+        // Either run can go first.
+        assert_eq!(undo(&db, sorted.batch, &mut cfg).items, 1);
+        assert_eq!(app_at(&db, "odd"), "");
+        undo(&db, done.batch, &mut cfg);
+        assert_eq!(dump(&db), before);
+        let done = db.resort(&fresh_plan(&db, &cfg), &counted(), &mut cfg).unwrap();
+        let pick = crate::sorter::Pick { kind: APP, id: odd, name: "odd".into(), goal: to("dev"), class: String::new(), reason: "ai:88".into(), by_hand: false };
+        db.sort_apply(&Choice::default(), &[pick], &[]).unwrap();
+        let back = undo(&db, done.batch, &mut cfg);
+        assert_eq!((back.items, back.kept, back.later), (done.items as i64 - 1, 0, 1), "the user has changed nothing");
+        assert_eq!(app_at(&db, "odd"), DEV, "what was sorted since then stays");
+        assert_eq!(app_at(&db, "my tool"), "Work");
+    });
+}
+
+/// Only what Tai has turned into a system category is one, also when an ordinary run has linked one of the user.
+#[test]
+fn turned_or_only_the_same_name() {
+    english(|| {
+        let db = Db::open_in_memory().unwrap();
+        let games = cat(&db, "Games", &["steam", "cs2", "dota2"]);
+        let work = cat(&db, "Work", &["WINWORD", "EXCEL", "POWERPNT"]);
+        let mut cfg = Config::default();
+        resort(&db, &mut cfg);
+        assert_eq!(names(&db, RuleKind::App), ["Games", OFFICE]);
+        let goes = |cfg: &Config| {
+            let p = fresh_plan(&db, cfg);
+            [games, work].map(|id| p.groups.iter().any(|g| g.goes && g.look.id == id))
+        };
+        assert_eq!(goes(&cfg), [true, false]);
+        // Still known when that run cannot be taken back any more, and after a start.
+        app(&db, "Code");
+        resort(&db, &mut cfg);
+        sort_log::tidy(&db.conn()).unwrap();
+        assert_eq!(goes(&cfg), [true, false]);
+        let (before, was) = (content(&db), cfg.clone());
+        let done = db.resort(&fresh_plan(&db, &cfg), &counted(), &mut cfg).unwrap();
+        assert_ne!(db.app_by_name("steam").unwrap().unwrap().category_id, games);
+        undo(&db, done.batch, &mut cfg);
+        assert_eq!((content(&db), cfg.clone()), (before, was));
+        assert_eq!(goes(&cfg), [true, false]);
+        // With a name of the user it is theirs again.
+        let look = db.categories().unwrap().into_iter().find(|c| c.id == work).unwrap();
+        db.save_category(&Category { name: "Papers".into(), ..look }, None, &[]).unwrap();
+        assert_eq!(goes(&cfg), [true, true]);
+    });
+}
+
+/// The rules went with their category, and the user has made some of them again: the undo leaves one of each.
+#[test]
+fn rules_made_again() {
+    english(|| {
+        let db = Db::open_in_memory().unwrap();
+        let [work, ..] = three(&db);
+        let excel = db.app_by_name("EXCEL").unwrap().unwrap().id;
+        let mine = Category { id: work, name: "Work".into(), color: "#123456".into(), ..Default::default() };
+        db.save_category(&mine, Some(&["zzz*".to_string(), "yyy*".to_string()]), &[]).unwrap();
+        db.save_window_rule(None, excel, "*budget*", work).unwrap();
+        db.save_window_rule(None, excel, "*tax*", work).unwrap();
+        let mut cfg = Config::default();
+        let done = db.resort(&fresh_plan(&db, &cfg), &counted(), &mut cfg).unwrap();
+        let own = cat(&db, "Own", &[]);
+        let look = Category { id: own, name: "Own".into(), color: "#654321".into(), ..Default::default() };
+        db.save_category(&look, Some(&["ZZZ*".to_string()]), &[]).unwrap();
+        db.save_window_rule(None, excel, "*Budget*", own).unwrap();
+        undo(&db, done.batch, &mut cfg);
+        let work = db.categories().unwrap().into_iter().find(|c| c.name == "Work").unwrap().id;
+        assert_eq!([own, work].map(|id| db.category_rules(RuleKind::App, id).unwrap()), [["ZZZ*"], ["yyy*"]]);
+        let titles = db.conn().prepare("SELECT Pattern||' '||CategoryID FROM CategoryRuleModels WHERE Kind='title' ORDER BY Pattern").unwrap()
+            .query_map([], |r| r.get::<_, String>(0)).unwrap().map(Result::unwrap).collect::<Vec<_>>();
+        assert_eq!(titles, [format!("*Budget* {own}"), format!("*tax* {work}")]);
+    });
+}
+
+/// Two categories never have one name: not when the user keeps an old one, and not after an undo that leaves a new one.
+#[test]
+fn no_name_twice() {
+    english(|| {
+        let db = Db::open_in_memory().unwrap();
+        let games = cat(&db, "Games", &["steam", "home made"]);
+        let mut cfg = Config::default();
+        let p = fresh_plan(&db, &cfg);
+        let ch = Changes { lines: [(line(&p, APP, "home made"), stay(games))].into(), ..Default::default() };
+        let done = db.resort(&p, &ch, &mut cfg).unwrap();
+        assert_eq!(names(&db, RuleKind::App), ["Games", "Games 2"]);
+        assert_eq!(["steam", "home made"].map(|n| app_at(&db, n)), ["Games 2", "Games"]);
+        undo(&db, done.batch, &mut cfg);
+        assert_eq!(names(&db, RuleKind::App), ["Games"]);
+
+        // Something was sorted into the new one since: it stays with its name.
+        let done = db.resort(&fresh_plan(&db, &cfg), &counted(), &mut cfg).unwrap();
+        app(&db, "cs2");
+        let choice = Choice::default();
+        let picks = [crate::sorter::Pick { kind: APP, id: db.app_by_name("cs2").unwrap().unwrap().id, name: "cs2".into(), goal: to("game"), class: String::new(), reason: "ai:88".into(), by_hand: false }];
+        db.sort_apply(&choice, &picks, &[]).unwrap();
+        undo(&db, done.batch, &mut cfg);
+        let mut left = names(&db, RuleKind::App);
+        left.sort();
+        assert_eq!(left, ["Games", "Games 2"]);
+        assert_eq!(["cs2", "steam", "home made"].map(|n| app_at(&db, n)), ["Games", "Games 2", "Games 2"]);
+    });
+}
+
+/// What has come into an old category since the plan was made is not in it: nothing is deleted then.
+#[test]
+fn something_new_in_an_old_category() {
+    english(|| {
+        let db = Db::open_in_memory().unwrap();
+        let [work, play, _] = three(&db);
+        let mut cfg = Config::default();
+        let refused = |change: &dyn Fn(&mut Config)| {
+            let (p, mut cfg) = (fresh_plan(&db, &cfg), cfg.clone());
+            change(&mut cfg);
+            let before = dump(&db);
+            assert!(matches!(db.resort(&p, &counted(), &mut cfg), Err(ResortError::Changed)));
+            assert_eq!(dump(&db), before);
+        };
+        refused(&|_| db.set_app_category(&[app(&db, "new one")], work).unwrap());
+        refused(&|_| db.set_app_category(&[db.app_by_name("odd").unwrap().unwrap().id], play).unwrap());
+        refused(&|_| {
+            let mine = Category { id: play, name: "Play".into(), color: "#123456".into(), ..Default::default() };
+            db.save_category(&mine, Some(&["zzz*".to_string()]), &[]).unwrap();
+        });
+        refused(&|cfg| cfg.reminders.push(limit(1, play, 60, true)));
+        assert!(db.resort(&fresh_plan(&db, &cfg), &counted(), &mut cfg).is_ok());
+    });
+}
+
+/// A program without a category since the run becomes part of another one: the undo still knows where it was.
+#[test]
+fn merged_without_a_category() {
+    english(|| {
+        let db = Db::open_in_memory().unwrap();
+        three(&db);
+        let mut cfg = Config::default();
+        let done = db.resort(&fresh_plan(&db, &cfg), &counted(), &mut cfg).unwrap();
+        let id = |n: &str| db.app_by_name(n).unwrap().unwrap().id;
+        let (new, old) = (app(&db, "my new tool"), id("my tool"));
+        db.merge_apps(old, new).unwrap();
+        // Both were in one before now: that of the target counts.
+        db.merge_apps(id("odd"), new).unwrap();
+        assert_eq!(app_at(&db, "my new tool"), "");
+        undo(&db, done.batch, &mut cfg);
+        assert_eq!(app_at(&db, "my new tool"), "Work");
+    });
+}
+
+/// Websites that count in an app category by hand: that goes too, and comes back.
+#[test]
+fn websites_counted_in_a_category_that_goes() {
+    english(|| {
+        let db = Db::open_in_memory().unwrap();
+        let work = cat(&db, "Work", &["WINWORD"]);
+        let [known, nobody] = ["bilibili.com", "nobody.example.org"].map(|d| site(&db, d));
+        db.set_app_category_members(&[], &[known, nobody], work).unwrap();
+        let (before, mut cfg) = (dump(&db), Config::default());
+        let done = db.resort(&fresh_plan(&db, &cfg), &Changes::default(), &mut cfg).unwrap();
+        assert_eq!((done.items, done.unsorted, done.skipped, done.removed), (3, 1, 0, 1));
+        assert_eq!([SITE, SHARE].map(|k| at(&db, k, known)), [MEDIA, MEDIA]);
+        assert_eq!([SITE, SHARE].map(|k| at(&db, k, nobody)), ["", ""]);
+        undo(&db, done.batch, &mut cfg);
+        assert_eq!(dump(&db), before);
+
+        // One that got a category here is sorted, also when the library does not know what it counted for.
+        let media = {
+            let other = site(&db, "youtube.com");
+            db.sort_apply(&Choice::default(), &[crate::sorter::Pick { kind: SITE, id: other, name: "youtube.com".into(), goal: to("media"), class: String::new(), reason: "ai:88".into(), by_hand: false }], &[]).unwrap();
+            looks(&db.conn(), RuleKind::Site).unwrap().into_iter().find(|l| l.name == MEDIA).unwrap()
+        };
+        let look = WebCategory { id: media.id, name: media.name, color: media.color, icon_file: media.icon_file };
+        db.save_web_category(&look, Some(&["nobody.*".to_string()]), &[]).unwrap();
+        let done = db.resort(&fresh_plan(&db, &cfg), &Changes::default(), &mut cfg).unwrap();
+        assert_eq!([SITE, SHARE].map(|k| at(&db, k, nobody)), [MEDIA, ""]);
+        assert_eq!((done.items, done.unsorted), (3, 0));
+    });
+}
+
+/// A rule in a category that stays counts for what was in one that goes, also when one of that category came first.
+#[test]
+fn rules_of_a_category_that_stays() {
+    english(|| {
+        let db = Db::open_in_memory().unwrap();
+        app(&db, "Code");
+        let pick = crate::sorter::Pick { kind: APP, id: app(&db, "Code"), name: "Code".into(), goal: to("dev"), class: "dev.code".into(), reason: "name".into(), by_hand: false };
+        db.sort_apply(&Choice::default(), &[pick], &[]).unwrap();
+        let dev = db.categories().unwrap().into_iter().find(|c| c.name == DEV).unwrap();
+        db.save_category(&dev, Some(&["acme*".to_string(), "steam*".to_string()]), &[]).unwrap();
+        let work = cat(&db, "Work", &["acmetool", "steam", "my tool"]);
+        let mine = Category { id: work, name: "Work".into(), color: "#123456".into(), ..Default::default() };
+        db.save_category(&mine, Some(&["acmetool".to_string()]), &[]).unwrap();
+        assert_eq!(["acmetool", "steam"].map(|n| app_at(&db, n)), ["Work", "Work"]);
+
+        let (before, mut cfg) = (dump(&db), Config::default());
+        let done = db.resort(&fresh_plan(&db, &cfg), &counted(), &mut cfg).unwrap();
+        assert_eq!(["Code", "acmetool", "steam", "my tool"].map(|n| app_at(&db, n)), [DEV, DEV, DEV, ""]);
+        assert_eq!((done.items, done.unsorted, done.removed), (3, 1, 1));
+        assert_eq!(db.category_rules(RuleKind::App, dev.id).unwrap(), ["acme*", "steam*"]);
+        undo(&db, done.batch, &mut cfg);
+        assert_eq!(dump(&db), before);
+    });
+}
+
+/// The rules of a run that cannot be taken back any more are deleted.
+#[test]
+fn parked_rules_go() {
+    english(|| {
+        let db = Db::open_in_memory().unwrap();
+        let [work, ..] = three(&db);
+        let mine = Category { id: work, name: "Work".into(), color: "#123456".into(), ..Default::default() };
+        db.save_category(&mine, Some(&["zzz*".to_string()]), &[]).unwrap();
+        let mut cfg = Config::default();
+        let count = |db: &Db| db.conn().query_row("SELECT COUNT(*) FROM CategoryRuleModels", [], |r| r.get::<_, i64>(0)).unwrap();
+        db.resort(&fresh_plan(&db, &cfg), &counted(), &mut cfg).unwrap();
+        assert_eq!(count(&db), 1);
+        app(&db, "devenv");
+        resort(&db, &mut cfg);
+        assert_eq!(count(&db), 0);
     });
 }

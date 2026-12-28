@@ -11,7 +11,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import * as echarts from "echarts/core";
 import type { EChartsCoreOption, ECharts } from "echarts/core";
-import { BarChart, LineChart, PieChart, ScatterChart, HeatmapChart, RadarChart, CustomChart } from "echarts/charts";
+import { BarChart, BoxplotChart, LineChart, PieChart, SankeyChart, ScatterChart, SunburstChart, HeatmapChart, RadarChart, CustomChart } from "echarts/charts";
 import {
   GridComponent, RadarComponent, CalendarComponent, VisualMapComponent, MarkLineComponent, MarkAreaComponent,
   MarkPointComponent, TooltipComponent, LegendComponent, AriaComponent,
@@ -24,7 +24,7 @@ import Icon from "./Icon.vue";
 import ChartCallout from "./charts/ChartCallout.vue";
 
 echarts.use([
-  BarChart, LineChart, PieChart, ScatterChart, HeatmapChart, RadarChart, CustomChart, GridComponent, RadarComponent,
+  BarChart, BoxplotChart, LineChart, PieChart, SankeyChart, ScatterChart, SunburstChart, HeatmapChart, RadarChart, CustomChart, GridComponent, RadarComponent,
   CalendarComponent, VisualMapComponent, MarkLineComponent, MarkAreaComponent, MarkPointComponent, TooltipComponent,
   LegendComponent, AriaComponent, LabelLayout, CanvasRenderer,
 ]);

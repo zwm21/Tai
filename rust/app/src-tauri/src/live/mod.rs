@@ -47,6 +47,7 @@ use window::{MSG_FRONT, MSG_LOOK, MSG_QUIT};
 static CONTROL: AtomicIsize = AtomicIsize::new(0);
 /// Only one caller starts the thread.
 static STARTING: Mutex<()> = Mutex::new(());
+static CLOSING: AtomicBool = AtomicBool::new(false);
 
 const TIMER: usize = 1;
 /// While something is full screen the timer only looks whether that is over.
@@ -75,13 +76,21 @@ fn post(msg: u32) {
     }
 }
 
+/// 1.x 风格 has no live displays: their thread ends, not only their windows.
+fn is_simple(app: &AppHandle) -> bool {
+    app.state::<AppState>().shared.active.read().general.is_simple()
+}
+
 /// Bring the displays in line with the settings. From any thread, never waits.
 pub fn apply(app: &AppHandle) {
     let _one = STARTING.lock();
-    if CONTROL.load(Ordering::SeqCst) != 0 {
-        return post(MSG_LOOK);
+    if CLOSING.load(Ordering::SeqCst) {
+        return;
     }
-    let set = app.state::<AppState>().shared.config.read().live.clone();
+    if CONTROL.load(Ordering::SeqCst) != 0 {
+        return post(if is_simple(app) { MSG_QUIT } else { MSG_LOOK });
+    }
+    let set = app.state::<AppState>().shared.active.read().live.clone();
     if !set.strip && !set.panel {
         return;
     }
@@ -98,7 +107,9 @@ pub fn restyle() {
     post(MSG_LOOK);
 }
 
+/// Tai is closing.
 pub fn quit() {
+    CLOSING.store(true, Ordering::SeqCst);
     post(MSG_QUIT);
 }
 
@@ -115,19 +126,23 @@ fn run(app: AppHandle) {
     let started = (|| -> windows::core::Result<HWND> {
         unsafe { SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
         let control = window::control()?;
-        LIVE.with(|l| *l.borrow_mut() = Some(Displays::new(app, control)));
+        LIVE.with(|l| *l.borrow_mut() = Some(Displays::new(app.clone(), control)));
         Ok(control)
     })();
-    match started {
-        Ok(h) => CONTROL.store(h.0 as isize, Ordering::SeqCst),
+    let control = match started {
+        Ok(h) => h,
         Err(e) => {
             log::error!("live display: {e}");
-            // Not again before the next start: the window class may exist by now.
+            // Not again before the next start.
             return;
         }
-    }
+    };
+    CONTROL.store(control.0 as isize, Ordering::SeqCst);
     // The settings may have changed since the thread was asked for.
     with(|l| l.look());
+    if is_simple(&app) {
+        post(MSG_QUIT);
+    }
     let mut m = MSG::default();
     unsafe {
         while GetMessageW(&mut m, None, 0, 0).0 > 0 {
@@ -135,6 +150,14 @@ fn run(app: AppHandle) {
             DispatchMessageW(&m);
         }
     }
+    with(|l| l.close_all());
+    LIVE.with(|l| *l.borrow_mut() = None);
+    unsafe {
+        let _ = DestroyWindow(control);
+    }
+    CONTROL.store(0, Ordering::SeqCst);
+    // 完整 can be back since it was told to end.
+    apply(&app);
 }
 
 unsafe extern "system" fn front_changed(_: HWINEVENTHOOK, _: u32, _: HWND, _: i32, _: i32, _: u32, _: u32) {
@@ -382,7 +405,7 @@ impl Displays {
 
     /// Everything that can have changed: the settings, the screens, what is in front, the numbers.
     fn look(&mut self) {
-        let set = self.shared.config.read().live.clone();
+        let set = self.shared.active.read().live.clone();
         for (kind, on) in [(Kind::Strip, set.strip), (Kind::Panel, set.panel)] {
             if on != self.slot(kind).is_some() {
                 if on {

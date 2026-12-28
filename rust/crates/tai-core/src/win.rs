@@ -535,17 +535,22 @@ pub fn ui_langid() -> u16 {
 
 /// Decode bytes in the console's OEM code page (what console tools write to a pipe). Lossy on failure.
 pub fn decode_oem(bytes: &[u8]) -> String {
-    use windows::Win32::Globalization::{MultiByteToWideChar, CP_OEMCP, MULTI_BYTE_TO_WIDE_CHAR_FLAGS};
+    decode(windows::Win32::Globalization::CP_OEMCP, bytes)
+}
+
+/// Decode bytes in a code page of Windows. Lossy on failure.
+pub fn decode(page: u32, bytes: &[u8]) -> String {
+    use windows::Win32::Globalization::{MultiByteToWideChar, MULTI_BYTE_TO_WIDE_CHAR_FLAGS};
     if bytes.is_empty() || bytes.len() > i32::MAX as usize {
         return String::from_utf8_lossy(bytes).into_owned();
     }
     unsafe {
-        let n = MultiByteToWideChar(CP_OEMCP, MULTI_BYTE_TO_WIDE_CHAR_FLAGS(0), bytes, None);
+        let n = MultiByteToWideChar(page, MULTI_BYTE_TO_WIDE_CHAR_FLAGS(0), bytes, None);
         if n <= 0 {
             return String::from_utf8_lossy(bytes).into_owned();
         }
         let mut buf = vec![0u16; n as usize];
-        let m = MultiByteToWideChar(CP_OEMCP, MULTI_BYTE_TO_WIDE_CHAR_FLAGS(0), bytes, Some(&mut buf));
+        let m = MultiByteToWideChar(page, MULTI_BYTE_TO_WIDE_CHAR_FLAGS(0), bytes, Some(&mut buf));
         String::from_utf16_lossy(&buf[..m.max(0) as usize])
     }
 }
@@ -988,11 +993,26 @@ fn toast(title: &str, body: &str) -> windows::core::Result<windows::UI::Notifica
 }
 
 /// Show a Windows notification under a registered AppUserModelID. Windows drops it without an error when notifications
-/// are switched off, see [`toasts_blocked`].
-pub fn show_toast(id: &str, title: &str, body: &str) -> windows::core::Result<()> {
-    use windows::UI::Notifications::ToastNotificationManager;
+/// are switched off, see [`toasts_blocked`]. `on_click` is called on a thread of Windows.
+pub fn show_toast(id: &str, title: &str, body: &str, on_click: Option<Box<dyn Fn() + Send>>) -> windows::core::Result<()> {
+    use windows::Foundation::TypedEventHandler;
+    use windows::UI::Notifications::{ToastNotification, ToastNotificationManager};
+    /// Without the object nobody is told about the click. As many as somebody would go back to in the notification centre.
+    static KEPT: parking_lot::Mutex<std::collections::VecDeque<ToastNotification>> = parking_lot::Mutex::new(std::collections::VecDeque::new());
     com_init();
-    ToastNotificationManager::CreateToastNotifierWithId(&windows::core::HSTRING::from(id))?.Show(&toast(title, body)?)
+    let toast = toast(title, body)?;
+    if let Some(f) = on_click {
+        toast.Activated(&TypedEventHandler::new(move |_, _| {
+            f();
+            Ok(())
+        }))?;
+        let mut kept = KEPT.lock();
+        kept.push_back(toast.clone());
+        if kept.len() > 20 {
+            kept.pop_front();
+        }
+    }
+    ToastNotificationManager::CreateToastNotifierWithId(&windows::core::HSTRING::from(id))?.Show(&toast)
 }
 
 /// Notifications are switched off in the Windows settings, for everything or for this registered AppUserModelID.

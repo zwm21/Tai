@@ -388,6 +388,14 @@ impl Library {
         all.filter(|t| t.key == key).flat_map(|t| [t.zh, t.en]).collect()
     }
 
+    /// What a target is for, in English: its name, and those of its classes that no other one of `targets` takes.
+    pub fn meaning(&self, targets: &[Target], key: &str) -> String {
+        let Some(own) = targets.iter().find(|t| t.key == key) else { return String::new() };
+        let its = |class: &str| class.contains('.') && target_of(targets, class).is_some_and(|t| t.key == key);
+        let parts: Vec<&str> = self.classes.iter().filter(|c| its(c.0) && c.2 != own.en).map(|c| c.2).collect();
+        if parts.is_empty() { own.en.to_string() } else { format!("{}: {}", own.en, parts.join(", ")) }
+    }
+
     /// Classes that can be categories of their own.
     pub fn singles(&self) -> &[Target] {
         &self.singles

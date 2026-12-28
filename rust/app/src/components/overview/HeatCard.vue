@@ -40,7 +40,7 @@ import { durShort, siteLabel } from "./fmt";
 import { useSize } from "./useSize";
 import type { CRange } from "./data";
 
-const props = defineProps<{ r: CRange; webEnabled: boolean; tick: number; pagePeriod?: string }>();
+const props = defineProps<{ r: CRange; webEnabled: boolean; tick: number; pagePeriod?: string; roomy?: boolean }>();
 const emit = defineEmits<{
   hour: [
     p: {
@@ -645,7 +645,8 @@ const markRow = computed(() => heat.value.mark);
           :highlight="markRow >= 0 ? markRow : null"
           :tip-of="heatTip"
           :value-label="tx(isDayRows ? 'common.duration' : 'ov.heat.perDay')"
-          :max-aspect="heat.days.length <= 5 ? 3.2 : 1.9"
+          :max-aspect="heat.days.length <= 5 ? 3.2 : roomy ? 2.6 : 1.9"
+          :max-cell="roomy ? 40 : undefined"
           @pick="onHeatPick"
         />
         <!-- 应用 / 网站 -->

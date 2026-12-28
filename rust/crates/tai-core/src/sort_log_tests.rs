@@ -123,7 +123,7 @@ fn a_run_is_taken_back() {
     assert_eq!(s.db.sort_batches().unwrap().iter().map(|b| (b.id, b.kind, b.items)).collect::<Vec<_>>(), [(s.batch, BatchKind::Unsorted, 4)]);
     assert_eq!(s.apps.map(|a| now(&s.db, APP, a)), [s.games; 3]);
     assert_eq!((now(&s.db, SITE, s.site), now(&s.db, SHARE, s.site)), (s.web_games, s.games));
-    assert_eq!(undo(&s.db, s.batch), Undone { kind: BatchKind::Unsorted, items: 4, kept: 0, categories: 2 });
+    assert_eq!(undo(&s.db, s.batch), Undone { kind: BatchKind::Unsorted, items: 4, kept: 0, later: 0, categories: 2 });
     assert_eq!(s.apps.map(|a| now(&s.db, APP, a)), [0; 3]);
     assert_eq!((now(&s.db, SITE, s.site), now(&s.db, SHARE, s.site)), (0, 0));
     assert_eq!(q(&s.db, "SELECT (SELECT COUNT(*) FROM CategoryModels)+(SELECT COUNT(*) FROM WebSiteCategoryModels)"), 0);
@@ -326,6 +326,12 @@ fn both_categories_of_a_website_go_together() {
     s.db.set_site_category(&[s.site], own).unwrap();
     assert_eq!((now(&s.db, SITE, s.site), now(&s.db, SHARE, s.site)), (own, 0));
 
+    // a partner can also be one of the same name
+    let s = sorted();
+    let (lab, web_lab) = (cat(&s.db, "Lab"), web_cat(&s.db, "lab "));
+    s.db.set_site_category(&[s.site], web_lab).unwrap();
+    assert_eq!((now(&s.db, SITE, s.site), now(&s.db, SHARE, s.site)), (web_lab, lab));
+
     // the other way round the website category stays
     let s = sorted();
     s.db.set_app_category_members(&[], &[s.site], 0).unwrap();
@@ -379,6 +385,21 @@ fn after_1x_was_used() {
     let u = undo(&db, batch);
     assert_eq!((u.items, u.kept), (2, 2));
     assert_eq!((apps.map(|a| now(&db, APP, a)), now(&db, SHARE, site)), ([mine, games, 0], 0));
+}
+
+/// 1.x 风格 sets a category like 1.x and writes nothing for the sorting.
+#[test]
+fn by_hand_in_the_1x_style() {
+    let s = sorted();
+    let rows = |db: &Db| ["SortItemModels", "SortNoneModels", "SiteAppCategoryModels"].map(|t| db.conn().query_row(&format!("SELECT COUNT(*) FROM {t}"), [], |r| r.get::<_, i64>(0)).unwrap());
+    let (before, share) = (rows(&s.db), now(&s.db, SHARE, s.site));
+    s.db.set_plain(true);
+    s.db.set_app_category(&[s.apps[0]], 0).unwrap();
+    s.db.set_site_category(&[s.site], 0).unwrap();
+    assert_eq!((now(&s.db, APP, s.apps[0]), now(&s.db, SITE, s.site)), (0, 0));
+    assert_eq!((rows(&s.db), now(&s.db, SHARE, s.site)), (before, share));
+    s.db.set_plain(false);
+    assert!(!by_tai(&s.db, APP, s.apps[0]));
 }
 
 /// `site_share::inherit` follows the user, not the library.
@@ -465,6 +486,24 @@ fn what_tai_had_sorted_there_can_be_taken_back_here() {
     let u = undo(&s.db, run.id);
     assert_eq!((u.items, u.categories), (2, 1));
     assert_eq!(["steam", "cs2", "fresh", "player"].map(|a| name_of(&s.db, a)), ["Mine", "Games", "", ""]);
+}
+
+/// A category without a class (a model has thought of it) goes too when it is empty again.
+#[test]
+fn a_category_without_a_class_from_there() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = sorted_in(open(dir.path()));
+    let src = other(dir.path(), |db| {
+        let b = batch(db, BatchKind::Unsorted);
+        let lab = cat(db, "Laboratory");
+        made(&db.conn(), b, RuleKind::App, lab).unwrap();
+        put_all(db, b, &[(APP, app(db, "labtool"), lab, "")], 1);
+    });
+    merge_data(&s.db, dir.path(), &src).unwrap();
+    assert_eq!(name_of(&s.db, "labtool"), "Laboratory");
+    let run = s.db.sort_batches().unwrap().into_iter().find(|b| b.kind == BatchKind::Import).unwrap();
+    let u = undo(&s.db, run.id);
+    assert_eq!((u.items, u.categories, name_of(&s.db, "labtool")), (1, 1, String::new()));
 }
 
 /// An older copy of the same database is no other opinion.

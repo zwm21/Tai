@@ -48,5 +48,5 @@ export function useConfig() {
     },
   );
   onBeforeUnmount(() => void flush());
-  return { cfg, flush };
+  return cfg;
 }

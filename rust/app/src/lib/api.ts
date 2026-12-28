@@ -162,13 +162,13 @@ export interface CategoryImport {
 /** Sorting by the category library, see tai-core `sorter.rs`. */
 export interface SortChoice {
   set: string;
-  /** Classes with a category of their own. */
+  /** Classes with a category of their own: `SortSet.own`. */
   own: string[];
   /** The time of sorted websites counts in app categories. */
   countSites: boolean;
 }
-export interface SortOption { id: string; name: string; color: string }
-export interface SortOptions { sets: { id: string; name: string; categories: SortOption[] }[]; own: SortOption[] }
+/** `count`: how many categories it has. */
+export interface SortSet { id: string; name: string; count: number; own: string[] }
 /** `id` 0: it is made when something goes into it. */
 export interface SortLook { id: number; name: string; color: string; iconFile: string }
 /** The category of a target (`key`), or one that is there. */
@@ -186,20 +186,68 @@ export interface SortItem {
   class: string;
   reason: string;
   goal: SortGoal;
+  /** The user ignores it: 让 AI 判断 leaves it out. */
+  ignored: boolean;
 }
 export interface SortPlan {
   items: SortItem[];
   targets: { key: string; app: SortLook; site: SortLook }[];
   unknownApps: number;
   unknownSites: number;
+  /** What the library does not know, without a goal. */
+  unknown: SortItem[];
 }
+/** 让 AI 判断, see tai-core `decide.rs`. */
+export type AiProvider = "openai" | "jev";
+/** The services with a key, and its last characters. */
+export interface AiStatus { provider: AiProvider; keys: Partial<Record<AiProvider, string>>; model: AiModel; offers: AiOffer[] }
+/** For what the name does not tell, and for new categories. `effort`: how long it thinks of these. */
+export interface AiModel { id: string; effort: "low" | "medium" | "high" }
+/** Dollars for a million tokens. */
+export interface AiOffer { id: string; name: string; input: number; output: number }
+/** Why no category was found: not sent (local network), nobody can tell what it is, none fits. */
+export type NoCategory = "unsent" | "unknown" | "other";
+/** `by` "guess": it had to name one, but nobody knows what the item is; "local": no model was asked, "withheld": nor here, its name can be one of the local network; "library": the model found none, this is what the library has thought of; "rest": nobody found one, see `nothing`. */
+export interface Decided { kind: CatalogKind; id: number; goal: SortGoal | null; nothing: NoCategory | null; percent: number; sure: boolean; by: "ai" | "guess" | "local" | "withheld" | "library" | "rest"; /** What it is. "" = nobody knows, null = nobody was asked. */ what: string | null }
+/** A category a model has thought of; made when something goes into it. `about`: for the model that decides, `why`: for the user. */
+export interface SortIdea { key: string; name: string; color: string; iconFile: string; emoji: string; about: string; why: string }
+/** `tai://ai`: what a run of 让 AI 判断 does and finds, see tai-core `ai_run.rs`. */
+export type AiNews = { run: number } & (
+  /** Each part of a run begins with `done` 0. */
+  | { step: "decide" | "pages" | "describe"; done: number; all: number }
+  /** Told again when it begins again. */
+  | { step: "think" }
+  | { step: "closed" }
+  /** `part`: the request, there are several at one time. */
+  | { step: "ask"; part: number; items: [CatalogKind, number][] }
+  | { step: "open"; part: number; url: string }
+  | { step: "write" | "wait" | "again" | "over"; part: number }
+  /** All of the run until now, at OpenAI. */
+  | { step: "spent"; dollars: number }
+  /** More words. `text`: the new categories, as JSON. */
+  | { step: "thought" | "text"; text: string }
+  /** See `Decided.what`. */
+  | { step?: undefined; found: [CatalogKind, number, string][]; ideas?: undefined; items?: undefined }
+  | { step?: undefined; found?: undefined; ideas: SortIdea[]; items?: undefined }
+  | { step?: undefined; found?: undefined; ideas?: undefined; items: Decided[] }
+);
 export interface SortPick { kind: CatalogKind; id: number; name: string; goal: SortGoal; class: string; reason: string; byHand: boolean }
 export interface SortHint { kind: CatalogKind; id: number; category: string }
+/** What an app or website was used for: `last` = yyyy-MM-dd, `titles` = the pages or windows with the most time. */
+export interface ItemHint { file: string; description: string; last: string; titles: string[] }
 /** `batch` 0: nothing was sorted. */
 export interface Sorted { batch: number; items: number; skipped: number; categories: number }
 /** A run that can be taken back; `at` = yyyy-MM-dd HH:mm:ss, for `auto` when it began. */
-export interface SortBatch { id: number; kind: "unsorted" | "auto" | "import" | "all"; at: string; items: number }
-export interface SortUndone { kind: SortBatch["kind"]; items: number; kept: number; categories: number }
+export interface SortBatch {
+  id: number;
+  kind: "unsorted" | "auto" | "import" | "all";
+  at: string;
+  items: number;
+  /** Of `all`: it was 换成系统分类. */
+  fresh: boolean;
+}
+/** Not taken back: `kept` the user has changed since, `later` another run has sorted since. */
+export interface SortUndone { kind: SortBatch["kind"]; items: number; kept: number; later: number; categories: number }
 export interface SortedBy { reason: string; byHand: boolean }
 /** 重新整理全部, see tai-core `resort.rs`. */
 export interface ResortGroup {
@@ -209,8 +257,10 @@ export interface ResortGroup {
   /** The new category it becomes as a whole; "" = its items go one by one. */
   whole: string;
   choose: boolean;
+  /** It is deleted with all that belongs to it (only in a plan with `fresh`). */
+  goes: boolean;
 }
-export interface ResortLine extends Omit<SortItem, "kind"> {
+export interface ResortLine extends Omit<SortItem, "kind" | "ignored"> {
   /** `share`: a website that counts in an app category. */
   kind: CatalogKind | "share";
   group: number;
@@ -233,6 +283,8 @@ export interface ResortOwned {
 export interface ResortPlan {
   id: number;
   choice: SortChoice;
+  /** 换成系统分类: without the categories of the user. */
+  fresh: boolean;
   groups: ResortGroup[];
   lines: ResortLine[];
   owned: ResortOwned[];
@@ -257,7 +309,8 @@ export interface Resolved {
   items: number;
   seconds: number;
 }
-export interface Resorted { batch: number; items: number; skipped: number; made: number; renamed: number; removed: number }
+/** `unsorted`: those of the `items` without a category now. */
+export interface Resorted { batch: number; items: number; unsorted: number; skipped: number; made: number; renamed: number; removed: number }
 export interface MergeReport {
   /** App time and website time. */
   addedSeconds: number;
@@ -352,7 +405,8 @@ export interface BackupStatus {
 /** The displays outside the window: the taskbar timer with its second line (this app, or all of today), the desktop
  *  panel; locked = clicks go through both. */
 export interface Live { Strip: boolean; ScreenLine: boolean; Panel: boolean; Locked: boolean }
-export interface Sorting { IsEnabled: boolean; Set: string; Own: string[]; CountSites: boolean }
+/** `IsSilent`: no notification for what was sorted. */
+export interface Sorting { IsEnabled: boolean; IsSilent: boolean; Set: string; Own: string[]; CountSites: boolean }
 export interface Config {
   Links: Link[];
   /** New in 2.0. */
@@ -362,6 +416,9 @@ export interface Config {
   Live: Live;
   /** Sorting of new apps and websites, and the last choice in the dialog. `saveConfig` does not change it. */
   Sorting: Sorting;
+  /** The overview as the user has arranged it (components/overview/board.ts); none = as it comes. `saveConfig` does not
+   *  change it. */
+  Overview?: unknown;
   General: {
     IsStartatboot: boolean;
     Theme: number;
@@ -482,6 +539,8 @@ export interface SiteCatalogRow {
 }
 /** 明细 feed (14 §13): one app's seconds in one clock hour. `hour` = "yyyy-MM-dd HH:00"; seconds 1..3600. */
 export interface AppHourCell { hour: string; id: number; seconds: number }
+/** The same for the charts of one's own on 概览: without ignored apps, `cat` = the category the time counts in. */
+export interface AppCatCell extends AppHourCell { cat: number }
 /** One use of an app from its first to its last second: clock time as seconds since 1970, `end` = the second after the
  *  last. `used` = the seconds really used in it. */
 export interface AppTime { id: number; start: number; end: number; used: number }
@@ -822,8 +881,6 @@ function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
 /** Bumped when records were deleted, apps merged, apps / websites moved to another category or the day starts at another
  *  hour: numbers of past days change then, which nothing else does. Part of the key of every cache of past days (overview/load.ts). */
 export const dataGen = ref(0);
-/** How many of those were new apps and websites that Tai sorted by itself while recording. */
-export const sortedGen = ref(0);
 async function change<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   const r = await call<T>(cmd, args);
   dataGen.value++;
@@ -838,8 +895,9 @@ export const api = {
   /** The installed fonts: `name` is saved, `label` is the name in the language of Tai. */
   listFonts: () => call<{ name: string; label: string }[]>("list_fonts"),
   uiLanguage: () => call<UiLanguage>("ui_language"),
-  /** Everything but `Live`, `Sorting`, `General.CheckUpdateOnStart` and `Behavior.DayStartHour`. */
+  /** Everything but `Live`, `Sorting`, `Overview`, `General.CheckUpdateOnStart` and `Behavior.DayStartHour`. */
   saveConfig: (config: Config) => call<void>("save_config", { config }),
+  setOverview: (overview: unknown) => call<void>("set_overview", { overview }),
   setLive: (patch: Partial<Live>) => call<Live>("set_live", { patch }),
   /** The hour the day starts at now. */
   dayStart: () => call<number>("day_start"),
@@ -951,6 +1009,7 @@ export const api = {
   /** 明细 feed, 应用 tab: every (clock hour, app) with >= 1 s in [start, end]; newest hour first, most seconds first.
    *  (网站 tab pages: insights.webHistory, paged.) */
   appHourCells: (start: string, end: string) => call<AppHourCell[]>("app_hour_cells", { start, end }),
+  appCatCells: (start: string, end: string) => call<AppCatCell[]>("app_cat_cells", { start, end }),
   /** From when to when the apps were used on a day, by start; empty when Tai kept no exact times (#243). */
   appTimes: (day: string) => call<AppTime[]>("app_times", { day }),
   /** Background time per app and day of the same feed; less than a minute is left out. */
@@ -1017,19 +1076,37 @@ export const api = {
   importCategories: (path: string, dryRun: boolean) => call<CategoryImport>("import_categories", { path, dryRun }),
 
   // ---- 分类整理 (lib/sorting.ts). The page hears of changes by `tai://changed`.
-  sortOptions: () => call<SortOptions>("sort_options"),
+  sortOptions: () => call<SortSet[]>("sort_options"),
   /** Writes nothing. */
   sortPlan: (choice: SortChoice) => call<SortPlan>("sort_plan", { choice }),
   /** What the library knows of the items without a category. */
   sortHints: () => call<SortHint[]>("sort_hints"),
-  sortApply: (choice: SortChoice, picks: SortPick[]) => call<Sorted>("sort_apply", { choice, picks }),
+  sortApply: (choice: SortChoice, picks: SortPick[], ideas: SortIdea[]) => call<Sorted>("sort_apply", { choice, picks, ideas }),
   setSorting: (enabled: boolean, choice?: SortChoice) => call<Sorting>("set_sorting", { enabled, choice: choice ?? null }),
   /** Writes nothing. */
-  resortPlan: (choice: SortChoice) => call<ResortPlan>("resort_plan", { choice }),
+  setSortNotice: (on: boolean) => call<Sorting>("set_sort_notice", { on }),
+  /** Windows shows no notification of Tai. */
+  notifyBlocked: () => call<boolean>("notify_blocked"),
+  /** Shows what the notification for a new website looks like. */
+  notifySample: () => call<void>("notify_sample"),
+  /** The page a notification was clicked for (`tai://open`). */
+  takeOpen: () => call<string | null>("take_open"),
+  itemHint: (kind: CatalogKind, id: number) => call<ItemHint>("item_hint", { kind, id }),
+  resortPlan: (choice: SortChoice, fresh: boolean) => call<ResortPlan>("resort_plan", { choice, fresh }),
   /** Writes nothing. null: there is a newer plan. */
   resortPreview: (plan: number, changes: ResortChanges) => call<Resolved | null>("resort_preview", { plan, changes }),
   resortApply: (plan: number, changes: ResortChanges) => call<Resorted>("resort_apply", { plan, changes }),
   resortClose: (plan: number) => call<void>("resort_close", { plan }),
+  aiStatus: () => call<AiStatus>("ai_status"),
+  /** Tries the key first. `use`: decide with this service from now on. */
+  aiSaveKey: (provider: AiProvider, key: string, use: boolean) => call<AiStatus>("ai_save_key", { provider, key, switch: use }),
+  aiRemoveKey: (provider: AiProvider) => call<AiStatus>("ai_remove_key", { provider }),
+  aiUse: (provider: AiProvider) => call<AiStatus>("ai_use", { provider }),
+  /** Finds a category for everything without one: `tai://ai`. Writes nothing. `answered` is not asked again.
+   * `thought`: it goes on with a run that has thought of `ideas` already. */
+  aiSort: (run: number, choice: SortChoice, answered: [CatalogKind, number][], ideas: SortIdea[], thought: boolean, model: AiModel) =>
+    call<void>("ai_sort", { run, choice, answered, ideas, thought, model }),
+  aiStop: (run: number) => call<void>("ai_stop", { run }),
   sortBatches: () => call<SortBatch[]>("sort_batches"),
   sortUndo: (batch: number) => call<SortUndone>("sort_undo", { batch }),
   /** Why Tai has put it into its category; null when the user has. */
@@ -1068,6 +1145,8 @@ export const api = {
 /** URL for an icon stored as a path relative to the data root (`AppIcons\x.png`, `WebFavicons\y.ico`). */
 export function iconUrl(file: string | undefined | null): string {
   if (!file) return "";
+  // not saved yet
+  if (file.startsWith("blob:")) return file;
   const emoji = file.match(/Emoji\/\((\d+)\)\.png$/);
   if (emoji) return `/emoji/${emoji[1]}.png`;
   const norm = file.replace(/\\/g, "/");

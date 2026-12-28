@@ -404,7 +404,7 @@ async function insights(ui, back) {
     await ui.setNow(now);
     L.clearCaches();
     const r = rangeFor(mode, D(a), e ? D(e) : null);
-    const b = await L.loadBento(r, true);
+    const b = await L.loadBento(r, true, new Set('aibefdnt'));
     const x = await L.loadInsightExtra(r, b, true);
     const res = m.buildInsights({ r, b, x, now, webEnabled: true }, 400);
     const head = [res.basis, res.young, ...res.groups.map((g) => g.label)];

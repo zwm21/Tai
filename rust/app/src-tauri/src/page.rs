@@ -191,11 +191,12 @@ fn build(app: &AppHandle, at: Option<PhysicalPosition<i32>>) -> anyhow::Result<W
     let conf = app.config().app.windows.iter().find(|w| w.label == "main").cloned();
     let conf = conf.ok_or_else(|| anyhow::anyhow!("no main window in the configuration"))?;
     let w = WebviewWindowBuilder::from_config(app, &conf)?.build()?;
+    crate::logo::apply(app);
     watch(app);
     GIVEN_UP.store(false, Ordering::Relaxed);
     crate::PAGE_SHOWN.store(true, Ordering::Relaxed);
     let st = app.state::<AppState>();
-    if st.shared.config.read().general.zoom_percent() != 100 {
+    if st.shared.active.read().general.zoom_percent() != 100 {
         crate::zoom::apply(app);
     }
     let g = *st.geometry.lock();

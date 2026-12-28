@@ -15,6 +15,7 @@ import { state } from "../../lib/store";
 import { lang } from "../../i18n";
 import { usageNow } from "../../lib/dayStart";
 import { parseYmd, ymd } from "../../lib/time";
+import type { BlockId } from "./board";
 import { dayDiff, daysBetween, hourly, lenOf, sd, soFar, sum, windowStarts, type CRange } from "./data";
 import { firstHourOf } from "./fmt";
 
@@ -196,7 +197,9 @@ function monthsBack(date: string, n: number): string {
   return ymd(new Date(d.getFullYear(), d.getMonth() - n, 1));
 }
 
-export async function loadBento(r: CRange, webEnabled: boolean): Promise<BData> {
+/** `shown`: the cards there are. What none of them shows is not read. */
+export async function loadBento(r: CRange, webEnabled: boolean, shown: Set<BlockId>): Promise<BData> {
+  const f = <T>(cards: string, get: () => Promise<T>): Promise<T> | null => ([...cards].some((x) => shown.has(x as BlockId)) ? get() : null);
   const day = r.mode === "day";
   const liveDay = day && r.live;
   dropTopsOf(r.today);
@@ -210,16 +213,16 @@ export async function loadBento(r: CRange, webEnabled: boolean): Promise<BData> 
 
   const [summary, apps, catTotals, prevCatsArr, dailyB, hourMap, newApps, prevAppsArr, trends, siteShare, windowShare] = await Promise.all([
     api.appSummary(r.start, r.refDay, r.prevStart, r.prevEnd),
-    settle(api.appUsage(r.start, r.refDay, 80), [] as AppUsage[]),
-    settle(api.categoryTotals(r.start, r.refDay), [] as CategoryTotal[]),
-    settle(api.categoryTotals(r.prevStart, r.prevEnd), [] as CategoryTotal[]),
-    settle(api.appSeries("day", dailyStart, r.refDay), [] as Bucket[]),
-    hoursFor(hourDays, r.today),
-    settle(insights.newApps(r.start, r.refDay), [] as NewApp[]),
-    settle(api.appUsage(r.prevStart, r.prevEnd, 300), [] as AppUsage[]),
-    settle(insights.appTrends(trendStart, r.refDay, 40), [] as AppTrend[]),
-    settle(state.siteAppCats.size ? api.siteAppUsage(r.start, r.refDay) : null, null as SiteAppUsage | null),
-    settle(state.windowRules.length ? api.windowUsage(r.start, r.refDay) : null, null as WindowUsage | null),
+    settle(f("abdint", () => api.appUsage(r.start, r.refDay, 80)), [] as AppUsage[]),
+    settle(f("bi", () => api.categoryTotals(r.start, r.refDay)), [] as CategoryTotal[]),
+    settle(f("bi", () => api.categoryTotals(r.prevStart, r.prevEnd)), [] as CategoryTotal[]),
+    settle(f("abi", () => api.appSeries("day", dailyStart, r.refDay)), [] as Bucket[]),
+    settle(f("adi", () => hoursFor(hourDays, r.today)), new Map<string, number[]>()),
+    settle(f("di", () => insights.newApps(r.start, r.refDay)), [] as NewApp[]),
+    settle(f("di", () => api.appUsage(r.prevStart, r.prevEnd, 300)), [] as AppUsage[]),
+    settle(f("din", () => insights.appTrends(trendStart, r.refDay, 40)), [] as AppTrend[]),
+    settle(state.siteAppCats.size ? f("bi", () => api.siteAppUsage(r.start, r.refDay)) : null, null as SiteAppUsage | null),
+    settle(state.windowRules.length ? f("bi", () => api.windowUsage(r.start, r.refDay)) : null, null as WindowUsage | null),
   ]);
   const hoursOf = (d: string) => hourMap.get(d) ?? zero24();
   const daily = byDay(dailyB);
@@ -230,19 +233,19 @@ export async function loadBento(r: CRange, webEnabled: boolean): Promise<BData> 
     : Array.from({ length: 24 }, () => [] as AppUsage[]);
 
   let webOut: BData["web"] = null;
-  if (webEnabled) {
+  if (webEnabled && f("afi", async () => 0)) {
     const [s, sitesRaw, wd, wy] = await Promise.all([
       settle(api.webSummary(r.start, r.refDay, r.prevStart, r.prevEnd), null as WebSummary | null),
-      settle(api.siteUsage(r.start, r.refDay, 18), [] as SiteUsage[]),
-      settle(api.webSeries("day", sd(r.refDay, -179), r.refDay), [] as Bucket[]),
-      settle(liveDay ? api.webSeries("hour", r.prevStart, r.prevStart).then(hourly) : null, null as number[] | null),
+      settle(f("fi", () => api.siteUsage(r.start, r.refDay, 18)), [] as SiteUsage[]),
+      settle(f("i", () => api.webSeries("day", sd(r.refDay, -179), r.refDay)), [] as Bucket[]),
+      settle(liveDay ? f("i", () => api.webSeries("hour", r.prevStart, r.prevStart).then(hourly)) : null, null as number[] | null),
     ]);
     let sites0 = sitesRaw.filter((x) => x.seconds > 0);
     let fallback = false;
     let vs = r.start;
     if (!sites0.length) {
       vs = sd(r.refDay, -6);
-      sites0 = (await settle(api.siteUsage(vs, r.refDay, 18), [] as SiteUsage[])).filter((x) => x.seconds > 0);
+      sites0 = (await settle(f("fi", () => api.siteUsage(vs, r.refDay, 18)), [] as SiteUsage[])).filter((x) => x.seconds > 0);
       fallback = sites0.length > 0;
     }
     const visits = range ? sites0.map(() => []) : await Promise.all(sites0.map((x) => settle(api.pageVisits(vs, r.refDay, x.site.id), [])));

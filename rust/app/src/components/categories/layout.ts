@@ -61,6 +61,16 @@ export function ledgerH(nRows: number, nIdle: number, row: number, compactIdle: 
   const idle = nIdle ? (compactIdle ? IDLE_LINE : IDLE_SEC + idleH * Math.ceil(nIdle / 2)) : 0;
   return TOOL_H + SUB_H + row * nRows + idle + LROWS_PAD + (hint ? HINT_H : 0);
 }
+/** The ledger over the events, when nothing is uncategorised: the unused categories are always one line. It ends with the
+ *  right's first row as long as its rows are 28–64 px high then; more rows take room from the events, which keep 3. */
+export function ledgerOverEvents(g: MainGeom, nUsed: number, nIdle: number): LedgerFit {
+  const nr = 1 + nUsed;
+  const rest = ledgerH(nr, nIdle, 0, true, 0, false);
+  const fit = Math.floor((g.R1 - rest) / nr);
+  const row = fit > 64 ? 48 : Math.max(28, fit);
+  const LH = fit > 64 || fit < 28 ? rest + row * nr : g.R1;
+  return { LH: Math.min(LH, g.UH - GAP - (44 + 3 * 38 + 14 + 24)), row, compactIdle: true, idleH: 26, hint: false };
+}
 /** gen.py ledger fit: line the card up with the right's first row (rows 30–44 px, ≥ 10 rows down to 28) — pick the
  *  fit closest to 40 px rows, growing the unused grid (26 → 30) or adding the hint line first; else natural height
  *  capped so the 未分类 card keeps ≥ 8 rows. `nUsed` = used categories (未分类 excluded). */

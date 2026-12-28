@@ -262,20 +262,21 @@ fn move_titles(c: &Connection, p: &Plan) -> Result<()> {
     Ok(())
 }
 
-/// The rules for windows of the source ([`crate::window_rules`]); of two with one text that of the target stays.
+/// The rules for windows of the source ([`crate::window_rules`]); of two with one text that of the target stays. Those out
+/// of use (`resort_undo.rs`) come along, an undo looks at them.
 fn move_rules(c: &Connection, p: &Plan) -> Result<()> {
     let (from, to) = (process_key(&p.s.name), process_key(&p.t.name));
     // Rules know no case: those of `telegram` are those of `Telegram` already.
     if from == to {
         return Ok(());
     }
-    let rules: Vec<(i64, String, String)> = c
-        .prepare("SELECT ID, Process, Pattern FROM CategoryRuleModels WHERE Kind='title' ORDER BY ID")?
-        .query_map([], |r| Ok((r.get(0)?, process_key(&r.get::<_, String>(1)?), r.get::<_, String>(2)?.to_lowercase())))?
+    let rules: Vec<(i64, String, String, bool)> = c
+        .prepare("SELECT ID, Process, Pattern, CategoryID>=0 FROM CategoryRuleModels WHERE Kind='title' ORDER BY ID")?
+        .query_map([], |r| Ok((r.get(0)?, process_key(&r.get::<_, String>(1)?), r.get::<_, String>(2)?.to_lowercase(), r.get(3)?)))?
         .collect::<rusqlite::Result<_>>()?;
-    let mut have: HashSet<&str> = rules.iter().filter(|r| r.1 == to).map(|r| r.2.as_str()).collect();
-    for (id, _, text) in rules.iter().filter(|r| r.1 == from) {
-        if have.insert(text) {
+    let mut have: HashSet<&str> = rules.iter().filter(|r| r.1 == to && r.3).map(|r| r.2.as_str()).collect();
+    for (id, _, text, in_use) in rules.iter().filter(|r| r.1 == from) {
+        if !in_use || have.insert(text) {
             c.execute("UPDATE CategoryRuleModels SET Process=?2 WHERE ID=?1", params![id, p.t.name])?;
         } else {
             c.execute("DELETE FROM CategoryRuleModels WHERE ID=?1", [id])?;
@@ -319,8 +320,8 @@ impl Db {
     }
 }
 
-/// The settings after the app `source` was merged into `target`: link groups, reminders and background time. The ignore list and the
-/// whitelist stay as they are, they hold for both names ([`crate::filter::Filter::counts`]).
+/// The settings after the app `source` was merged into `target`: link groups, reminders, background time and the cards of the
+/// overview. The ignore list and the whitelist stay as they are, they hold for both names ([`crate::filter::Filter::counts`]).
 pub fn follow(cfg: &mut Config, m: &AppMerge, source: i64, target: i64) {
     for l in &mut cfg.links {
         if !l.process_list.iter().any(|p| same_name(p, &m.source_name)) {
@@ -334,6 +335,7 @@ pub fn follow(cfg: &mut Config, m: &AppMerge, source: i64, target: i64) {
             .collect();
     }
     cfg.reminders = crate::reminders::app_merged(std::mem::take(&mut cfg.reminders), source, target);
+    crate::overview::app_merged(&mut cfg.overview, &m.source_name, &m.target_name);
     let back = &mut cfg.behavior.background_apps;
     if back.iter().any(|b| same_name(&b.process, &m.target_name)) {
         back.retain(|b| same_name(&b.process, &m.target_name) || !same_name(&b.process, &m.source_name));

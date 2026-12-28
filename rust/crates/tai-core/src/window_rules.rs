@@ -241,7 +241,7 @@ impl From<rusqlite::Error> for RuleError {
 /// The rules of an app with exactly this text, in whatever case, as `(id, category)`.
 fn rules_with(tx: &Connection, process: &str, text: &str) -> Result<Vec<(i64, i64)>> {
     let (key, text) = (process_key(process), text.to_lowercase());
-    let mut s = tx.prepare("SELECT ID, CategoryID, Process, Pattern FROM CategoryRuleModels WHERE Kind='title' ORDER BY ID")?;
+    let mut s = tx.prepare("SELECT ID, CategoryID, Process, Pattern FROM CategoryRuleModels WHERE Kind='title' AND CategoryID>=0 ORDER BY ID")?;
     let mut rows = s.query([])?;
     let mut out = Vec::new();
     while let Some(r) = rows.next()? {

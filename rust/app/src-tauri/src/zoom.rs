@@ -12,7 +12,7 @@ static MIN_SIZE_DUE: AtomicBool = AtomicBool::new(false);
 /// Zoom the page as set in `General.UiZoom` and fit the window minimum to it.
 pub fn apply(app: &AppHandle) {
     let Some(w) = app.get_webview_window("main") else { return };
-    let zoom = app.state::<AppState>().shared.config.read().general.zoom_percent();
+    let zoom = app.state::<AppState>().shared.active.read().general.zoom_percent();
     if let Err(e) = w.set_zoom(f64::from(zoom) / 100.0) {
         log::warn!("page zoom {zoom}%: {e}");
     }
@@ -32,7 +32,7 @@ pub fn fit_min_size(window: &Window) {
         let s = m.work_area().size.to_logical::<f64>(m.scale_factor());
         (s.width, s.height)
     });
-    let (width, height) = window.state::<AppState>().shared.config.read().general.min_window_size(screen);
+    let (width, height) = window.state::<AppState>().shared.active.read().general.min_window_size(screen);
     if let Err(e) = window.set_min_size(Some(LogicalSize::new(width, height))) {
         log::warn!("window minimum: {e}");
     }

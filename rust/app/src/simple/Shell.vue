@@ -4,19 +4,19 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch,
 import { useRouter, type RouteLocationNormalizedLoaded } from "vue-router";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { t } from "../i18n";
-import LogoMark from "../components/LogoMark.vue";
 import { api, isTauri } from "../lib/api";
 import { startPath } from "../lib/routes";
-import { SYSTEM_FONT, fail, onScreen, state } from "../lib/store";
+import { fail, onScreen, state } from "../lib/store";
 import { menu } from "../lib/ui";
 import "./one.css";
+import { LOGO } from "./data";
 import Frame from "./Frame.vue";
 import { menuAt, openMenu, type Entry as MenuEntry } from "./msg";
 import Side from "./Side.vue";
 import Talk from "./Talk.vue";
 import IcoBtn from "./ui/IcoBtn.vue";
 import { accent } from "./color";
-import { FONT, font } from "./ui/measure";
+import { FONT } from "./ui/measure";
 import Menu from "./ui/Menu.vue";
 
 // ---- colours and font, for everything of 极简: the dialogs of 2.x sit outside of this window
@@ -27,15 +27,7 @@ watch(
   ([c, dark]) => root.style.setProperty("--o-theme", accent(c, dark)),
   { immediate: true },
 );
-watch(
-  () => state.config?.General.FontFamily,
-  (f) => {
-    const name = (f ?? "").replace(/["\\]/g, "").trim();
-    font.value = !name ? FONT : name === SYSTEM_FONT ? `system-ui, "Microsoft YaHei UI", sans-serif` : `"${name}", ${FONT}`;
-    root.style.setProperty("--o-font", font.value);
-  },
-  { immediate: true },
-);
+root.style.setProperty("--o-font", FONT);
 onBeforeUnmount(() => {
   root.classList.remove("one");
   root.style.removeProperty("--o-theme");
@@ -101,9 +93,9 @@ onMounted(async () => {
 });
 onBeforeUnmount(() => unlisten?.());
 const paused = computed(() => state.status.state === "paused");
-/** 1.x could not pause: the menu of the logo and the one in the tray do. */
+/** 1.x could not stop recording. When it was stopped in 完整, this menu and the one in the tray start it again. */
 function logoMenu(e: MouseEvent) {
-  openMenu(e, [{ label: t(paused.value ? "rec.start" : "rec.stop"), run: () => void api.setPaused(!paused.value).then((s) => (state.status = s), fail) }]);
+  if (paused.value) openMenu(e, [{ label: t("rec.start"), run: () => void api.setPaused(false).then((s) => (state.status = s), fail) }]);
 }
 
 // ---- the fourth button of the mouse goes back; WebView2 would go back in its own history
@@ -132,7 +124,7 @@ watch(stack, () => nextTick(shut));
   <div class="t1 o-shell" :class="{ max }">
     <header class="bar" data-tauri-drag-region>
       <div class="back" :class="{ on: canBack }"><IcoBtn icon="Back" :size="10" :title="t('simple.back')" :aria-label="t('simple.back')" :tabindex="canBack ? 0 : -1" @click="back" /></div>
-      <LogoMark :size="18" :paused="paused" data-tauri-drag-region @contextmenu.prevent="logoMenu" />
+      <img :src="LOGO" class="logo" :class="{ off: paused }" width="18" height="18" alt="" data-tauri-drag-region @contextmenu.prevent="logoMenu" />
       <span class="tt" data-tauri-drag-region @contextmenu.prevent="logoMenu">Tai<span v-if="paused" class="o-paused"> · {{ t("rec.off") }}</span></span>
       <span class="sp" data-tauri-drag-region />
       <IcoBtn icon="ChromeMinimize" :size="10" :w="46" :h="32" :title="t('top.minimize')" :aria-label="t('top.minimize')" @click="win?.minimize()" />
@@ -190,6 +182,9 @@ watch(stack, () => nextTick(shut));
 .back.on {
   width: 35px;
   transition-duration: 0.1s;
+}
+.logo.off {
+  filter: grayscale(1);
 }
 .tt {
   margin-left: 15px;

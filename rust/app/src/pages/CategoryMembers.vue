@@ -4,7 +4,8 @@
 //   left  (LW 340; < 1200: 290)  FactsCard 身份 + 事实 (FH = 310, sites 280) over HoursCard X几点用 + 成员的变化
 //   middle (rest)                 MembersTable 成员 (RT2 = 44 + 28 + 32 × rows + 同目录 rows + 24 + 10, ≤ UH − 270)
 //                                 over MonthsStack 两年里每月是谁在用
-//   right (CW 380; < 1200: 300)   AddPanel 从未分类里加 (full height) + the 8 s undo toast just above its footer
+//   right (CW 380; < 1200: 300)   AddPanel 从未分类里加 (full height) + the 8 s undo toast just above its footer;
+//                                 with nothing uncategorised there is no panel, and the middle has its room
 // Top bar: "‹ 分类 / 社交" in #tb-title, PeriodNav 日/周/月/年/自定义 in #tb-period (URL ?p=&d= · ?p=custom&s=&e=).
 // Data per period: app_catalog / site_catalog (period sums of every record) + all_apps / all_sites (members never used),
 // catalog_sparks (近 30 天), category_hours, category_changes, category_near, uncategorized_hints, insight_lifelines.
@@ -17,6 +18,7 @@ import { t as tx } from "../i18n";
 import { api, dataGen, type App, type CatalogKind, type CategoryHours, type MemberChange, type NearItem, type WebSite } from "../lib/api";
 import { appMenu, siteMenu } from "../lib/actions";
 import {
+  allSorted,
   buildBacklog,
   catNamed,
   catInfos,
@@ -31,6 +33,7 @@ import {
   memberMonths,
   mergeItems,
   moveTo,
+  noteSorted,
   shareSeries,
   siteCode,
   sliceMonths,
@@ -160,6 +163,7 @@ async function load(silent = false) {
     changes.value = chg;
     near.value = nr;
     backlog.value = buildBacklog(kind, hints, cat0);
+    noteSorted(kind, backlog.value);
     sparks.value = sp;
     monthly.value = { month0: lf.month0 || (shared?.month0 ?? ""), of: mo };
     loaded.value = true;
@@ -269,6 +273,8 @@ const page = ref<HTMLElement>();
 const { h: pageH } = useSize(page);
 const LW = computed(() => (narrow.value ? 290 : 340));
 const CW = computed(() => (narrow.value ? 300 : 380));
+/** There is something to add from. */
+const hasPanel = computed(() => !allSorted[kind]);
 const FH = computed(() => 14 + 30 + 10 + 4 + 30 * (kind === "app" && !isUnc ? 8 : 7) + 12);
 const RT2 = computed(() => {
   const UH = pageH.value - 24;
@@ -460,6 +466,7 @@ async function removeCategory() {
               :words="words"
               :added="addedKeys"
               :is-unc="isUnc"
+              :has-panel="hasPanel"
               :busy="busy"
               @open="openItem"
               @menu="itemMenu"
@@ -479,9 +486,9 @@ async function removeCategory() {
         </template>
       </div>
 
-      <div class="rc" :style="{ width: CW + 'px' }">
+      <div class="rc" :class="{ bare: !hasPanel }" :style="{ width: CW + 'px' }">
         <AddPanel
-          v-if="loaded && info"
+          v-if="loaded && info && hasPanel"
           ref="addPanel"
           :kind="kind"
           :backlog="backlog"
@@ -500,7 +507,7 @@ async function removeCategory() {
           @move-to="pickTarget"
           @need-sites="loadSites"
         />
-        <Skeleton v-else class="grow" :radius="8" />
+        <Skeleton v-else-if="hasPanel" class="grow" :radius="8" />
         <Transition name="ut">
           <div v-if="undo" :key="undo.id" class="undo" role="status">
             <Icon name="check" :size="13" />
@@ -564,6 +571,7 @@ async function removeCategory() {
   min-height: 560px;
   box-sizing: border-box;
   padding: 12px;
+  position: relative;
   display: flex;
   gap: 8px;
 }
@@ -585,6 +593,15 @@ async function removeCategory() {
 }
 .rc {
   position: relative;
+}
+/* only the undo toast */
+.rc.bare {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+}
+.rc.bare .undo {
+  bottom: 12px;
 }
 .fw,
 .tw {

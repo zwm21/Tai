@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use tai_core::live_place::Kind;
 use tai_core::screens::{last_on_top, DeskMove};
 use windows::core::{w, Result, PCWSTR};
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
+use windows::Win32::Foundation::{ERROR_CLASS_ALREADY_EXISTS, HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture};
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -43,7 +43,11 @@ fn register(name: PCWSTR, proc: WNDPROC) -> Result<()> {
             ..Default::default()
         };
         if RegisterClassExW(&class) == 0 {
-            return Err(windows::core::Error::from_win32());
+            let e = windows::core::Error::from_win32();
+            // It stays when the displays are ended.
+            if e.code() != ERROR_CLASS_ALREADY_EXISTS.to_hresult() {
+                return Err(e);
+            }
         }
     }
     Ok(())

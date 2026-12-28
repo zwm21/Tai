@@ -25,7 +25,7 @@ pub fn state_path(app: &AppHandle) -> PathBuf {
 }
 
 fn check_on_start(app: &AppHandle) -> bool {
-    app.state::<AppState>().shared.config.read().general.check_update_on_start
+    app.state::<AppState>().shared.active.read().general.check_update_on_start
 }
 
 pub fn current(app: &AppHandle) -> String {

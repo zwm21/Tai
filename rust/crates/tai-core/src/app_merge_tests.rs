@@ -238,6 +238,11 @@ fn window_rules_move() {
     run(&db, &format!("{insert} ('title','tg','*work*',2),('title','TG.exe','same*',2),('title','Telegram','SAME*',1),('title','tg','plan',0),('title','code','x',1),('app','','tg*',1)"));
     merge(&db, 1, 2);
     assert_eq!(rules(&db), ["title Telegram *work* 2", "title Telegram SAME* 1", "title Telegram plan 0", "title code x 1", "app  tg* 1"]);
+    // one that is out of use comes along, and takes nothing away
+    let db = with(&["tg", "Telegram"]);
+    run(&db, &format!("{insert} ('title','tg','plan',-1),('title','tg','plan',2),('title','Telegram','x',-1),('title','tg','x',1)"));
+    merge(&db, 1, 2);
+    assert_eq!(rules(&db), ["title Telegram plan -1", "title Telegram plan 2", "title Telegram x -1", "title Telegram x 1"]);
     // rules know no case: these are the target's already
     let db = with(&["telegram", "Telegram"]);
     run(&db, &format!("{insert} ('title','telegram','*work*',2)"));

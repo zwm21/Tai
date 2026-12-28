@@ -17,6 +17,8 @@ import { clockText, compareNames, dateText, hourText } from "../i18n/fmt";
 import { api, type AppInfo, type Config } from "../lib/api";
 import { logError } from "../lib/errlog";
 import { UI_MODES, simple } from "../lib/mode";
+import { askEdit } from "../components/overview/board";
+import { useRouter } from "vue-router";
 import { findOldStart, oldStart, stopOldStart } from "../lib/oldStart";
 import { state, applySkin, fail, saveConfig, setDayStart, setLive, SYSTEM_FONT, toast } from "../lib/store";
 import { applyCorners, canSquircle, CORNER } from "../lib/corners";
@@ -168,6 +170,11 @@ const dayStarts = computed<SelectOption<number>[]>(() => [0, 1, 2, 3, 4, 5, 6].m
 const pickDayStart = (h: string | number | null) => setDayStart(Number(h)).then(() => void reloadUsage());
 
 const ZOOMS: SegOption<number>[] = [100, 110, 125].map((v) => ({ value: v, label: `${v}%` }));
+const useGo = useRouter();
+const editOverview = () => {
+  askEdit.value = true;
+  void useGo.push("/");
+};
 const uiModes = computed<SegOption[]>(() => UI_MODES.map((v) => ({ value: v, label: t(`mode.${v}`) })));
 const uiMode = computed({
   get: () => (cfg.value?.General.UiMode === "simple" ? "simple" : "full"),
@@ -843,6 +850,9 @@ const saveText = computed(() => t(saving.value ? "set.saving" : savedFlash.value
         >
           <SettingRow icon="grid" :label="t('set.mode')" :description="t('set.mode.d')" :keywords="t('set.mode.kw')">
             <template #control><Segmented v-model="uiMode" :options="uiModes" size="sm" /></template>
+          </SettingRow>
+          <SettingRow icon="kanban" :label="t('ov.edit')" :description="t('ov.edit.d')">
+            <template #control><Button size="sm" @click="editOverview">{{ t("ov.edit.open") }}</Button></template>
           </SettingRow>
           <SettingRow
             icon="moon"

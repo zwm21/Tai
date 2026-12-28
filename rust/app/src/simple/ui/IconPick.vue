@@ -2,11 +2,9 @@
 import { ref } from "vue";
 import { t } from "../../i18n";
 import { api, EMOJI_COUNT, emojiIconFile } from "../../lib/api";
-import { useEmojiBox } from "../../lib/emoji";
 import { squarePng } from "../../lib/picture";
 import { fail } from "../../lib/store";
 import { say } from "../msg";
-import Box from "./Box.vue";
 import Btn from "./Btn.vue";
 import Img from "./Img.vue";
 import Pop from "./Pop.vue";
@@ -21,7 +19,6 @@ function pick(f: string) {
   file.value = f;
   open.value = false;
 }
-const { text, bad } = useEmojiBox(async (png) => pick(await api.saveCategoryIcon(png)));
 async function read(e: Event) {
   const el = e.target as HTMLInputElement;
   const f = el.files?.[0];
@@ -48,7 +45,6 @@ async function read(e: Event) {
             <button v-for="f in icons" :key="f" type="button" :class="{ on: f === file }" @click="pick(f)"><Img :file="f" :size="25" /></button>
           </div>
         </Scroll>
-        <Box v-model="text" class="type" :placeholder="t('catEdit.emoji')" :error="bad ? t('catEdit.emojiNone') : ''" />
         <Btn class="own" icon="Photo" :width="120" @click="more?.click()">{{ t("simple.icon.own") }}</Btn>
         <input ref="more" type="file" accept="image/png,image/jpeg" hidden @change="read" />
       </div>
@@ -72,7 +68,7 @@ async function read(e: Event) {
   display: flex;
   flex-direction: column;
   width: 273px;
-  max-height: 344px;
+  max-height: 298px;
   padding: 10px;
 }
 .tt {
@@ -107,10 +103,6 @@ async function read(e: Event) {
 }
 .all .on > * {
   transform: none;
-}
-.type {
-  flex: none;
-  margin: 8px 0;
 }
 .own {
   align-self: flex-end;

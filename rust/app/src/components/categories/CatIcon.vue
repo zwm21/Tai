@@ -53,11 +53,11 @@ watch(src, () => (gone.value = false));
   fill: var(--card);
 }
 .unc {
-  stroke: var(--cat-hatch);
+  stroke: var(--cat-hatch, var(--subtle-foreground)); /* CatDefs.vue is only on the category pages */
   stroke-width: 1.2;
 }
 .hl {
-  stroke: var(--cat-hatch);
+  stroke: var(--cat-hatch, var(--subtle-foreground)); /* CatDefs.vue is only on the category pages */
   stroke-width: 1.2;
 }
 .dot {

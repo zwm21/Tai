@@ -12,6 +12,7 @@ use tai_core::cat_io::{self, CategoryFile, CategoryImport, FileError};
 use tai_core::config::{Config, Live, LivePatch, Reminder, ReminderKind};
 use tai_core::filter::{can_record_title, process_key, url_entry};
 use tai_core::models::*;
+use tai_core::overview::{self, CatNames};
 use tai_core::reminders::ReminderInfo;
 use tai_core::rules::{Draft, RuleKind, RulePreview, SaveError, SavedCategory};
 use tai_core::title_store::AppWindows;
@@ -81,16 +82,63 @@ pub fn save_config(app: AppHandle, st: State<AppState>, mut config: Config) -> R
     if old.general.is_web_enabled != config.general.is_web_enabled {
         crate::apply_web_server(&app, config.general.is_web_enabled);
     }
-    if old.general.show_tray_icon != config.general.show_tray_icon {
-        crate::tray::set_visible(&app, config.general.show_tray_icon);
+    // The choice of the pages decides about these as well.
+    let (was, now) = (old.active(), config.active());
+    if was.general.show_tray_icon != now.general.show_tray_icon {
+        crate::tray::set_visible(&app, now.general.show_tray_icon);
     }
-    if old.general.zoom_percent() != config.general.zoom_percent() || old.general.is_simple() != config.general.is_simple() {
+    if was.general.zoom_percent() != now.general.zoom_percent() || was.general.is_simple() != now.general.is_simple() {
         crate::zoom::apply(&app);
     }
-    if old.backup != config.backup {
+    if was.general.is_simple() != now.general.is_simple() {
+        if now.general.is_simple() {
+            st.backup.rest();
+        } else {
+            crate::backup::start(app.clone());
+        }
+        crate::live::apply(&app);
+        crate::logo::apply(&app);
+        crate::sync_tray_later(&app);
+    }
+    if was.backup != now.backup {
         st.backup.poke();
     }
     Ok(())
+}
+
+/// 自定义概览; null = the overview as it comes. [`save_config`] leaves it alone.
+#[tauri::command(async)]
+pub fn set_overview(st: State<AppState>, overview: serde_json::Value) -> R<()> {
+    let _w = st.config_write.lock();
+    let old = st.shared.config.read().clone();
+    if old.overview == overview {
+        return Ok(());
+    }
+    let config = Config { overview, ..old.clone() };
+    config.save(&st.config_path).map_err(e("set_overview"))?;
+    let diff = config.switch_diff(&old);
+    if !diff.is_empty() {
+        log::info!("settings saved: {}", diff.join(", "));
+    }
+    st.shared.set_config(config);
+    Ok(())
+}
+
+/// The cards of the overview name the categories they count: one that was renamed goes on being counted.
+fn rename_in_overview(st: &AppState, before: &CatNames) {
+    let _w = st.config_write.lock();
+    let mut config = st.shared.config.read().clone();
+    let mut overview = config.overview.clone();
+    overview::categories_renamed(&mut overview, before, &CatNames::of(&st.shared.db));
+    if overview == config.overview {
+        return;
+    }
+    config.overview = overview;
+    // The category is renamed: the settings must follow, for now at least.
+    if let Err(e) = config.save(&st.config_path) {
+        log::error!("overview after a category was renamed: {e:#}");
+    }
+    st.shared.set_config(config);
 }
 
 /// One switch of the live displays (设置 › 实时显示). [`save_config`] leaves them alone.
@@ -459,7 +507,10 @@ pub fn save_category(st: State<AppState>, category: Category, rules: Option<Vec<
         return Err(coded("save_category", "nameTaken", json!({})));
     }
     let c = Category { name: name.to_string(), ..category };
-    db.save_category(&c, rules.as_deref(), &apply.unwrap_or_default()).map_err(save_err("save_category"))
+    let before = CatNames::of(db);
+    let saved = db.save_category(&c, rules.as_deref(), &apply.unwrap_or_default()).map_err(save_err("save_category"))?;
+    rename_in_overview(&st, &before);
+    Ok(saved)
 }
 
 #[tauri::command]
@@ -600,7 +651,10 @@ pub fn save_web_category(st: State<AppState>, category: WebCategory, rules: Opti
         return Err(coded("save_web_category", "colorTaken", json!({})));
     }
     let c = WebCategory { name: name.to_string(), ..category };
-    db.save_web_category(&c, rules.as_deref(), &apply.unwrap_or_default()).map_err(save_err("save_web_category"))
+    let before = CatNames::of(db);
+    let saved = db.save_web_category(&c, rules.as_deref(), &apply.unwrap_or_default()).map_err(save_err("save_web_category"))?;
+    rename_in_overview(&st, &before);
+    Ok(saved)
 }
 
 #[tauri::command]

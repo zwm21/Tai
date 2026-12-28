@@ -12,9 +12,11 @@ use crate::app_merge::with_backup;
 use crate::config::{Config, ReminderKind};
 use crate::db::Db;
 use crate::resort::{resolve, Changes, Line, Owned, Placed, Resolved, ResortPlan, What};
-use crate::resort_undo::{folders, let_go, note, paint, set_folders, take_away, Chosen, Linked, Moved, Reminded, Repainted, Shape, Switched};
+use crate::resort_undo::{
+    folders, let_go, note, paint, set_folders, take_away, Chosen, Linked, Moved, Reminded, Repainted, Shape, Switched, FRESH, PARKED,
+};
 use crate::rules::{clean_folder, new_category, path_key, RuleKind};
-use crate::sort_log::{self, BatchKind, ItemKind, Put};
+use crate::sort_log::{self, BatchKind, ItemKind, Put, KINDS};
 use crate::sorter::{free_color, looks, same, Choice, Goal, Look, BOTH};
 
 const BEFORE_RESORT: &str = "data-before-resort-";
@@ -27,6 +29,8 @@ pub struct Resorted {
     pub batch: i64,
     /// Apps and websites.
     pub items: usize,
+    /// Those of them that were only taken out of a category.
+    pub unsorted: usize,
     /// Those that got another category meanwhile, or are gone.
     pub skipped: usize,
     /// Categories.
@@ -63,7 +67,7 @@ pub fn resort_with_backup(db: &Db, root: &Path, plan: &ResortPlan, ch: &Changes,
 
 impl Resolved {
     pub fn changes(&self) -> bool {
-        !self.renamed.is_empty() || self.lines.iter().any(|l| l.moves || l.share) || self.owned.iter().any(|o| o.moves)
+        !self.renamed.is_empty() || !self.removed.is_empty() || self.lines.iter().any(|l| l.moves || l.share) || self.owned.iter().any(|o| o.moves)
     }
 }
 
@@ -71,11 +75,30 @@ fn shape(l: &Look) -> Shape {
     Shape { name: l.name.clone(), icon: l.icon_file.clone(), color: l.color.clone() }
 }
 
-/// Whether the categories are still those the user has seen.
-fn as_planned(c: &Connection, plan: &ResortPlan) -> Result<bool> {
+/// Whether the categories are still those the user has seen. For 换成系统分类 also what is in those that go: nothing is
+/// known of what has come into one since.
+fn as_planned(c: &Connection, plan: &ResortPlan, r: &Resolved, cfg: &Config) -> Result<bool> {
     for kind in BOTH {
         let seen = plan.groups.iter().filter(|g| g.kind == kind && g.look.id != 0).map(|g| &g.look);
         if !looks(c, kind)?.iter().eq(seen) {
+            return Ok(false);
+        }
+    }
+    let lines: HashSet<(ItemKind, i64, i64)> = plan.lines.iter().map(|l| (l.kind, l.id, l.from)).collect();
+    for at in r.removed.iter().filter(|_| plan.fresh) {
+        let (kind, id) = (plan.groups[*at].kind, plan.groups[*at].look.id);
+        for item in KINDS.into_iter().filter(|k| k.categories() == kind) {
+            if sort_log::members(c, item, id)?.into_iter().any(|i| !lines.contains(&(item, i, id))) {
+                return Ok(false);
+            }
+        }
+        let owned: Vec<&Owned> = plan.owned.iter().filter(|o| o.group == *at).collect();
+        let rule = |r: i64| owned.iter().any(|o| matches!(o.what, What::Rule | What::Title) && o.id == r);
+        let folder = |d: &String| owned.iter().any(|o| o.what == What::Folder && o.text == *d);
+        let reminder = |id: i64| owned.iter().any(|o| o.what == What::Reminder && o.id == id);
+        let new_rule = sort_log::rules_in(c, kind, id)?.into_iter().any(|r| !rule(r));
+        let new_folder = kind == RuleKind::App && !folders(c, id)?.iter().all(folder);
+        if new_rule || new_folder || cfg.reminders.iter().any(|x| x.kind == reminder_kind(kind) && x.target_id == id && !reminder(x.id)) {
             return Ok(false);
         }
     }
@@ -88,7 +111,8 @@ struct Run<'a> {
     batch: i64,
     /// The categories of the set that are there.
     ids: HashMap<(RuleKind, String), i64>,
-    /// Colours in use afterwards, in lower case.
+    /// Names and colours in use afterwards, in lower case.
+    names: HashMap<RuleKind, HashSet<String>>,
     colors: HashMap<RuleKind, HashSet<String>>,
     /// Whether a category had folders before.
     had_folders: HashMap<i64, bool>,
@@ -96,10 +120,16 @@ struct Run<'a> {
 }
 
 impl Run<'_> {
-    /// How a category of the set looks. The user can have kept one with its colour.
+    /// How a category of the set looks. The user can have kept one with its name or its colour.
     fn look(&mut self, kind: RuleKind, key: &str) -> Shape {
         let target = self.plan.targets.iter().find(|t| t.key == key);
         let mut s = target.map(|t| shape(if kind == RuleKind::App { &t.app } else { &t.site })).unwrap_or_default();
+        let used = self.names.entry(kind).or_default();
+        let key = |n: &str| n.trim().to_lowercase();
+        if used.contains(&key(&s.name)) {
+            s.name = (2..100).map(|i| format!("{} {i}", s.name)).find(|n| !used.contains(&key(n))).unwrap_or(s.name);
+        }
+        used.insert(key(&s.name));
         let used = self.colors.entry(kind).or_default();
         s.color = free_color(used, &s.color);
         used.insert(s.color.to_lowercase());
@@ -112,6 +142,7 @@ impl Run<'_> {
         let goes: HashSet<usize> = r.renamed.iter().map(|x| x.group).chain(r.removed.iter().copied()).collect();
         for (_, g) in plan.groups.iter().enumerate().filter(|(i, g)| g.look.id != 0 && !goes.contains(i)) {
             self.colors.entry(g.kind).or_default().insert(g.look.color.to_lowercase());
+            self.names.entry(g.kind).or_default().insert(g.look.name.trim().to_lowercase());
         }
         for t in &plan.targets {
             for (kind, id) in [(RuleKind::App, t.app.id), (RuleKind::Site, t.site.id)] {
@@ -172,7 +203,7 @@ impl Run<'_> {
         Ok(())
     }
 
-    /// The category of a goal, made when it is not there.
+    /// The category of a goal, made when it is not there. 0 = none.
     fn category(&mut self, kind: RuleKind, goal: &Goal) -> Result<i64> {
         if goal.key.is_empty() {
             return Ok(goal.category);
@@ -189,7 +220,7 @@ impl Run<'_> {
     }
 
     fn items(&mut self, r: &Resolved) -> Result<()> {
-        let (mut done, mut skipped) = (HashSet::new(), HashSet::new());
+        let (mut done, mut sorted, mut skipped) = (HashSet::new(), HashSet::new(), HashSet::new());
         for (l, p) in self.plan.lines.iter().zip(&r.lines).filter(|(_, p)| p.moves || p.share) {
             let item = (l.kind == ItemKind::App, l.id);
             let now = sort_log::current(self.c, l.kind, l.id)?;
@@ -199,20 +230,28 @@ impl Run<'_> {
             }
             if p.moves && self.put(l, l.kind, p)? {
                 done.insert(item);
+                if p.goal != Goal::default() {
+                    sorted.insert(item);
+                }
             }
             let open = |n: Option<(String, i64)>| n.is_some_and(|n| n.1 == 0);
             if p.share && open(sort_log::current(self.c, ItemKind::Share, l.id)?) && self.put(l, ItemKind::Share, p)? {
                 done.insert(item);
+                sorted.insert(item);
             }
         }
-        (self.out.items, self.out.skipped) = (done.len(), skipped.difference(&done).count());
+        (self.out.items, self.out.unsorted, self.out.skipped) = (done.len(), done.difference(&sorted).count(), skipped.difference(&done).count());
         Ok(())
     }
 
     fn put(&mut self, l: &Line, kind: ItemKind, p: &Placed) -> Result<bool> {
         let category = self.category(kind.categories(), &p.goal)?;
         let none = sort_log::is_none_on_purpose(self.c, kind, l.id)?;
-        let put = Put { kind, item: l.id, category, class: &l.class, reason: &l.reason, by_hand: p.by_hand };
+        let put = if category == 0 {
+            Put { kind, item: l.id, category, class: "", reason: "", by_hand: false }
+        } else {
+            Put { kind, item: l.id, category, class: &l.class, reason: &l.reason, by_hand: p.by_hand }
+        };
         let done = sort_log::put_or_note(self.c, self.batch, &put, true)?;
         if done && none {
             note(self.c, self.batch, ("none", kind.name()), l.id, (0, 0), &l.about)?;
@@ -232,6 +271,8 @@ impl Run<'_> {
                 _ if old == new => {}
                 What::Folder => self.folder(o, old, new)?,
                 What::Rule | What::Title => {
+                    // 0 has a meaning for a rule for windows.
+                    let new = if new == 0 { PARKED } else { new };
                     let sql = "UPDATE CategoryRuleModels SET CategoryID=?3 WHERE ID=?1 AND CategoryID=?2";
                     if self.c.prepare_cached(sql)?.execute([o.id, old, new])? > 0 {
                         note(self.c, self.batch, ("rule", g.kind.name()), o.id, (old, new), &())?;
@@ -242,12 +283,16 @@ impl Run<'_> {
         Ok(())
     }
 
-    /// As in `Adder::folder`: a category that had folders before keeps its switch.
+    /// As in `Adder::folder`: a category that had folders before keeps its switch. `new` 0: the folder goes.
     fn folder(&mut self, o: &Owned, old: i64, new: i64) -> Result<()> {
         let mut from = folders(self.c, old)?;
         let Some(at) = from.iter().position(|d| *d == o.text) else { return Ok(()) };
         let dir = from.remove(at);
         set_folders(self.c, old, &from)?;
+        if new == 0 {
+            note(self.c, self.batch, ("folder", RuleKind::App.name()), 0, (old, 0), &Moved { dir, at, had: true })?;
+            return Ok(());
+        }
         let mut to = folders(self.c, new)?;
         let first = !self.had_folders.contains_key(&new);
         let had_some = *self.had_folders.entry(new).or_insert(!to.is_empty());
@@ -305,7 +350,7 @@ impl Run<'_> {
     }
 }
 
-fn reminder_kind(kind: RuleKind) -> ReminderKind {
+pub(crate) fn reminder_kind(kind: RuleKind) -> ReminderKind {
     match kind {
         RuleKind::App => ReminderKind::Category,
         RuleKind::Site => ReminderKind::SiteCategory,
@@ -328,7 +373,7 @@ impl Db {
         }
         let mut c = self.conn();
         let tx = c.transaction()?;
-        if !as_planned(&tx, plan)? {
+        if !as_planned(&tx, plan, &r, cfg)? {
             return Err(ResortError::Changed);
         }
         let_go(&tx)?;
@@ -336,9 +381,12 @@ impl Db {
         if choice.old != choice.new {
             note(&tx, batch, ("choice", ""), 0, (0, 0), &choice)?;
         }
+        if plan.fresh {
+            note(&tx, batch, (FRESH, ""), 0, (0, 0), &())?;
+        }
         let out = {
-            let (ids, colors, had_folders) = Default::default();
-            let mut run = Run { c: &tx, plan, batch, ids, colors, had_folders, out: Resorted { batch, ..Default::default() } };
+            let (ids, names, colors, had_folders) = Default::default();
+            let mut run = Run { c: &tx, plan, batch, ids, names, colors, had_folders, out: Resorted { batch, ..Default::default() } };
             run.categories(&r)?;
             run.items(&r)?;
             run.owned(&r, &mut new)?;
@@ -351,7 +399,7 @@ impl Db {
         *cfg = new;
         self.web_changed();
         self.titles_changed();
-        log::info!("everything sorted again: {out:?}");
+        log::info!("everything sorted again{}: {out:?}", if plan.fresh { ", without the old categories" } else { "" });
         Ok(out)
     }
 }

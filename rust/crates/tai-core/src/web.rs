@@ -152,10 +152,12 @@ impl Db {
     }
 
     pub fn set_site_category(&self, site_ids: &[i64], category_id: i64) -> Result<()> {
+        // See `set_app_category`.
+        let put = if self.is_plain() { sort_log::set } else { sort_log::site_by_hand };
         let mut c = self.conn();
         let tx = c.transaction()?;
         for id in site_ids {
-            sort_log::site_by_hand(&tx, ItemKind::Site, *id, category_id)?;
+            put(&tx, ItemKind::Site, *id, category_id)?;
         }
         tx.commit()?;
         drop(c);
@@ -507,8 +509,10 @@ impl Db {
         if let Some(id) = find_site(tx, &domain)? {
             return Ok(id);
         }
-        let id = insert_site(tx, &domain, category_for(tx, RuleKind::Site, &domain, ""))?;
-        crate::site_share::inherit(tx, id, &domain)?;
+        let id = insert_site(tx, &domain, category_for(tx, RuleKind::Site, &domain, "", self.is_plain()))?;
+        if !self.is_plain() {
+            crate::site_share::inherit(tx, id, &domain)?;
+        }
         self.sort_new_site(tx, id, &domain);
         Ok(id)
     }

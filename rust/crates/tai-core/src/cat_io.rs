@@ -323,7 +323,7 @@ pub fn import_categories(db: &Db, f: &CategoryFile, dry_run: bool) -> Result<Cat
         if let Some(id) = web::find_site(&tx, domain)? {
             return Ok(id);
         }
-        let category = if f.sites.contains_key(domain) { 0 } else { category_for(&tx, RuleKind::Site, domain, "") };
+        let category = if f.sites.contains_key(domain) { 0 } else { category_for(&tx, RuleKind::Site, domain, "", false) };
         let id = web::insert_site(&tx, domain, category)?;
         if !f.sites_in_app_categories.contains_key(domain) {
             site_share::inherit(&tx, id, domain)?;

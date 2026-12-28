@@ -151,7 +151,7 @@ A name can be in several rows. Their order counts: the rows are looked at from t
 The icon is the number of one of Tai's emoji (`rust/app/public/emoji/<number>.png`). The colours and the icons of a set differ,
 also together with every `@singles` category.
 
-Ids never change their meaning and are never used again. Names, colours and icons may change.
+Ids never change their meaning and are never used again. `rest` is taken: it is the category for what fits nowhere (`sorter.rs`). Names, colours and icons may change.
 
 ## What belongs where
 

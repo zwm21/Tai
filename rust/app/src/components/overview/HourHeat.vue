@@ -32,6 +32,8 @@ const props = defineProps<{
   valueLabel?: string;
   /** how much taller than wide a cell may grow to fill the height (default 1.9; few bucket rows pass more) */
   maxAspect?: number;
+  /** largest width of a cell (default 22) */
+  maxCell?: number;
 }>();
 const emit = defineEmits<{ pick: [p: { row: number; day: string; hour: number; x: number; y: number }] }>();
 
@@ -57,7 +59,7 @@ const fit = (m: typeof FULL.value) => {
 };
 const compact = computed(() => fit(FULL.value) < 16);
 const metrics = computed(() => (compact.value ? COMPACT.value : FULL.value));
-const cell = computed(() => Math.max(8, Math.min(22, fit(metrics.value))));
+const cell = computed(() => Math.max(8, Math.min(props.maxCell ?? 22, fit(metrics.value))));
 /** rows fill the card's height (no blank band under the axis): a cell may grow up to 1.9× taller than wide; with many
  *  rows (months of a year, quarters) a row gets flatter than wide so every row still fits */
 const cellH = computed(() => {

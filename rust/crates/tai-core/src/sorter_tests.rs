@@ -53,8 +53,12 @@ fn names(db: &Db, kind: RuleKind) -> Vec<String> {
     all(db, kind).into_iter().map(|l| l.name).collect()
 }
 
+fn nothing_ignored() -> Filter {
+    Filter::new(&Default::default())
+}
+
 fn plan(db: &Db, choice: &Choice) -> SortPlan {
-    db.sort_plan(choice, |_| Default::default()).unwrap()
+    db.sort_plan(choice, &nothing_ignored(), |_| Default::default()).unwrap()
 }
 
 fn pick(i: &PlanItem) -> Pick {
@@ -64,7 +68,7 @@ fn pick(i: &PlanItem) -> Pick {
 /// 整理未分类 with everything that is ticked at first.
 fn sort_sure(db: &Db, choice: &Choice) -> Sorted {
     let picks: Vec<Pick> = plan(db, choice).items.iter().filter(|i| i.sure).map(pick).collect();
-    db.sort_apply(choice, &picks).unwrap()
+    db.sort_apply(choice, &picks, &[]).unwrap()
 }
 
 fn undo(db: &Db, batch: i64) -> sort_log::Undone {
@@ -110,7 +114,7 @@ fn a_list_is_made_and_applied() {
             app(&db, n);
         }
         let [bili, git, below] = ["www.bilibili.com", "github.com", "something.bilibili.com"].map(|d| site(&db, d));
-        for d in ["localhost:3000", "nobody.example"] {
+        for d in ["localhost:3000", "qzxv.org"] {
             site(&db, d);
         }
         let before = dump(&db);
@@ -119,39 +123,140 @@ fn a_list_is_made_and_applied() {
         let mut got: Vec<(&str, bool, &str)> = p.items.iter().map(|i| (i.about.as_str(), i.sure, i.goal.key.as_str())).collect();
         got.sort();
         let want = [
+            ("ChromeSetup", true, "rest"),
             ("Code", true, "dev"),
             ("WINWORD", true, "office"),
             ("github.com", true, "dev"),
             ("infuse", false, "media"),
+            ("localhost:3000", true, "dev"),
             ("something.bilibili.com", false, "media"),
             ("steam", true, "game"),
             ("www.bilibili.com", true, "media"),
         ];
         assert_eq!(got, want);
-        assert_eq!((p.unknown_apps, p.unknown_sites), (1, 1), "without installers and local addresses");
+        assert_eq!((p.unknown_apps, p.unknown_sites), (1, 1), "an installer is no riddle");
         let mut hints: Vec<(ItemKind, i64, String)> = db.sort_hints(&Choice::default()).unwrap().into_iter().map(|h| (h.kind, h.id, h.category)).collect();
         hints.retain(|h| [(APP, infuse), (SITE, git)].contains(&(h.0, h.1)));
         hints.sort_by_key(|h| h.1);
         hints.sort_by_key(|h| h.0 != APP);
         assert_eq!(hints, [(APP, infuse, "Video, music & books".into()), (SITE, git, "Development & data".into())]);
-        assert_eq!(p.targets.len(), Library::load().targets("", &[]).len());
-        assert!(p.targets.iter().all(|t| t.app.id == 0 && t.app == t.site && t.app.icon_file.ends_with(").png")), "{:?}", p.targets);
+        let (rest, own) = p.targets.split_last().unwrap();
+        assert_eq!(own.len(), Library::load().targets("", &[]).len());
+        assert!(own.iter().all(|t| t.app.id == 0 && t.app == t.site && t.app.icon_file.ends_with(").png")), "{own:?}");
+        assert_eq!((rest.key.as_str(), rest.app.name.as_str(), rest.app.icon_file.as_str(), &rest.app), (REST, "Other", "", &rest.site));
 
         let done = sort_sure(&db, &Choice::default());
-        assert_eq!((done.items, done.skipped, done.categories), (5, 0, 5));
+        assert_eq!((done.items, done.skipped, done.categories), (7, 0, 6));
         assert_eq!([word, code, steam, infuse].map(|a| at(&db, APP, a)), ["Office & business", "Development & data", "Games", ""]);
         assert_eq!([bili, git, below].map(|s| at(&db, SITE, s)), ["Video, music & books", "Development & data", ""]);
         assert_eq!([bili, git].map(|s| at(&db, SHARE, s)), ["", ""], "the time of websites stays where it was");
         // Only the halves that are needed.
-        assert_eq!(names(&db, RuleKind::App).len(), 3);
+        assert_eq!(names(&db, RuleKind::App).len(), 4);
         assert_eq!(names(&db, RuleKind::Site).len(), 2);
         assert_eq!(db.sorted_by(APP, word).unwrap(), Some(SortedBy { reason: "name".into(), by_hand: false }));
         assert_eq!(db.sorted_by(SITE, bili).unwrap().unwrap().reason, "domain:bilibili.com");
         assert_eq!(db.sorted_by(APP, infuse).unwrap(), None);
 
-        assert_eq!(undo(&db, done.batch).items, 5);
+        assert_eq!(undo(&db, done.batch).items, 7);
         assert_eq!(dump(&db), before);
     });
+}
+
+/// Installers, and what nobody finds a category for.
+#[test]
+fn the_category_for_the_rest() {
+    assert!(!Library::load().has_class(REST) && target_of(&Library::load().targets("", &[]), REST).is_none());
+    let rest = || Goal { key: REST.into(), category: 0 };
+    let ask = |db: &Db| db.sort_questions(&Choice::default(), &[], &nothing_ignored(), |_| Default::default()).unwrap();
+    let odd = |id: i64| Pick { kind: APP, id, name: "odd one".into(), goal: rest(), class: String::new(), reason: "unknown".into(), by_hand: false };
+    let picture = |file: &str| Idea { key: REST.into(), icon_file: file.into(), ..Default::default() };
+    english(|| {
+        let db = Db::open_in_memory().unwrap();
+        let [setup, a, _] = ["ChromeSetup", "odd one", "infuse"].map(|n| app(&db, n));
+        site(&db, "chrome-something.com");
+        let before = dump(&db);
+        // It is no riddle, no choice for a model, and nothing the library knows.
+        let q = ask(&db);
+        let mut asked: Vec<(&str, Option<&str>)> = q.items.iter().map(|i| (i.name.as_str(), i.guess.as_ref().map(|g| g.key.as_str()))).collect();
+        asked.sort();
+        assert_eq!(asked, [("chrome-something.com", None), ("infuse", Some("media")), ("odd one", None)]);
+        assert_eq!(q.rest, rest());
+        assert!(!q.apps.iter().chain(&q.sites).any(|p| p.goal.key == REST || p.name == "Other"));
+        assert!(!db.sort_hints(&Choice::default()).unwrap().iter().any(|h| h.id == setup && h.kind == APP));
+        // Nor one to think of.
+        for name in ["Other", "others", "其他", " 其它"] {
+            assert_eq!(db.dress_ideas(&Choice::default(), &[], vec![Idea { name: name.into(), ..Default::default() }]).unwrap(), [], "{name}");
+        }
+        let done = db.sort_apply(&Choice::default(), &[pick(&plan(&db, &Choice::default()).items.into_iter().find(|i| i.id == setup).unwrap()), odd(a)], &[picture("AppIcons\\box.png")]).unwrap();
+        assert_eq!((done.items, done.categories, at(&db, APP, setup), at(&db, APP, a)), (2, 1, "Other".into(), "Other".into()));
+        assert_eq!((db.sorted_by(APP, setup).unwrap().unwrap().reason, db.sorted_by(APP, a).unwrap().unwrap().reason), ("installer".into(), "unknown".into()));
+        let look = all(&db, RuleKind::App).remove(0);
+        assert_eq!((look.icon_file.as_str(), look.color.as_str(), all(&db, RuleKind::Site)), ("AppIcons\\box.png", "#a98467", Vec::new()));
+        // It is found again, whatever it is called by now, and its other half looks the same.
+        db.conn().execute("UPDATE CategoryModels SET Name='Misc'", []).unwrap();
+        let target = plan(&db, &Choice::default()).targets.pop().unwrap();
+        assert_eq!((target.app.id, target.site.id, target.site.name.as_str(), &target.site.icon_file), (look.id, 0, "Misc", &look.icon_file));
+        assert!(!ask(&db).apps.iter().any(|p| p.name == "Misc"));
+        // New ones do not go there by themselves.
+        on(&db);
+        assert_eq!(at(&db, APP, new_app(&db, "FirefoxSetup")), "");
+        db.set_sorter(None);
+        db.conn().execute_batch("UPDATE CategoryModels SET Name='Other'; DELETE FROM HoursLogModels; DELETE FROM DailyLogModels; DELETE FROM AppModels WHERE Name='FirefoxSetup'").unwrap();
+        undo(&db, done.batch);
+        assert_eq!((names(&db, RuleKind::App), log_rows(&db)), (Vec::new(), 0));
+        assert_eq!(dump(&db)["AppModels"], before["AppModels"]);
+    });
+    // One of the user is taken, by any of its names.
+    for (lang, name) in [("en", "others"), ("en", "其它"), ("zh-CN", "Other"), ("zh-CN", "其他")] {
+        with_lang(lang, || {
+            let db = Db::open_in_memory().unwrap();
+            let (setup, mine) = (app(&db, "ChromeSetup"), cat(&db, name));
+            assert!(!ask(&db).apps.iter().any(|p| p.goal.category == mine));
+            assert_eq!((sort_sure(&db, &Choice::default()).categories, at(&db, APP, setup)), (0, name.to_string()));
+            assert_eq!(all(&db, RuleKind::App).len(), 1);
+            // Nor is a second one a choice.
+            for more in ["Others", "其他", "Mine"] {
+                cat(&db, more);
+            }
+            app(&db, "odd one");
+            let own: Vec<String> = ask(&db).apps.into_iter().filter(|p| p.goal.category != 0).map(|p| p.name).collect();
+            assert_eq!(own, ["Mine"]);
+        });
+    }
+}
+
+/// What the pages of a website are called says more than its name. Not those of the windows of an app.
+#[test]
+fn titles_of_pages_are_asked_with() {
+    let db = Db::open_in_memory().unwrap();
+    let at = parse_dt(AT).unwrap();
+    let view = |url: &str, title: &str, secs: i64| db.record_web_duration(&format!("https://qx7zz.com/{url}"), title, secs, at).unwrap();
+    for (url, title, secs) in [("a", "Season 5, watch online - Qx films", 50), ("b", "Season 4, watch online - Qx films", 90), ("c", "https://qx7zz.com/c?user=1", 500), ("d", "Login", 400), ("e", "Third", 30)] {
+        view(url, title, secs);
+    }
+    for i in 0..9 {
+        view(&format!("p{i}"), &format!("Page {i}"), 20 - i);
+    }
+    app(&db, "odd one");
+    let q = db.sort_questions(&Choice::default(), &[], &nothing_ignored(), |_| Default::default()).unwrap();
+    let pages = |name: &str| q.items.iter().find(|i| i.name == name).unwrap().pages.clone();
+    assert_eq!(pages("qx7zz.com"), ["https://qx7zz.com/c?user=1", "Login", "Season 4, watch online - Qx films", "Season 5, watch online - Qx films", "Third", "Page 0", "Page 1", "Page 2", "Page 3", "Page 4"], "as they are");
+    assert_eq!(pages("odd one"), Vec::<String>::new());
+}
+
+#[test]
+fn addresses_need_nobody() {
+    let targets = Library::load().targets("", &[]);
+    let of = |d: &str| propose_local(&targets, d).map(|(f, g)| (g.key, f.reason, f.sure));
+    let is = |key: &str, why: &str| Some((key.to_string(), why.to_string(), true));
+    for d in ["localhost", "localhost:3000", "app.localhost", "127.0.0.1:81", "192.168.1.5", "20.30.40.50:8080", "[::1]:3000", "nas", "edgerouter", "chromebox:81", "printer.lan", "fritz.box"] {
+        assert_eq!(of(d), is("dev", "local"), "{d}");
+    }
+    for d in ["about:blank", "about", "file:", "chrome-extension:", "edge-extension:", "newtab.edge-something"] {
+        let want = if d.contains('.') { None } else { is("web", "browser") };
+        assert_eq!(of(d), want, "{d}");
+    }
+    assert_eq!((of(""), of("example.org"), of("nobody.com:8080")), (None, None, None));
 }
 
 /// Neither the list nor the switch touches what has a category, also a website with only one of its two.
@@ -184,7 +289,7 @@ fn what_has_a_category_stays() {
             forced(APP, steam, "game"),
             forced(SITE, zhihu, "social"),
         ];
-        let done = db.sort_apply(&every, &picks).unwrap();
+        let done = db.sort_apply(&every, &picks, &[]).unwrap();
         assert_eq!((done.items, done.skipped), (2, 4));
         assert_eq!((at(&db, APP, word), at(&db, SITE, bili), at(&db, SHARE, bili)), ("Mine".into(), "Web".into(), "".into()));
         assert_eq!((at(&db, SITE, git), at(&db, SHARE, git)), ("".into(), "Mine".into()));
@@ -271,6 +376,36 @@ fn the_switch_sorts_only_what_is_new_and_sure() {
     });
 }
 
+/// What the user ignores stays in the list as before, but nobody else is asked about it.
+#[test]
+fn ignored_ones_are_not_asked_about() {
+    english(|| {
+        let db = Db::open_in_memory().unwrap();
+        for n in ["odd one", "secret tool", "infuse"] {
+            app(&db, n);
+        }
+        db.ensure_app("private", "", r"D:\Private\private.exe", "").unwrap();
+        for d in ["nobody.example.org", "secret.example.org", "by-pattern.example.org", "old.example.org"] {
+            site(&db, d);
+        }
+        let b = crate::config::Behavior {
+            ignore_process_list: vec!["secret tool".into(), r"^D:\\Private\\".into(), "infuse".into()],
+            ignore_url_list: vec!["secret.example.org".into(), "^https://by-pattern".into(), r"^http://old\.example\.org/.*".into()],
+            ..Default::default()
+        };
+        let asked = |f: &Filter| {
+            let q = db.sort_questions(&Choice::default(), &[], f, |_| Default::default()).unwrap();
+            let mut v: Vec<String> = q.items.into_iter().map(|i| i.name).collect();
+            v.sort();
+            v
+        };
+        assert_eq!(asked(&nothing_ignored()).len(), 8);
+        assert_eq!(asked(&Filter::new(&b)), ["nobody.example.org", "odd one"]);
+        let p = db.sort_plan(&Choice::default(), &Filter::new(&b), |_| Default::default()).unwrap();
+        assert_eq!((p.items.len() + p.unknown.len(), p.items.iter().chain(&p.unknown).filter(|i| i.ignored).count()), (8, 6));
+    });
+}
+
 /// The company and the product name can make a short name sure.
 #[test]
 fn what_the_file_says_counts() {
@@ -284,7 +419,7 @@ fn what_the_file_says_counts() {
         db.ensure_app("rstudio", "", r"C:\Program Files\RStudio\rstudio.exe", "").unwrap();
         db.ensure_app("Code", "", r"C:\Code.exe", "").unwrap();
         let asked = std::cell::RefCell::new(Vec::new());
-        let p = db.sort_plan(&Choice::default(), |path| {
+        let p = db.sort_plan(&Choice::default(), &nothing_ignored(), |path| {
             asked.borrow_mut().push(path.to_string());
             (String::new(), "Posit Software, PBC".into())
         });
@@ -483,13 +618,13 @@ fn choices_in_the_list() {
         }
         // Sorted while the list was open.
         db.set_app_category(&[late], mine).unwrap();
-        let done = db.sort_apply(&Choice::default(), &picks).unwrap();
+        let done = db.sort_apply(&Choice::default(), &picks, &[]).unwrap();
         assert_eq!((done.items, done.skipped), (2, 2));
         assert_eq!([word, steam, gone, late].map(|a| at(&db, APP, a)), ["Mine", "Games", "", "Mine"]);
         assert!(db.sorted_by(APP, word).unwrap().unwrap().by_hand);
         assert_eq!(db.sorted_by(APP, late).unwrap(), None);
         // Nothing done: nothing to take back.
-        assert_eq!(db.sort_apply(&Choice::default(), &picks[..0]).unwrap(), Sorted::default());
+        assert_eq!(db.sort_apply(&Choice::default(), &picks[..0], &[]).unwrap(), Sorted::default());
         assert_eq!(undo(&db, done.batch).items, 2);
         assert_eq!([word, steam, gone, late].map(|a| at(&db, APP, a)), ["", "", "", "Mine"]);
         assert_eq!((names(&db, RuleKind::App), log_rows(&db)), (vec!["Mine".to_string()], 0));
@@ -497,7 +632,71 @@ fn choices_in_the_list() {
         for p in &mut picks {
             p.name = "other".into();
         }
-        assert_eq!(db.sort_apply(&Choice::default(), &picks).unwrap().items, 0);
+        assert_eq!(db.sort_apply(&Choice::default(), &picks, &[]).unwrap().items, 0);
+    });
+}
+
+/// A category a model has thought of is made with the first item, and goes with the undo.
+#[test]
+fn new_categories_of_a_model() {
+    english(|| {
+        let db = Db::open_in_memory().unwrap();
+        let mine = cat(&db, "Mine");
+        let [a, b] = ["odd one", "odd two"].map(|n| app(&db, n));
+        site(&db, "nobody.example.org");
+        let idea = |name: &str| Idea { name: name.into(), emoji: "x".into(), about: "Measuring".into(), ..Default::default() };
+        let dress = |before: &[Idea], names: &[&str]| db.dress_ideas(&Choice::default(), before, names.iter().map(|n| idea(n)).collect()).unwrap();
+        let keys = |v: &[Idea]| v.iter().map(|i| i.key.clone()).collect::<Vec<_>>();
+        let ideas = dress(&[], &["Laboratory", "Games", "laboratory", "Unused", ""]);
+        assert_eq!(keys(&ideas), ["ai:Laboratory", "ai:Unused"]);
+        assert!(ideas[0].color != ideas[1].color && all(&db, RuleKind::App).iter().all(|l| l.color != ideas[0].color));
+        // Another look-up before these are made.
+        let later = dress(&ideas, &["LABORATORY", "Astronomy"]);
+        assert_eq!(keys(&later), ["ai:Astronomy"]);
+        assert!(ideas.iter().all(|i| i.color != later[0].color));
+        // Only apps have it: websites can get it too, and it looks the same, but for a colour that is taken there.
+        db.conn().execute("UPDATE CategoryModels SET IconFile='mine.png'", []).unwrap();
+        let half = dress(&[], &[" mine"]);
+        let look = all(&db, RuleKind::App).remove(0);
+        assert_eq!((half[0].key.as_str(), &half[0].color, &half[0].icon_file, half[0].emoji.as_str()), ("ai:Mine", &look.color, &look.icon_file, ""));
+        let other = Db::open_in_memory().unwrap();
+        cat(&other, "Mine");
+        web_cat(&other, "News", "#123456");
+        let clash = other.dress_ideas(&Choice::default(), &[], vec![idea("Mine")]).unwrap();
+        assert!(clash[0].color != "#123456" && clash[0].emoji == "x", "it has no icon to take over");
+        let mut q = db.sort_questions(&Choice::default(), &[], &nothing_ignored(), |_| Default::default()).unwrap();
+        q.add(&half);
+        let of = |v: &[Place]| v.iter().filter(|p| p.name == "Mine").map(|p| p.goal.clone()).collect::<Vec<_>>();
+        assert_eq!((of(&q.apps), of(&q.sites)), (vec![Goal { key: String::new(), category: mine }], vec![Goal { key: "ai:Mine".into(), category: 0 }]));
+        let mut q = db.sort_questions(&Choice::default(), &[], &nothing_ignored(), |_| Default::default()).unwrap();
+        q.add(&ideas);
+        assert_eq!((q.items.len(), q.apps.last().unwrap().name.as_str(), q.sites.last().unwrap().goal.key.as_str()), (3, "Unused", "ai:Unused"));
+        let goal = Goal { key: "ai:Laboratory".into(), category: 0 };
+        let picks: Vec<Pick> = q.items.iter().filter(|i| i.id != b || i.kind != APP).map(|i| Pick { kind: i.kind, id: i.id, name: i.name.clone(), goal: goal.clone(), class: String::new(), reason: "ai:88".into(), by_hand: false }).collect();
+        let done = db.sort_apply(&Choice::default(), &picks, &ideas).unwrap();
+        assert_eq!((done.items, done.categories, at(&db, APP, a)), (2, 2, "Laboratory".to_string()));
+        assert_eq!((names(&db, RuleKind::App), names(&db, RuleKind::Site)), (vec!["Mine".to_string(), "Laboratory".into()], vec!["Laboratory".to_string()]));
+        // Once more: it is there now.
+        let more = [Pick { id: b, name: "odd two".into(), ..picks.iter().find(|p| p.kind == APP).unwrap().clone() }];
+        let again = db.sort_apply(&Choice::default(), &more, &ideas).unwrap();
+        assert_eq!((again.items, again.categories, at(&db, APP, b)), (1, 0, "Laboratory".to_string()));
+        undo(&db, again.batch);
+        undo(&db, done.batch);
+        assert_eq!((names(&db, RuleKind::App), names(&db, RuleKind::Site), log_rows(&db)), (vec!["Mine".to_string()], Vec::new(), 0));
+        // A website goes into one that is there, and its time into one that is made for an app after it in the list.
+        let pots = web_cat(&db, "Pottery", "#abcdef");
+        let idea = dress(&[], &["Pottery"]);
+        let site = picks.iter().find(|p| p.kind == SITE).unwrap();
+        let app = picks.iter().find(|p| p.kind == APP).unwrap();
+        let both = [Pick { goal: Goal { key: String::new(), category: pots }, ..site.clone() }, Pick { goal: Goal { key: "ai:Pottery".into(), category: 0 }, ..app.clone() }];
+        let counted = db.sort_apply(&Choice { count_sites: true, ..Default::default() }, &both, &idea).unwrap();
+        assert_eq!((counted.items, counted.categories, at(&db, SHARE, site.id)), (2, 1, "Pottery".to_string()));
+        undo(&db, counted.batch);
+        db.conn().execute("DELETE FROM WebSiteCategoryModels WHERE ID=?1", [pots]).unwrap();
+        // Without the ideas nothing knows the key.
+        assert_eq!(db.sort_apply(&Choice::default(), &picks, &[]).unwrap().items, 0);
+        db.set_app_category(&[a], mine).unwrap();
+        assert_eq!(db.category_shares().unwrap(), Vec::new(), "no time at all");
     });
 }
 
@@ -632,9 +831,12 @@ fn speed_with_many_websites() {
 fn options_have_names_in_the_language_of_the_pages() {
     let en = with_lang("en", options);
     let lib = Library::load();
-    let of = |id: &'static str, name: &'static str| (id, name, lib.targets(id, &[]).len());
-    assert_eq!(en.sets.iter().map(|s| (s.id, s.name, s.categories.len())).collect::<Vec<_>>(), [of("general", "General"), of("simple", "Simple")]);
-    assert!(en.own.iter().any(|o| o.id == "design.cad" && o.name == "Engineering & CAD"));
+    let all = lib.singles().len();
+    let of = |id: &'static str, name: &'static str, own: usize| (id, name, lib.targets(id, &[]).len() + own, own);
+    assert_eq!(en.iter().map(|s| (s.id, s.name, s.count, s.own.len())).collect::<Vec<_>>(), [of("general", "General", all), of("simple", "Simple", 0)]);
     let zh = with_lang("zh-CN", options);
-    assert!(zh.own.iter().zip(&en.own).all(|(a, b)| a.id == b.id && a.name != b.name));
+    assert!(zh.iter().zip(&en).all(|(a, b)| a.id == b.id && a.name != b.name));
+    // The lists begin with the same, whatever was ticked in an older version.
+    let old = crate::config::Sorting { own: vec!["finance.market".into()], ..Default::default() };
+    assert_eq!((last_choice(&old).own.len(), old.for_new()), (all, None));
 }

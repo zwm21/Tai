@@ -300,6 +300,21 @@ mod tests {
         }
     }
 
+    /// 1.x 风格: nothing is kept for the displays, and 完整 starts from there.
+    #[test]
+    fn nothing_in_the_1x_style() {
+        let mut s = Sim::start("10:00:00");
+        s.until("10:01:00", Some("a"));
+        s.shared.db.set_plain(true);
+        s.until("10:02:00", Some("a"));
+        assert!(s.shared.live.lock().run.is_none());
+        s.shared.db.set_plain(false);
+        s.until("10:02:10", Some("a"));
+        assert!(s.shared.live.lock().run.is_some());
+        s.until("10:05:00", None);
+        assert_eq!(s.shared.db.app_day_seconds(1, at("10:00:00").date()).unwrap(), 131, "the time of the app is recorded all along");
+    }
+
     #[test]
     fn midnight() {
         let s = Sim::new("23:00:00");

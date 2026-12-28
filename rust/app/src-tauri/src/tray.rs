@@ -1,6 +1,6 @@
-//! Tray icon: the picture at the taskbar's scaling (#206), today's total in the tooltip (#364), shown or hidden (#389).
-//! The tray setters wait for the main thread, so the tracker thread never calls them directly: the main thread joins
-//! it on exit.
+//! Tray icon: the logo of the layout at the taskbar's scaling (#206), today's total in the tooltip (#364), shown or
+//! hidden (#389). The tray setters wait for the main thread, so the tracker thread never calls them directly: the main
+//! thread joins it on exit.
 
 use std::time::Duration;
 
@@ -17,53 +17,61 @@ pub const TRAY_ID: &str = "tai";
 /// What the tray shows now, to skip updates that change nothing.
 #[derive(Default)]
 pub struct TrayState {
+    /// Where the icon was set for, and whether it is the logo of 1.x.
     #[cfg(windows)]
-    display: Option<tai_core::win::TaskbarDisplay>,
+    icon: Option<(tai_core::win::TaskbarDisplay, bool)>,
     tooltip: String,
     /// The day the tooltip's total belongs to.
     day: Option<NaiveDate>,
 }
 
-/// The icon to create the tray with: the exe's icon at the taskbar's small icon size, else the window icon.
+/// The icon to create the tray with: the logo at the taskbar's small icon size, else the window icon.
 pub fn first_icon(app: &AppHandle) -> Image<'static> {
     #[cfg(windows)]
     if let Some(d) = tai_core::win::TaskbarDisplay::current() {
-        match Image::from_app_icon_resource(d.icon_size()) {
+        let old = app.state::<AppState>().shared.active.read().general.is_simple();
+        match crate::logo::at(d.icon_size(), old) {
             Ok(img) => {
-                app.state::<AppState>().tray.lock().display = Some(d);
+                app.state::<AppState>().tray.lock().icon = Some((d, old));
                 return img;
             }
             Err(e) => log::warn!("tray icon at {} px failed: {e}", d.icon_size()),
         }
     }
-    app.default_window_icon().cloned().expect("window icon").to_owned()
+    crate::logo::for_window(app)
 }
 
-/// Set the icon again when the scaling, the resolution or the taskbar changed.
+/// Set the icon again when the scaling, the resolution, the taskbar or the layout changed.
 #[cfg(windows)]
-fn refresh_icon(app: &AppHandle) {
+pub fn refresh_icon(app: &AppHandle) {
     let Some(now) = tai_core::win::TaskbarDisplay::current() else { return };
     let st = app.state::<AppState>();
-    if st.tray.lock().display == Some(now) {
+    let old = st.shared.active.read().general.is_simple();
+    if st.tray.lock().icon == Some((now, old)) {
         return;
     }
     let Some(tray) = app.tray_by_id(TRAY_ID) else { return };
     let size = now.icon_size();
-    // On failure `display` stays as it was, so the next round tries again.
-    match Image::from_app_icon_resource(size).and_then(|img| tray.set_icon(Some(img))) {
+    // On failure `icon` stays as it was, so the next round tries again.
+    match crate::logo::at(size, old).and_then(|img| tray.set_icon(Some(img))) {
         Ok(()) => {
-            st.tray.lock().display = Some(now);
+            st.tray.lock().icon = Some((now, old));
             log::info!("tray icon set again at {size} px");
         }
         Err(e) => log::debug!("tray icon at {size} px failed: {e}"),
     }
 }
 
-/// Today's total (the same as on the overview page) and the pause state. Safe from any thread, never waits.
+/// Today's total (the same as on the overview page; not in 1.x 风格) and the pause state. Safe from any thread, never
+/// waits.
 pub fn refresh_tooltip(app: &AppHandle) {
     let st = app.state::<AppState>();
     let today = usage_today();
-    let total = st.shared.db.total_seconds(today, today).map_err(crate::diagnostics::ipc_err("(tray tooltip)")).ok();
+    let total = if st.shared.active.read().general.is_simple() {
+        None
+    } else {
+        st.shared.db.total_seconds(today, today).map_err(crate::diagnostics::ipc_err("(tray tooltip)")).ok()
+    };
     let text = tray_tooltip(st.shared.is_paused(), total);
     {
         let mut t = st.tray.lock();

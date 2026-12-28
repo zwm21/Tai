@@ -18,11 +18,12 @@ use crate::cat_add::COLORS;
 use crate::cat_io::{emoji_file, EMOJI_COUNT};
 use crate::db::Db;
 use crate::detail::main_domain;
-use crate::filter::{is_installer, is_local_site};
+use crate::filter::{is_installer, Filter};
 use crate::library::{target_of, Facts, Found, Library, Target};
 use crate::models::App;
 use crate::rules::{new_category, RuleKind, RuleSet};
 use crate::sort_log::{self, BatchKind, ItemKind, Put};
+use crate::sort_news::{self, Fresh};
 use crate::store::{app_cols, row_app, HOUR_CAP};
 
 /// What the user has chosen about the categories of the library.
@@ -71,6 +72,7 @@ struct Home {
 
 /// Where the categories of a choice are here.
 struct Homes {
+    /// The last one is [`REST`].
     targets: Vec<Target>,
     at: HashMap<(RuleKind, String), Home>,
     /// Categories made so far.
@@ -78,6 +80,17 @@ struct Homes {
 }
 
 pub(crate) const BOTH: [RuleKind; 2] = [RuleKind::App, RuleKind::Site];
+
+/// The key of the category for what fits nowhere: installers, and what 让 AI 判断 finds nothing for. No class of the
+/// library is called like this. No model can choose it, and new apps and websites do not go there by themselves.
+pub const REST: &str = "rest";
+/// What the user can have called theirs.
+const REST_NAMES: [&str; 4] = ["其他", "其它", "Other", "Others"];
+
+/// Without a picture: none of Tai's own fits, the page draws one.
+fn rest() -> Target {
+    Target { id: REST, key: REST.into(), zh: "其他", en: "Other", color: "#a98467", icon: 0 }
+}
 
 pub(crate) fn same(a: &str, b: &str) -> bool {
     a.trim().to_lowercase() == b.trim().to_lowercase()
@@ -109,7 +122,7 @@ pub(crate) fn free_color(used: &HashSet<String>, color: &str) -> String {
 }
 
 pub(crate) fn free_icon(used: &HashSet<String>, icon: String) -> String {
-    if !used.contains(&icon) {
+    if icon.is_empty() || !used.contains(&icon) {
         return icon;
     }
     (1..=EMOJI_COUNT).map(emoji_file).find(|i| !used.contains(i)).unwrap_or(icon)
@@ -125,7 +138,7 @@ impl Homes {
         let set = lib.targets(&choice.set, &choice.own);
         let parts = lib.parts_of(&set);
         let is_part = |t: &Target| parts.iter().any(|p| p.key == t.key);
-        let mut targets: Vec<Target> = parts.iter().chain(&set).cloned().collect();
+        let mut targets: Vec<Target> = parts.iter().chain(&set).cloned().chain([rest()]).collect();
         let links = sort_log::links(c)?;
         let cats: HashMap<RuleKind, Vec<Look>> = [(RuleKind::App, looks(c, RuleKind::App)?), (RuleKind::Site, looks(c, RuleKind::Site)?)].into();
         let mut at: HashMap<(RuleKind, String), Home> = HashMap::new();
@@ -138,14 +151,14 @@ impl Homes {
                 let link = links.get(&(kind, t.key.clone())).and_then(|id| cats.iter().find(|x| x.id == *id)).filter(usable);
                 let named = || cats.iter().filter(usable).find(|x| same(&x.name, t.zh) || same(&x.name, t.en));
                 let named_so_elsewhere = || {
-                    let names = lib.names_of(&t.key);
+                    let names = if t.key == REST { REST_NAMES.to_vec() } else { lib.names_of(&t.key) };
                     cats.iter().filter(usable).find(|x| names.iter().any(|n| same(&x.name, n)))
                 };
                 if let Some(look) = link.or_else(named).or_else(named_so_elsewhere) {
                     at.insert((kind, t.key.clone()), Home { look: look.clone(), linked: link.is_some(), deleted: false });
                 }
             }
-            if targets.iter().all(|t| at.contains_key(&(kind, t.key.clone()))) {
+            if targets.iter().all(|t| t.key == REST || at.contains_key(&(kind, t.key.clone()))) {
                 continue;
             }
             let mut taken: HashSet<i64> = links.iter().filter(|l| l.0 .0 == kind).map(|l| *l.1).collect();
@@ -189,6 +202,25 @@ impl Homes {
         self.at.get(&(kind, key.to_string())).map(|h| h.look.clone()).unwrap_or_default()
     }
 
+    /// Categories a model has thought of. They get no link to a class: the library does not know them. That of [`REST`]
+    /// is there already, and gets its picture.
+    fn add(&mut self, c: &Connection, ideas: &[Idea]) -> Result<()> {
+        for kind in BOTH {
+            if let (Some(h), Some(i)) = (self.at.get_mut(&(kind, REST.into())), ideas.iter().find(|i| i.key == REST)) {
+                if h.look.id == 0 && h.look.icon_file.is_empty() {
+                    h.look.icon_file = i.icon_file.clone();
+                }
+            }
+            let cats = looks(c, kind)?;
+            for i in ideas.iter().filter(|i| i.key.starts_with(IDEA) && !i.name.trim().is_empty()) {
+                let new = || Look { id: 0, name: i.name.trim().into(), color: i.color.clone(), icon_file: i.icon_file.clone() };
+                let look = cats.iter().find(|x| same(&x.name, &i.name)).cloned().unwrap_or_else(new);
+                self.at.insert((kind, i.key.clone()), Home { look, linked: true, deleted: false });
+            }
+        }
+        Ok(())
+    }
+
     /// The category of a key, made when it is not there. None = the user has deleted it, and `again` is false.
     fn category(&mut self, c: &Connection, batch: i64, kind: RuleKind, key: &str, again: bool) -> Result<Option<i64>> {
         let Some(h) = self.at.get_mut(&(kind, key.to_string())) else { return Ok(None) };
@@ -222,7 +254,8 @@ pub(crate) fn new_looks(
     for t in targets {
         let new: Vec<RuleKind> = BOTH.into_iter().filter(|k| !there.contains_key(&(*k, t.key.clone()))).collect();
         let half = BOTH.into_iter().find_map(|k| there.get(&(k, t.key.clone()))).cloned();
-        let own = Look { id: 0, name: name_of(t).into(), color: t.color.into(), icon_file: emoji_file(t.icon) };
+        let icon_file = if t.icon == 0 { String::new() } else { emoji_file(t.icon) };
+        let own = Look { id: 0, name: name_of(t).into(), color: t.color.into(), icon_file };
         // The half that is there can have a name that another category has in the other half.
         let taken = |name: &str| new.iter().any(|k| cats[k].iter().any(|x| same(&x.name, name)));
         let base = half.map_or(own.clone(), |l| Look {
@@ -252,40 +285,41 @@ pub(crate) fn name_of(t: &Target) -> &'static str {
     in_lang(t.zh, t.en)
 }
 
-fn in_lang(zh: &'static str, en: &'static str) -> &'static str {
+pub(crate) fn in_lang(zh: &'static str, en: &'static str) -> &'static str {
     if crate::i18n::lang().code() == "zh-CN" { zh } else { en }
 }
 
-/// What the user can choose.
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Options {
-    pub sets: Vec<SetOption>,
-    /// Classes that can have a category of their own.
-    pub own: Vec<OwnOption>,
-}
-
+/// A set to choose.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SetOption {
     pub id: &'static str,
     pub name: &'static str,
-    pub categories: Vec<OwnOption>,
+    /// How many categories it has, with those of `own`.
+    pub count: usize,
+    /// For [`Choice::own`], see [`own_of`].
+    pub own: Vec<&'static str>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct OwnOption {
-    pub id: &'static str,
-    pub name: &'static str,
-    pub color: &'static str,
+/// All of [`Library::singles`] for a set with every category of its own, none for one that joins them.
+fn own_of(lib: &Library, set: &str) -> Vec<&'static str> {
+    let joins = lib.targets(set, &[]).iter().any(|t| t.key.contains('+'));
+    if joins { Vec::new() } else { lib.singles().iter().map(|t| t.id).collect() }
 }
 
-pub fn options() -> Options {
+/// What the lists begin with.
+pub fn last_choice(s: &crate::config::Sorting) -> Choice {
+    let own = own_of(&Library::load(), &s.set).into_iter().map(str::to_string).collect();
+    Choice { set: s.set.clone(), own, count_sites: s.count_sites }
+}
+
+pub fn options() -> Vec<SetOption> {
     let lib = Library::load();
-    let own = |t: &Target| OwnOption { id: t.id, name: name_of(t), color: t.color };
-    let sets = lib.sets().map(|(id, zh, en)| SetOption { id, name: in_lang(zh, en), categories: lib.targets(id, &[]).iter().map(own).collect() });
-    Options { sets: sets.collect(), own: lib.singles().iter().map(own).collect() }
+    let one = |(id, zh, en)| {
+        let own = own_of(&lib, id);
+        SetOption { id, name: in_lang(zh, en), count: lib.targets(id, &[]).len() + own.len(), own }
+    };
+    lib.sets().map(one).collect()
 }
 
 /// How many items of the user show what a category is for.
@@ -406,20 +440,6 @@ pub(crate) fn exists(c: &Connection, kind: RuleKind, category: i64) -> Result<Op
     Ok(c.prepare_cached(&format!("SELECT ID FROM {} WHERE ID=?1", kind.categories()))?.query_row([category], |r| r.get(0)).optional()?)
 }
 
-/// The app category for the time of a website in this website category: the one of the same class, or of the same name.
-fn app_half(c: &Connection, category: i64) -> Result<Option<i64>> {
-    if let Some(id) = sort_log::partner(c, RuleKind::Site, category)? {
-        return Ok(Some(id));
-    }
-    let id = c
-        .prepare_cached(
-            "SELECT a.ID FROM CategoryModels a JOIN WebSiteCategoryModels w ON TRIM(w.Name)=TRIM(a.Name) COLLATE NOCASE WHERE w.ID=?1 AND TRIM(w.Name)<>'' ORDER BY a.ID LIMIT 1",
-        )?
-        .query_row([category], |r| r.get(0))
-        .optional()?;
-    Ok(id)
-}
-
 impl Homes {
     /// Sort one item. `again`: also into a category the user has deleted once. False = it stays without one.
     fn sort(&mut self, c: &Connection, batch: i64, p: &Pick, count_sites: bool, again: bool) -> Result<bool> {
@@ -429,7 +449,7 @@ impl Homes {
         let mut half = |kind: ItemKind| -> Result<bool> {
             let of = kind.categories();
             let category = match (p.goal.key.as_str(), kind) {
-                ("", ItemKind::Share) => app_half(c, p.goal.category)?,
+                ("", ItemKind::Share) => sort_log::partner(c, RuleKind::Site, p.goal.category)?,
                 ("", _) => exists(c, of, p.goal.category)?,
                 (key, _) => self.category(c, batch, of, key, again)?,
             };
@@ -478,6 +498,26 @@ fn propose_site(lib: &Library, targets: &[Target], by_hand: &HashMap<String, i64
     Some((found, Goal { key: own, category: 0 }))
 }
 
+/// The class of what is opened by an address or a name of the local network: a server of one's own.
+const LOCAL: &str = "dev.ops";
+
+/// For what has no name anybody could know: an address, a name of the local network, a page of the browser itself. Only
+/// for the list, which the user confirms.
+fn propose_local(targets: &[Target], domain: &str) -> Option<(Found, Goal)> {
+    let d = domain.trim().to_lowercase();
+    // `edge-extension:`, `about:blank`; a computer can be called edgerouter.
+    let scheme = d.split(':').next().unwrap_or_default();
+    let own = !d.contains('.') && (["about", "chrome", "edge", "file"].contains(&scheme) || ["chrome-", "edge-", "moz-"].iter().any(|x| scheme.starts_with(x)));
+    let (class, reason) = match () {
+        _ if d.is_empty() => return None,
+        _ if own => ("web.browser", "browser"),
+        _ if crate::webserver::public_host(&format!("https://{d}/")).is_none() => (LOCAL, "local"),
+        _ => return None,
+    };
+    let goal = Goal { key: target_of(targets, class)?.key.clone(), category: 0 };
+    Some((Found { class, sure: true, reason: reason.into() }, goal))
+}
+
 // ------------------------------------------------------------------ 整理未分类
 
 /// What 整理未分类 proposes.
@@ -487,12 +527,110 @@ pub struct SortPlan {
     /// Most time first.
     pub items: Vec<PlanItem>,
     pub targets: Vec<PlanTarget>,
-    /// What stays without a category because the library does not know it. Installers and local addresses are left out.
+    /// What stays without a category because the library does not know it.
     pub unknown_apps: usize,
     pub unknown_sites: usize,
+    /// These, most time first. They have no goal.
+    pub unknown: Vec<PlanItem>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+fn by_time(a: &PlanItem, b: &PlanItem) -> std::cmp::Ordering {
+    b.seconds.cmp(&a.seconds).then_with(|| a.about.cmp(&b.about)).then(a.id.cmp(&b.id))
+}
+
+/// See [`Db::sort_questions`].
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Questions {
+    /// Most time first.
+    pub items: Vec<Asked>,
+    /// The categories for apps, and those for websites.
+    pub apps: Vec<Place>,
+    pub sites: Vec<Place>,
+    /// Where names of the local network go: nobody is asked about them.
+    pub local: Option<Goal>,
+    /// Where goes what gets none of these at last.
+    pub rest: Goal,
+    /// Nothing more can be found out: the most likely category is wanted, also when it is not very likely.
+    pub last: bool,
+}
+
+impl Questions {
+    /// These categories can be chosen too, for what does not have one of that name yet.
+    pub fn add(&mut self, ideas: &[Idea]) {
+        for places in [&mut self.apps, &mut self.sites] {
+            for i in ideas {
+                if !places.iter().any(|p| same(&p.name, &i.name)) {
+                    places.push(Place { goal: Goal { key: i.key.clone(), category: 0 }, name: i.name.clone(), about: i.about.clone() });
+                }
+            }
+        }
+    }
+}
+
+/// A category that is not there yet and that a model has thought of (`extend.rs`). It is made when the user confirms
+/// something for it.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Idea {
+    /// [`IDEA`] and the name.
+    pub key: String,
+    pub name: String,
+    pub color: String,
+    /// "" until the page has drawn `emoji`.
+    pub icon_file: String,
+    pub emoji: String,
+    /// What belongs to it, for the model that decides.
+    pub about: String,
+    /// Why, for the user.
+    pub why: String,
+}
+
+/// Before the name in [`Goal::key`]: no class of the library begins like this.
+pub(crate) const IDEA: &str = "ai:";
+
+/// The share of a category in the time of all apps, or of all websites.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Share {
+    pub kind: RuleKind,
+    pub name: String,
+    pub percent: i64,
+}
+
+/// An app or website without a category.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Asked {
+    pub kind: ItemKind,
+    pub id: i64,
+    /// Process name or domain.
+    pub name: String,
+    pub description: String,
+    /// These two are read from the file when it is asked for.
+    pub product: String,
+    pub company: String,
+    /// Stays here: only its facts are of use.
+    pub file: String,
+    /// Of a website: the titles of the pages that were viewed most, as they are.
+    pub pages: Vec<String>,
+    /// What it is, from its start page or from a model, "" = nobody knows. None = nobody was asked.
+    pub what: Option<String>,
+    /// As what a service gets to know a website. None = nobody has looked yet whether it may.
+    pub told: Option<String>,
+    /// Where the library would put it, which is not sure.
+    pub guess: Option<Goal>,
+    /// A model has said that it is clear what it is, and no category fits.
+    pub clear: bool,
+}
+
+/// A category to choose.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Place {
+    pub goal: Goal,
+    pub name: String,
+    /// What it is for, "" for one of the user.
+    pub about: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PlanItem {
     pub kind: ItemKind,
@@ -507,9 +645,12 @@ pub struct PlanItem {
     pub sure: bool,
     /// "" for a rule of the user.
     pub class: String,
-    /// See [`Found::reason`]; also `rule` and `follow:domain`.
+    /// See [`Found::reason`]; also `rule`, `follow:domain`, `installer`, and after 让 AI 判断 `ai:percent`, `local`,
+    /// `withheld`, `unknown` and `nofit` (`decide.rs`).
     pub reason: String,
     pub goal: Goal,
+    /// The user ignores it: nobody else is asked about it.
+    pub ignored: bool,
 }
 
 /// A category of the choice, as it is here or would be made.
@@ -597,13 +738,111 @@ impl Db {
 
     /// A category for everything that has none, as far as one is known. Nothing is written. `about` reads the product
     /// name and the company of a program from its file.
-    pub fn sort_plan(&self, choice: &Choice, about: impl Fn(&str) -> (String, String)) -> Result<SortPlan> {
-        self.plan(choice, about, true)
+    pub fn sort_plan(&self, choice: &Choice, filter: &Filter, about: impl Fn(&str) -> (String, String)) -> Result<SortPlan> {
+        Ok(self.plan(&Library::load(), choice, Some(filter), about, true)?.0)
+    }
+
+    /// What a decision model can be asked (`decide.rs`): everything without a category the library does not know or is not
+    /// sure of, and the categories there are to choose from. Without what the user ignores, and without `answered`: every
+    /// question costs the user money.
+    pub fn sort_questions(
+        &self,
+        choice: &Choice,
+        answered: &[(ItemKind, i64)],
+        filter: &Filter,
+        about: impl Fn(&str) -> (String, String),
+    ) -> Result<Questions> {
+        let lib = Library::load();
+        let (plan, targets) = self.plan(&lib, choice, Some(filter), &about, true)?;
+        let answered: HashSet<(ItemKind, i64)> = answered.iter().copied().collect();
+        let open = plan.items.into_iter().filter(|i| !i.sure).chain(plan.unknown);
+        let mut items: Vec<PlanItem> = open.filter(|i| !i.ignored && !answered.contains(&(i.kind, i.id))).collect();
+        items.sort_by(by_time);
+        let c = self.conn();
+        let local = target_of(&targets, LOCAL).map(|t| Goal { key: t.key.clone(), category: 0 });
+        let mut out = Questions { local, rest: Goal { key: REST.into(), category: 0 }, ..Default::default() };
+        for (kind, places) in [(RuleKind::App, &mut out.apps), (RuleKind::Site, &mut out.sites)] {
+            let look = |t: &PlanTarget| if kind == RuleKind::App { t.app.clone() } else { t.site.clone() };
+            for t in plan.targets.iter().filter(|t| t.key != REST) {
+                places.push(Place { goal: Goal { key: t.key.clone(), category: 0 }, name: look(t).name, about: lib.meaning(&targets, &t.key) });
+            }
+            // Another one for the rest is no choice either.
+            let is_choice = |x: &Look| !plan.targets.iter().any(|t| look(t).id == x.id) && !REST_NAMES.iter().any(|n| same(n, &x.name));
+            for own in looks(&c, kind)?.into_iter().filter(is_choice) {
+                places.push(Place { goal: Goal { key: String::new(), category: own.id }, name: own.name, about: String::new() });
+            }
+            places.retain(|p| !p.name.trim().is_empty());
+        }
+        for i in items {
+            let guess = (i.goal != Goal::default()).then_some(i.goal);
+            let mut asked = Asked { kind: i.kind, id: i.id, name: i.about, guess, ..Default::default() };
+            if i.kind == ItemKind::App {
+                let sql = "SELECT COALESCE(Description,''), COALESCE(File,'') FROM AppModels WHERE ID=?1";
+                (asked.description, asked.file) = c.prepare_cached(sql)?.query_row([i.id], |r| Ok((r.get(0)?, r.get(1)?)))?;
+            } else {
+                let sql = "SELECT u.Title FROM WebBrowseLogModels l JOIN WebUrlModels u ON u.ID=l.UrlId
+                           WHERE l.SiteId=?1 AND COALESCE(u.Title,'')<>'' GROUP BY u.Title ORDER BY SUM(l.Duration) DESC, u.Title LIMIT 10";
+                asked.pages = c.prepare_cached(sql)?.query_map([i.id], |r| r.get(0))?.collect::<rusqlite::Result<Vec<String>>>()?;
+            }
+            out.items.push(asked);
+        }
+        Ok(out)
+    }
+
+    /// What the PC is used for, by category: the largest shares first, those under 1 % left out.
+    pub fn category_shares(&self) -> Result<Vec<Share>> {
+        let c = self.conn();
+        let mut out = Vec::new();
+        for (kind, items, time) in [(RuleKind::App, "AppModels", "TotalTime"), (RuleKind::Site, "WebSiteModels", "Duration")] {
+            let all: i64 = c.query_row(&format!("SELECT COALESCE(SUM({time}),0) FROM {items}"), [], |r| r.get(0))?;
+            let mut s = c.prepare(&format!(
+                "SELECT COALESCE(c.Name,''), COALESCE(SUM(i.{time}),0) t FROM {items} i JOIN {} c ON c.ID=i.CategoryID GROUP BY c.ID ORDER BY t DESC, c.ID",
+                kind.categories()
+            ))?;
+            let rows = s.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))?.collect::<rusqlite::Result<Vec<_>>>()?;
+            out.extend(rows.into_iter().map(|(name, t)| Share { kind, name, percent: t * 100 / all.max(1) }).filter(|s| s.percent > 0 && !s.name.trim().is_empty()));
+        }
+        Ok(out)
+    }
+
+    /// Give the ideas a key and a colour nothing else has. Without those there is a category for already, or one of the
+    /// ideas in `before`. When only apps or only websites have a category of that name, the other one looks like it.
+    pub fn dress_ideas(&self, choice: &Choice, before: &[Idea], ideas: Vec<Idea>) -> Result<Vec<Idea>> {
+        let lib = Library::load();
+        let c = self.conn();
+        let targets: Vec<(RuleKind, Look)> = Homes::load(&c, &lib, choice)?.at.into_iter().map(|((kind, _), h)| (kind, h.look)).collect();
+        let mut there = targets.clone();
+        for kind in BOTH {
+            there.extend(looks(&c, kind)?.into_iter().map(|l| (kind, l)));
+        }
+        // The colours in use, of apps and of websites.
+        let mut colors = BOTH.map(|kind| {
+            let own = there.iter().filter(|l| l.0 == kind).map(|l| &l.1.color);
+            own.chain(before.iter().map(|i| &i.color)).map(|c| c.to_lowercase()).collect::<HashSet<String>>()
+        });
+        let mut out: Vec<Idea> = Vec::new();
+        for (n, i) in ideas.into_iter().enumerate() {
+            let name: String = i.name.trim().chars().take(30).collect();
+            let [app, site] = BOTH.map(|kind| there.iter().find(|l| l.0 == kind && same(&l.1.name, &name)).map(|l| &l.1));
+            let is_there = (app.is_some() && site.is_some()) || targets.iter().any(|l| same(&l.1.name, &name)) || REST_NAMES.iter().any(|n| same(n, &name));
+            if name.is_empty() || is_there || before.iter().chain(&out).any(|x| same(&x.name, &name)) {
+                continue;
+            }
+            let new = [app.is_none(), site.is_none()];
+            let half = app.or(site).cloned().unwrap_or_default();
+            let used: HashSet<String> = colors.iter().zip(new).filter(|x| x.1).flat_map(|x| x.0.iter().cloned()).collect();
+            let color = free_color(&used, if half.color.is_empty() { COLORS[n % COLORS.len()] } else { &half.color });
+            colors.iter_mut().for_each(|c| _ = c.insert(color.to_lowercase()));
+            let name = if half.name.is_empty() { name } else { half.name.trim().to_string() };
+            let emoji = if half.icon_file.is_empty() { i.emoji } else { String::new() };
+            out.push(Idea { key: format!("{IDEA}{name}"), name, color, icon_file: half.icon_file, emoji, ..i });
+        }
+        Ok(out)
     }
 
     /// What the category page shows of the plan. No file is read, and the time is not added up.
     pub fn sort_hints(&self, choice: &Choice) -> Result<Vec<SortHint>> {
-        let plan = self.plan(choice, |_| Default::default(), false)?;
+        let (plan, _) = self.plan(&Library::load(), choice, None, |_| Default::default(), false)?;
         let c = self.conn();
         let cats: HashMap<RuleKind, Vec<Look>> = [(RuleKind::App, looks(&c, RuleKind::App)?), (RuleKind::Site, looks(&c, RuleKind::Site)?)].into();
         let name = |i: &PlanItem| {
@@ -611,67 +850,86 @@ impl Db {
             let target = || plan.targets.iter().find(|t| t.key == i.goal.key).map(|t| if i.kind == ItemKind::App { &t.app } else { &t.site });
             Some(if i.goal.key.is_empty() { own() } else { target() }?.name.clone())
         };
-        Ok(plan.items.iter().filter_map(|i| Some(SortHint { kind: i.kind, id: i.id, category: name(i)? })).collect())
+        // Of an installer the library knows nothing.
+        Ok(plan.items.iter().filter(|i| i.goal.key != REST).filter_map(|i| Some(SortHint { kind: i.kind, id: i.id, category: name(i)? })).collect())
     }
 
-    fn plan(&self, choice: &Choice, about: impl Fn(&str) -> (String, String), with_time: bool) -> Result<SortPlan> {
-        let lib = Library::load();
-        let o = self.open_items(&lib, choice, with_time)?;
+    fn plan(
+        &self,
+        lib: &Library,
+        choice: &Choice,
+        filter: Option<&Filter>,
+        about: impl Fn(&str) -> (String, String),
+        with_time: bool,
+    ) -> Result<(SortPlan, Vec<Target>)> {
+        let o = self.open_items(lib, choice, with_time)?;
         let targets = &o.homes.targets;
         let mut out = SortPlan::default();
         let of_rule = |category: i64| (true, String::new(), "rule".to_string(), Goal { key: String::new(), category });
         for a in &o.apps {
             let proposal = match o.app_rules.best_app(&a.name, &a.file) {
                 Some(r) => Some(of_rule(r.category_id)),
-                None => find_app(&lib, &a.name, &a.file, &a.description, &about)
+                None => find_app(lib, &a.name, &a.file, &a.description, &about)
                     .and_then(|f| Some((f.sure, f.class.to_string(), f.reason, Goal { key: target_of(targets, f.class)?.key.clone(), category: 0 }))),
             };
-            let Some((sure, class, reason, goal)) = proposal else {
-                out.unknown_apps += !is_installer(&a.name, &a.description, &a.file) as usize;
-                continue;
-            };
-            out.items.push(PlanItem {
+            let item = PlanItem {
                 kind: ItemKind::App,
                 id: a.id,
                 name: a.display_name().to_string(),
                 about: a.name.clone(),
                 icon_file: a.icon_file.clone(),
                 seconds: a.total_time,
-                sure,
-                class,
-                reason,
-                goal,
-            });
+                ignored: filter.is_some_and(|f| f.is_app_ignored(&a.name, &a.file)),
+                ..Default::default()
+            };
+            match proposal {
+                Some((sure, class, reason, goal)) => out.items.push(PlanItem { sure, class, reason, goal, ..item }),
+                None if is_installer(&a.name, &a.description, &a.file) => {
+                    out.items.push(PlanItem { sure: true, reason: "installer".into(), goal: Goal { key: REST.into(), category: 0 }, ..item })
+                }
+                None => out.unknown.push(item),
+            }
         }
+        out.unknown_apps = out.unknown.len();
         for (id, domain, name, icon_file, seconds) in &o.sites {
             let proposal = match o.site_rules.best_site(domain) {
                 Some(r) => Some(of_rule(r.category_id)),
-                None => propose_site(&lib, targets, &o.by_hand, domain).map(|(f, goal)| (f.sure, f.class.to_string(), f.reason, goal)),
-            };
-            let Some((sure, class, reason, goal)) = proposal else {
-                out.unknown_sites += !is_local_site(domain) as usize;
-                continue;
+                None => propose_site(lib, targets, &o.by_hand, domain)
+                    .or_else(|| propose_local(targets, domain))
+                    .map(|(f, goal)| (f.sure, f.class.to_string(), f.reason, goal)),
             };
             let (id, name, about, icon_file, seconds) = (*id, name.clone(), domain.clone(), icon_file.clone(), *seconds);
-            out.items.push(PlanItem { kind: ItemKind::Site, id, name, about, icon_file, seconds, sure, class, reason, goal });
+            // An entry of the list can be the name or a pattern for addresses.
+            let ignored = filter.is_some_and(|f| f.is_url_ignored(domain) || ["https", "http"].iter().any(|s| f.is_url_ignored(&format!("{s}://{domain}/"))));
+            let item = PlanItem { kind: ItemKind::Site, id, name, about, icon_file, seconds, ignored, ..Default::default() };
+            match proposal {
+                Some((sure, class, reason, goal)) => out.items.push(PlanItem { sure, class, reason, goal, ..item }),
+                None if domain.trim().is_empty() => {}
+                None => out.unknown.push(item),
+            }
         }
-        out.items.sort_by(|a, b| b.seconds.cmp(&a.seconds).then_with(|| a.about.cmp(&b.about)).then(a.id.cmp(&b.id)));
+        out.unknown_sites = out.unknown.len() - out.unknown_apps;
+        out.items.sort_by(by_time);
+        out.unknown.sort_by(by_time);
         out.targets = targets
             .iter()
             .map(|t| PlanTarget { key: t.key.clone(), app: o.homes.look(RuleKind::App, &t.key), site: o.homes.look(RuleKind::Site, &t.key) })
             .collect();
-        Ok(out)
+        Ok((out, o.homes.targets))
     }
 
     /// Sort what the user has confirmed, all or nothing. What has a category by now is left as it is.
-    pub fn sort_apply(&self, choice: &Choice, picks: &[Pick]) -> Result<Sorted> {
+    pub fn sort_apply(&self, choice: &Choice, picks: &[Pick], ideas: &[Idea]) -> Result<Sorted> {
         let lib = Library::load();
         let mut out = Sorted::default();
         let mut c = self.conn();
         let tx = c.transaction()?;
         let mut homes = Homes::load(&tx, &lib, choice)?;
+        homes.add(&tx, ideas)?;
         let batch = sort_log::open_batch(&tx, BatchKind::Unsorted)?;
-        for p in picks {
+        // The time of a website can go into a category that is made for an app here.
+        let is_app = |p: &&Pick| p.kind == ItemKind::App;
+        for p in picks.iter().filter(is_app).chain(picks.iter().filter(|p| !is_app(p))) {
             // The rest of a class nobody knows would have no meaning later.
             let known = p.class.is_empty() || lib.has_class(&p.class);
             let done = known && homes.sort(&tx, batch, p, choice.count_sites, true)?;
@@ -777,6 +1035,9 @@ impl Db {
         if done {
             log::info!("new {} {id} sorted: {} ({})", kind.name(), pick.class, pick.reason.split(':').next().unwrap_or_default());
             self.sorted.store(true, std::sync::atomic::Ordering::Relaxed);
+            if !sort_news::is_private(found.class) {
+                self.fresh.lock().push(Fresh { kind, id, name: name.into() });
+            }
         }
         Ok(())
     }

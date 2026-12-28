@@ -1,13 +1,8 @@
-> [!IMPORTANT]
-> **Vote: which logo for Tai?** Someone proposed a new one. Pick your favourite in [discussion #439](https://github.com/woijfwefw/Tai/discussions/439).
->
-> **The 1.x style is here.** Too much on one page? Get the pages of Tai 1.x back, see [1.x style](#1x-style). Tell us what is missing in [#432](https://github.com/woijfwefw/Tai/issues/432), in English or Chinese.
-
 <div align="center">
     <p>English | <a href="README.zh-CN.md">简体中文</a></p>
     <img src="rust/app/public/logo.png" alt="Tai" width="96"/>
     <h1>Tai - app and website time tracker for Windows</h1>
-    <p>See how long you use each app and website. Your data stays on your PC.</p>
+    <p>See how long you use each app and website. Your data is stored on your PC.</p>
     <p>Version 2 is rewritten in Rust + Tauri: lighter, faster, with a new interface. It reads the data of 1.x.</p>
     <p>Join the Telegram group: <a href="https://t.me/+ui-Mz3rf_UwzYmEx">https://t.me/+ui-Mz3rf_UwzYmEx</a></p>
 </div>
@@ -94,9 +89,9 @@ If you do not want that many charts on one screen, use “1.x style” (called �
 | Categories | A card for each category. Click it to see its members, and tick what belongs to it with “Choose” |
 | App and website details | The time as bars and a calendar of the month. For a website also every page you viewed |
 
-**How to switch**: Tai asks once whether you want “1.x style” or “Full”, when you first open version 2.7.0 or later. Change it at any time: in “Full” under Settings → Appearance → Layout, in “1.x style” under Settings → More → Layout. Both use the same data, so nothing gets lost.
+**How to switch**: Tai asks once whether you want “1.x style” or “Full”, when you first open version 2.7.0 or later. Change it at any time: in “Full” under Settings → Appearance → Layout, in “1.x style” under Settings → General → Layout. Both use the same data, so nothing gets lost.
 
-**What only “Full” has**: insights, the hours heat map, the timeline, counting only your working hours, the windows of an app and the color themes. “1.x style” lets you pick one accent color, as Tai 1.x did. Tracking, reminders, backups and dark mode are in both. Settings that Tai 1.x did not have are under Settings → More in “1.x style”.
+**What only “Full” has**: insights, the hours heat map, the timeline, customizing the overview, counting only your working hours, the windows of an app, automatic sorting, AI decisions, reminders, automatic backups and the color themes. “1.x style” lets you pick one accent color, as Tai 1.x did. Tracking and dark mode are in both.
 
 ## Features
 
@@ -107,8 +102,10 @@ If you do not want that many charts on one screen, use “1.x style” (called �
 | Windows of an app | Shows how long you used each document, mini program or emulator window of an app. Windows can count in another category by their title |
 | Periods | Every page can show a day, week, month, year or your own range, compared with the period before. A day can start as late as 6 AM, so a late night counts for the day before |
 | Insights | Says in plain words what is different today, such as “1.5 hours more than usual” |
+| Your own overview | Add, delete, move and resize the cards of the overview, or build your own charts: pick the data, how to split it, the period and one of 33 kinds of charts. Use the grid button at the top left of the overview, or Settings → Appearance → Customize overview. The default can be restored at any time |
 | Categories | Group apps and websites. Rules sort them automatically by name, folder or address. A website can count in an app category, its time is then taken out of the browser. Categorize many at once or by dragging, with undo. Can count only your working hours, from and to the hours you set |
-| Automatic sorting | A built-in library knows common programs and websites and can sort them for you: only what has no category yet, new ones as they show up, or everything again. You see the list before anything changes, and you can undo it later. Off by default: Settings → Sorting |
+| Automatic sorting | A built-in library knows common programs and websites and can sort them for you: only what has no category yet, new ones as they show up (a notification says where they went), or everything again, with a list to look through before anything changes. Or delete your own categories in one go and use the built-in ones. All of it can be undone later. Off by default: Settings → Sorting |
+| AI decisions | For what the library doesn't know, AI can decide with your own OpenAI or Jev key. Nothing that has a category is sent. What the name doesn't tell is looked up on the website's own start page, then a model you choose is asked, and categories you are missing are added, based on what you use (these two need an OpenAI key). One click does all of it, what still can't be recognized goes to “Other”, you can watch every step, and nothing is sorted before you confirm. ChatGPT and Codex subscriptions don't include the API and can't be used as a key |
 | Merge apps | When a renamed program shows up twice, right-click to merge the two. Time under the old name counts there from then on. A backup is saved first |
 | Ignore list and allowlist | Leave out apps and websites by process name, address or regular expression, or track only the apps or websites on the allowlist |
 | Linked apps | For work on several screens: a group of apps counts time together |
@@ -281,8 +278,9 @@ The installer is `rust/target/release/bundle/nsis/Tai_<version>_x64-setup.exe`, 
 - Everything is stored in the program folder on your PC, in `Data\data.db` (SQLite, not encrypted) and `Data\AppConfig.json`
 - Window titles (such as document or chat names) are stored only on this PC. You can turn this off in Settings or exclude single apps. Browsers and password managers are left out by default. Automatic backups contain no window titles; exported CSV and category files may
 - The timeline (from when to when each app was in front) is stored only on this PC. You can turn it off in Settings. Automatic backups and exported CSV files contain it
-- Sorting into categories happens on your PC, with a library that is part of Tai. Nothing is sent or downloaded for it. It is off by default and does nothing until you use it
-- Tai goes online in three cases only: to download website icons when website tracking is on (from the website; if that fails from DuckDuckGo, which then learns the name of the website, but not the page); to ask GitHub for the latest version and its release notes when you click “Check for updates” or turn on “Check on start” (off by default); and to download the new version from GitHub when you click “Download and update”
+- Sorting with the built-in library happens on your PC. Nothing is sent or downloaded for it. It is off by default and does nothing until you use it
+- Only if you entered a key of your own and click “Let AI decide”, Tai sends the program name, file description, product and company or the website domain of what has no category, and the names of your categories, to the service you chose (OpenAI or Jev). If the domain doesn't tell what a website is, Tai opens its start page and sends the title and description along; of a domain that no longer exists only the main domain is sent. With an OpenAI key, OpenAI is also asked about what is still not recognized or fits no category, and gets the names of your categories and the share of your time in each, in percent. Never sent are window titles, file paths, times, names in your local network, or apps and websites you ignore. Windows encrypts the key on your PC; it is not part of backups, exports or logs
+- Tai goes online in four cases only: to download website icons when website tracking is on (from the website; if that fails from DuckDuckGo, which then learns the name of the website, but not the page); to ask GitHub for the latest version and its release notes when you click “Check for updates” or turn on “Check on start” (off by default); to download the new version from GitHub when you click “Download and update”; and to ask OpenAI or Jev when you save a key or click “Let AI decide”, which also opens the start pages of websites without a category
 - Apart from that, Tai does not collect or upload anything about you
 - The browser extension talks only to Tai on the same PC
 

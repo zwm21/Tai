@@ -75,7 +75,7 @@ const option = computed(() => {
     tooltip: {
       trigger: "item",
       formatter: (p: any) => {
-        const s = list.value[p.seriesIndex];
+        const s = list.value[p.dataIndex];
         if (!s) return "";
         return tip(
           tipTitle(s.name),

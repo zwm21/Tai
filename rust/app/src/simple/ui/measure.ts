@@ -1,20 +1,16 @@
 // Widths of texts, which 1.x needs for its bars and lines.
-import { ref } from "vue";
 
-/** The font of 1.x, or the one chosen in 设置 (Shell.vue). */
+/** The font of 1.x. */
 export const FONT = `"Tai 1x", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif`;
-export const font = ref(FONT);
 let ctx: CanvasRenderingContext2D | null = null;
-let used = "";
 const known = new Map<string, number>();
 export function textWidth(s: string, size = 12): number {
-  if (used !== font.value || known.size > 4000) known.clear();
-  used = font.value;
+  if (known.size > 4000) known.clear();
   const k = `${size} ${s}`;
   let w = known.get(k);
   if (w === undefined) {
     ctx ??= document.createElement("canvas").getContext("2d")!;
-    ctx.font = `${size}px ${used}`;
+    ctx.font = `${size}px ${FONT}`;
     w = ctx.measureText(s).width;
     known.set(k, w);
   }

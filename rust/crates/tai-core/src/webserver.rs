@@ -391,7 +391,7 @@ fn favicon_candidates(icon_url: &str, page_url: &str) -> Vec<String> {
 
 /// The bare host name of a site that others can know. Not of an address, this PC or a local network: nobody else has
 /// their icons, and their names are nobody's business. By the name alone, see also [`is_inside`].
-fn public_host(page_url: &str) -> Option<String> {
+pub(crate) fn public_host(page_url: &str) -> Option<String> {
     const LOCAL: [&str; 14] = [
         "arpa", "corp", "example", "home", "internal", "intra", "intranet", "invalid", "lan", "local", "localdomain", "onion", "private", "test",
     ];
@@ -401,30 +401,84 @@ fn public_host(page_url: &str) -> Option<String> {
     (!crate::url::is_address_host(&host) && !LOCAL.contains(&end) && !router).then_some(host)
 }
 
+/// What a website may be called when somebody else is asked about it.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Name {
+    Public(String),
+    /// One of this PC or of the local network.
+    Local,
+    /// It can be one of the local network: not named either.
+    Withheld,
+}
+
+/// Stricter than [`is_inside`]: a name that is not found is one of a website that is gone, or of a company network while its
+/// VPN is off. Of these only the main domain is told.
+pub(crate) fn name_for_others(domain: &str, ways: &[Option<ureq::Proxy>]) -> Name {
+    // `user:password@example.com`
+    let domain = domain.rsplit('@').next().unwrap_or_default();
+    match public_host(&format!("https://{domain}/")) {
+        Some(host) => told_as(domain, &host, is_exception(&host, ways), &addresses),
+        None => Name::Local,
+    }
+}
+
+/// Endings of names anybody can have. One that is not here can be made up for a network at home or in a company.
+#[rustfmt::skip]
+const ENDS: &[&str] = &[
+    "ac", "ae", "ai", "app", "ar", "art", "asia", "at", "au", "az", "ba", "bd", "be", "bg", "biz", "blog", "br", "by", "ca", "cc", "ch", "chat", "cl", "cloud", "club",
+    "cn", "co", "com", "cool", "cy", "cz", "de", "design", "dev", "dk", "ec", "edu", "ee", "eg", "es", "eu", "fi", "fm", "fr", "fun", "games", "ge", "gg", "gov", "gr",
+    "hk", "hr", "hu", "icu", "id", "ie", "il", "in", "info", "ink", "io", "ir", "is", "it", "jp", "ke", "kh", "kr", "kz", "la", "life", "link", "live", "lk", "lt", "ltd",
+    "lu", "lv", "ma", "md", "me", "mk", "mm", "mn", "mo", "mobi", "moe", "mx", "my", "net", "news", "ng", "nl", "no", "np", "nu", "nz", "one", "online", "org", "page",
+    "pe", "ph", "pk", "pl", "pro", "pt", "pub", "pw", "qa", "ren", "ro", "rs", "ru", "sa", "se", "sg", "sh", "shop", "si", "site", "sk", "so", "social", "space", "store",
+    "su", "tech", "th", "tk", "tn", "to", "today", "top", "tr", "tv", "tw", "ua", "uk", "us", "uy", "uz", "ve", "vip", "vn", "wang", "website", "wiki", "win", "work",
+    "world", "ws", "xin", "xyz", "za", "zone",
+];
+
+/// `except`: Windows has it as an exception from the proxy, so it can be one of the company.
+fn told_as(domain: &str, host: &str, except: bool, find: &dyn Fn(&str) -> Vec<std::net::IpAddr>) -> Name {
+    let ips = find(host);
+    if !ips.is_empty() {
+        return if is_local(&ips) { Name::Local } else { Name::Public(domain.to_string()) };
+    }
+    let main = crate::detail::main_domain(host);
+    if main != host && is_local(&find(&main)) {
+        return Name::Local;
+    }
+    let end = main.rsplit('.').next().unwrap_or_default();
+    if except || !ENDS.contains(&end) { Name::Withheld } else { Name::Public(main) }
+}
+
 /// Whether a public looking name leads into the local network, or Windows has it as an exception from the proxy. One that
 /// is not found counts as outside: behind a proxy that is normal.
 fn is_inside(host: &str, ways: &[Option<ureq::Proxy>]) -> bool {
-    use std::net::ToSocketAddrs;
-    let uri = format!("https://{host}/").parse::<ureq::http::Uri>();
-    if uri.is_ok_and(|uri| ways.iter().flatten().any(|p| p.is_no_proxy(&uri))) {
-        return true;
-    }
-    (host, 443).to_socket_addrs().is_ok_and(|a| is_local(&a.map(|a| a.ip()).collect::<Vec<_>>()))
+    is_exception(host, ways) || is_local(&addresses(host))
 }
 
-/// The addresses of one name. IPv6 counts only without IPv4: proxy programs answer with made-up addresses for every name,
-/// 198.18.x.x (not local here) and also `fc00::`.
-fn is_local(ips: &[std::net::IpAddr]) -> bool {
+fn is_exception(host: &str, ways: &[Option<ureq::Proxy>]) -> bool {
+    let uri = format!("https://{host}/").parse::<ureq::http::Uri>();
+    uri.is_ok_and(|uri| ways.iter().flatten().any(|p| p.is_no_proxy(&uri)))
+}
+
+fn addresses(host: &str) -> Vec<std::net::IpAddr> {
+    use std::net::ToSocketAddrs;
+    (host, 443).to_socket_addrs().map(|a| a.map(|a| a.ip()).collect()).unwrap_or_default()
+}
+
+/// The addresses of one name. `fc00::` counts only without IPv4: proxy programs answer with made-up addresses for every name,
+/// 198.18.x.x (not local here) and also those.
+pub(crate) fn is_local(ips: &[std::net::IpAddr]) -> bool {
     use std::net::IpAddr::{V4, V6};
     let v4 = |ip: &std::net::IpAddr| match ip {
         V4(a) => Some(*a),
         V6(a) => a.to_ipv4_mapped(),
     };
-    if ips.iter().any(|ip| v4(ip).is_some()) {
-        let shared = |a: std::net::Ipv4Addr| a.octets()[0] == 100 && a.octets()[1] & 0xc0 == 64;
-        return ips.iter().filter_map(v4).any(|a| a.is_private() || a.is_loopback() || a.is_link_local() || a.is_unspecified() || shared(a));
-    }
-    ips.iter().any(|ip| matches!(ip, V6(a) if a.is_loopback() || a.is_unspecified() || a.segments()[0] & 0xfe00 == 0xfc00 || a.segments()[0] & 0xffc0 == 0xfe80))
+    let shared = |a: std::net::Ipv4Addr| a.octets()[0] == 100 && a.octets()[1] & 0xc0 == 64;
+    let has_v4 = ips.iter().any(|ip| v4(ip).is_some());
+    ips.iter().any(|ip| match (v4(ip), ip) {
+        (Some(a), _) => a.is_private() || a.is_loopback() || a.is_link_local() || a.is_unspecified() || shared(a),
+        (None, V6(a)) => a.is_loopback() || a.is_unspecified() || a.segments()[0] & 0xffc0 == 0xfe80 || (!has_v4 && a.segments()[0] & 0xfe00 == 0xfc00),
+        _ => false,
+    })
 }
 
 /// `https://example.com/a/b` -> `https://example.com`; None for non-http(s).
@@ -675,7 +729,7 @@ mod tests {
     #[test]
     fn names_of_the_local_network_stay_here() {
         let local = |ips: &[&str]| is_local(&ips.iter().map(|ip| ip.parse().unwrap()).collect::<Vec<_>>());
-        for ips in [&["10.1.2.3"][..], &["172.16.0.1"], &["192.168.1.1", "fd00::1"], &["127.0.0.1"], &["0.0.0.0"], &["169.254.1.1"], &["100.100.1.1"], &["::1"], &["fd12::1"], &["fe80::1"], &["::ffff:10.0.0.1"]] {
+        for ips in [&["10.1.2.3"][..], &["172.16.0.1"], &["192.168.1.1", "fd00::1"], &["127.0.0.1"], &["0.0.0.0"], &["169.254.1.1"], &["100.100.1.1"], &["::1"], &["fd12::1"], &["fe80::1"], &["::ffff:10.0.0.1"], &["20.205.243.166", "::1"], &["20.205.243.166", "fe80::1"]] {
             assert!(local(ips), "{ips:?}");
         }
         for ips in [&["20.205.243.166"][..], &["198.18.0.7"], &["198.18.0.7", "fc00::7"], &["2606:4700::1111"], &["100.128.0.1"], &["172.32.0.1"], &[]] {
@@ -685,6 +739,21 @@ mod tests {
         assert!(!is_inside("site.invalid", &[None]));
         let except = ureq::Proxy::builder(ureq::ProxyProtocol::Http).host("127.0.0.1").port(1).no_proxy("*.mycompany.com").build().ok();
         assert!(is_inside("git.mycompany.com", &[except, None]));
+        let ips = |name: &str| -> Vec<std::net::IpAddr> {
+            let ip = [("site.com", "20.205.243.166"), ("vpn.site.com", "10.1.2.3"), ("inside.net", "10.1.2.3")].into_iter().find(|x| x.0 == name);
+            ip.map(|x| x.1.parse().unwrap()).into_iter().collect()
+        };
+        let told = |name: &str, except| told_as(name, name.split(':').next().unwrap(), except, &ips);
+        let public = |name: &str| Name::Public(name.into());
+        assert_eq!((told("site.com:8080", false), told("site.com", true)), (public("site.com:8080"), public("site.com")));
+        assert_eq!((told("vpn.site.com", false), told("vpn.site.com", true)), (Name::Local, Name::Local), "it leads into the local network");
+        // Not found: gone, or only there with the VPN.
+        assert_eq!(told("git.team.site.com:81", false), public("site.com"), "the name of the host stays here");
+        assert_eq!((told("gone.org", false), told("www.gone.com.cn", false)), (public("gone.org"), public("gone.com.cn")));
+        assert_eq!((told("wiki.inside.net", false), told("nas.myhome", false), told("git.team.site.com", true)), (Name::Local, Name::Withheld, Name::Withheld));
+        assert_eq!(name_for_others("admin:secret@nas.lan", &[]), Name::Local);
+        let told = name_for_others("admin:secret@site.invalid.example.org:81", &[]);
+        assert!(!format!("{told:?}").contains("secret"), "{told:?}");
     }
 
     #[test]

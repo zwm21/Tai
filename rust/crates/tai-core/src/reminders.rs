@@ -251,7 +251,7 @@ impl Shared {
     }
 
     fn check_reminders_on(&self, today: NaiveDate) {
-        let rules = self.config.read().reminders.clone();
+        let rules = self.active.read().reminders.clone();
         if !rules.iter().any(|r| r.enabled) {
             return;
         }
@@ -352,6 +352,20 @@ mod tests {
         // the next day starts over
         assert!(due(&rules, &mut fired, day(6), |_| Some(10)).is_empty());
         assert_eq!(ids(due(&rules, &mut fired, day(6), |_| Some(4000))), [1]);
+    }
+
+    #[test]
+    fn none_in_the_1x_style() {
+        let f = fixture(vec![rule(1, ReminderKind::App, 1, 30)]);
+        let mut c = f.shared.config.read().clone();
+        c.general.ui_mode = crate::config::UI_SIMPLE.into();
+        f.shared.set_config(c.clone());
+        f.shared.check_reminders_on(at(5, 12).date());
+        assert!(f.seen.lock().is_empty());
+        c.general.ui_mode = "full".into();
+        f.shared.set_config(c);
+        f.shared.check_reminders_on(at(5, 12).date());
+        assert_eq!(f.seen.lock().len(), 1);
     }
 
     #[test]

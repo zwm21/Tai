@@ -1,21 +1,23 @@
 <script setup lang="ts">
-// 设置 (Views/SettingPage). The first five tabs are those of 1.x; what only 2.x has is in 更多 (SettingsMore.vue).
-import { computed, nextTick, onMounted, ref, watch } from "vue";
+// 设置 (Views/SettingPage), with the settings of 1.x. New are only 界面, the way to 完整, 语言, and 导入数据 for the records
+// of 1.x.
+import { computed, onMounted, ref, watch } from "vue";
 import { open } from "@tauri-apps/plugin-dialog";
-import { lang, t } from "../../i18n";
+import { lang, langs, t } from "../../i18n";
 import T from "../../i18n/T";
-import LogoMark from "../../components/LogoMark.vue";
 import { themeName } from "../../components/settings/names";
 import { api, type AppInfo } from "../../lib/api";
-import { withDayStart } from "../../lib/actions";
+import { openLegacyImport } from "../../lib/legacy";
+import { UI_MODES } from "../../lib/mode";
+import { findOldStart, oldStart, stopOldStart } from "../../lib/oldStart";
 import { fail, state } from "../../lib/store";
 import { rangeOf, today, ymd } from "../../lib/time";
 import { checkNow, openUpdate } from "../../lib/update";
 import { accent } from "../color";
 import { useConfig } from "../config";
+import { LOGO } from "../data";
 import { ask, done, wrong } from "../msg";
 import { untilToday } from "../period";
-import { askDays } from "../text";
 import Btn from "../ui/Btn.vue";
 import ColorPick from "../ui/ColorPick.vue";
 import Group from "../ui/Group.vue";
@@ -26,24 +28,15 @@ import Tabs from "../ui/Tabs.vue";
 import Texts from "../ui/Texts.vue";
 import Toggle from "../ui/Toggle.vue";
 import SettingsLinks from "./SettingsLinks.vue";
-import SettingsMore from "./SettingsMore.vue";
 
 const props = defineProps<{ hash?: string }>();
-const { cfg, flush } = useConfig();
-const root = ref<HTMLElement>();
+const cfg = useConfig();
 const tab = ref(0);
-const tabs = computed(() => [t("set.sec.general"), t("set.sec.links"), t("set.sec.behavior"), t("set.sec.data"), t("set.sec.about"), t("common.more")]);
+const tabs = computed(() => [t("set.sec.general"), t("set.sec.links"), t("set.sec.behavior"), t("set.sec.data"), t("set.sec.about")]);
 
-/** From a notice: /settings#titles, /settings#web. */
-async function jump() {
-  const to = (props.hash ?? "").replace(/^#/, "");
-  const at = ({ links: 1, behavior: 2, data: 3, about: 4, titles: 5, timeline: 5, sort: 5, reminders: 5, live: 5, web: 0 } as Record<string, number>)[to];
-  if (at === undefined) return;
-  tab.value = at;
-  await nextTick();
-  root.value?.querySelector(`[data-at="${to}"]`)?.scrollIntoView({ block: "center" });
-}
-onMounted(jump);
+/** The settings of 完整 have parts with the same names. */
+const jump = () => (tab.value = Math.max(0, ["#general", "#links", "#behavior", "#data", "#about"].indexOf(props.hash ?? "")));
+jump();
 watch(() => props.hash, jump);
 
 // ---- 常规
@@ -54,6 +47,19 @@ const count = (n: number) => num(Array.from({ length: n }, (_, i) => String(i + 
 /** 1.x went up to 20; what was chosen elsewhere stays. */
 const more = computed(() => count(Math.max(20, cfg.value.General.IndexPageMoreNum + 1)));
 const color = computed({ get: () => accent(cfg.value.General.ThemeColor, state.dark), set: (v) => (cfg.value.General.ThemeColor = v) });
+const modes = computed(() => UI_MODES.map((v) => ({ value: v as string, label: t(`mode.${v}`) })));
+const languages = computed(() => [{ value: "", label: t("set.lang.system") }, ...langs.value.map((l) => ({ value: l.code, label: l.name }))]);
+const language = computed({
+  get: () => languages.value.find((o) => o.value === cfg.value.General.Language)?.value ?? "",
+  set: (v) => (cfg.value.General.Language = v),
+});
+/** 1.x itself still starts with Windows, next to this Tai. */
+onMounted(findOldStart);
+const stopping = ref(false);
+const stopOld = () => {
+  stopping.value = true;
+  void stopOldStart().catch(fail).finally(() => (stopping.value = false));
+};
 
 // ---- 数据
 const now = today();
@@ -69,7 +75,7 @@ function span(from: Date, to: Date): [string, string] | false {
 }
 async function clear() {
   const r = span(delFrom.value, delTo.value);
-  if (!r || !(await ask(t("simple.set.delTitle"), askDays(t("simple.set.delAsk"))))) return;
+  if (!r || !(await ask(t("simple.set.delTitle"), t("simple.set.delAsk")))) return;
   busy.value = true;
   try {
     await api.clearRange(...r);
@@ -126,13 +132,14 @@ const guide = computed(() => `${REPO}/blob/master/${lang.value === "zh-CN" ? "RE
 </script>
 
 <template>
-  <div ref="root" class="o-p">
+  <div class="o-p">
     <div class="o-h1 h">{{ t("nav.settings") }}</div>
-    <Tabs v-model="tab" :width="276" :items="tabs" />
+    <Tabs v-model="tab" :width="230" :items="tabs" />
 
     <div v-if="tab === 0" class="tab">
       <Group :title="t('simple.set.basic')">
         <Line :name="t('set.autostart')" :text="t('simple.set.autostart.d')"><Toggle v-model="cfg.General.IsStartatboot" :label="t('set.autostart')" /></Line>
+        <Line v-if="oldStart" :name="t('set.oldAutostart')" :text="t('set.oldAutostart.d')" bad><Btn :width="100" :disabled="stopping" @click="stopOld">{{ t("legacy.disable") }}</Btn></Line>
         <Line :name="t('simple.set.startPage')" :text="t('simple.set.startPage.d')"><Pick v-model="cfg.General.StartPage" :options="pages" :label="t('simple.set.startPage')" /></Line>
         <Line :name="t('simple.set.show')" :text="t('simple.set.show.d')"><Toggle v-model="cfg.General.IsStartupShowMainWindow" :label="t('simple.set.show')" /></Line>
       </Group>
@@ -145,8 +152,12 @@ const guide = computed(() => `${REPO}/blob/master/${lang.value === "zh-CN" ? "RE
         <Line :name="t('simple.set.frequent')"><Pick v-model="cfg.General.IndexPageFrequentUseNum" :options="count(10)" :label="t('simple.set.frequent')" /></Line>
         <Line :name="t('simple.set.more')"><Pick v-model="cfg.General.IndexPageMoreNum" :options="more" :label="t('simple.set.more')" /></Line>
       </Group>
-      <Group :title="t('simple.set.functions')" data-at="web">
+      <Group :title="t('simple.set.functions')">
         <Line :name="t('simple.set.web')" :text="t('simple.set.web.d')"><Toggle v-model="cfg.General.IsWebEnabled" :label="t('simple.set.web')" /></Line>
+      </Group>
+      <Group :title="t('set.mode')">
+        <Line :name="t('set.mode')" :text="t('set.mode.d')"><Pick v-model="cfg.General.UiMode" :options="modes" :label="t('set.mode')" /></Line>
+        <Line :name="t('set.lang')" :text="t('set.lang.d')"><Pick v-model="language" :options="languages" :label="t('set.lang')" /></Line>
       </Group>
     </div>
 
@@ -176,14 +187,17 @@ const guide = computed(() => `${REPO}/blob/master/${lang.value === "zh-CN" ? "RE
       </Group>
       <Group :title="t('set.export')">
         <div class="mo out">
-          <span>{{ withDayStart(t("simple.set.outAs")) }}</span>
+          <span>{{ t("simple.set.outAs") }}</span>
           <Months v-model:from="outFrom" v-model:to="outTo"><Btn icon="Share" :width="80" :disabled="busy" @click="write">{{ t("common.export") }}</Btn></Months>
         </div>
       </Group>
+      <Group :title="t('legacy.title.manual')">
+        <Line :name="t('legacy.title.manual')" :text="t('set.import.d')"><Btn :width="100" @click="openLegacyImport">{{ t("set.import.button") }}</Btn></Line>
+      </Group>
     </div>
 
-    <div v-else-if="tab === 4" class="tab about">
-      <LogoMark :size="25" />
+    <div v-else class="tab about">
+      <img :src="LOGO" width="25" height="25" alt="" />
       <div class="o-row v">
         <span>{{ t("simple.set.version", { v: info?.version ?? "" }) }}</span>
         <Btn v-show="!checking" class="up" icon="SetlockScreen" :width="120" @click="check">{{ t(updating ? "set.update.notes" : "set.update") }}</Btn>
@@ -195,8 +209,6 @@ const guide = computed(() => `${REPO}/blob/master/${lang.value === "zh-CN" ? "RE
       <div class="p4">{{ t("simple.set.credits") }}</div>
       <div class="p3 gray">{{ t("simple.set.emoji") }}</div>
     </div>
-
-    <SettingsMore v-else v-model="cfg" class="tab" :flush="flush" :info="info" @info="info = $event" />
   </div>
 </template>
 

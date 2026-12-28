@@ -31,6 +31,8 @@ const props = defineProps<{
   added: Set<string>;
   /** 未分类 has no 移出 / no candidates. */
   isUnc: boolean;
+  /** The panel to drag from is there. */
+  hasPanel: boolean;
   busy?: boolean;
 }>();
 const emit = defineEmits<{
@@ -305,7 +307,7 @@ const has = (k: "prev" | "bars" | "ever" | "last") => !cols.value.out.has(k);
           <Button size="sm" variant="ghost" @click="clearSel">{{ tx("common.cancel") }}</Button>
         </template>
         <span v-else class="truncate">
-          {{ tx(isUnc ? "members.hint.unc" : "members.hint") }}<template v-if="!isUnc"> · {{ tx(`members.hint.drag.${kind}`) }}</template>
+          {{ tx(isUnc ? "members.hint.unc" : "members.hint") }}<template v-if="!isUnc && hasPanel"> · {{ tx(`members.hint.drag.${kind}`) }}</template>
         </span>
       </template>
     </MCard>

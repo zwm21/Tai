@@ -3,7 +3,7 @@
 // Seconds everywhere; days "yyyy-MM-dd". Category id 0 = 未分类 (ids of deleted categories are mapped to 0 here and
 // in tai-core). "Item" = records with the same display name (merge key = lower case without spaces): one row on
 // screen, moved together (16 §3.3-1 / §13: display-only merge, the records stay separate in the database).
-import { ref } from "vue";
+import { reactive, ref } from "vue";
 import {
   api,
   type CatalogKind,
@@ -316,7 +316,10 @@ export interface CatRow {
 export interface CatPage {
   kind: CatalogKind;
   range: CatalogRange;
+  /** Those that count. */
   items: CatalogItem[];
+  /** With the ignored ones, which the backlog has to know. */
+  all: CatalogItem[];
   /** 未分类 first, then used categories by period seconds, then unused by last use (newest first). */
   rows: CatRow[];
   period: number;
@@ -412,6 +415,7 @@ export async function loadCatPage(kind: CatalogKind, sel: Sel, hours: HourWindow
     kind,
     range,
     items,
+    all: all.items,
     rows,
     period,
     prev: rows.reduce((s, r) => s + r.prev, 0),
@@ -511,6 +515,12 @@ export function buildBacklog(kind: CatalogKind, hints: UncHint[], items: Catalog
   const all = [...rows].sort((a, b) => b.total - a.total || a.ids[0] - b.ids[0]);
   void kind;
   return { used, recent, all, allCount: hints.length, junk, localUsed };
+}
+
+/** Nothing is uncategorised, as far as is known: the cards for it are not shown. */
+export const allSorted = reactive({ app: false, site: false });
+export function noteSorted(kind: CatalogKind, b: Backlog) {
+  allSorted[kind] = !b.all.length && !b.junk.length;
 }
 
 /** Hint word of a backlog row (§3.3), at most one: `2 个版本` > `像 AI 里的 Cursor` > `同目录多在 游戏`.

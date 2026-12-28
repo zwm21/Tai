@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The panel over the page to tick apps or websites (CategoryAppListPage, CategoryWebSiteListPage). `one`: a click is the choice.
+// The panel over the page to tick apps or websites (CategoryAppListPage, CategoryWebSiteListPage).
 import { computed, ref } from "vue";
 import { t } from "../../i18n";
 import Box from "./Box.vue";
@@ -9,13 +9,12 @@ import Option from "./Option.vue";
 import Rows from "./Rows.vue";
 
 export interface Choice { id: number; label: string; icon: string }
-const props = defineProps<{ title: string; placeholder: string; items: Choice[]; ticked?: Iterable<number>; one?: boolean; find: (it: Choice, key: string) => boolean }>();
+const props = defineProps<{ title: string; placeholder: string; items: Choice[]; ticked?: Iterable<number>; find: (it: Choice, key: string) => boolean }>();
 const emit = defineEmits<{ close: []; done: [Set<number>] }>();
 const on = ref(new Set(props.ticked ?? []));
 const key = ref("");
 const shown = computed(() => (key.value ? props.items.filter((i) => props.find(i, key.value)) : props.items));
 function hit(id: number) {
-  if (props.one) return emit("done", new Set([id]));
   if (!on.value.delete(id)) on.value.add(id);
 }
 </script>
@@ -29,7 +28,7 @@ function hit(id: number) {
       <Rows class="all" :items="shown" :h="36">
         <template #default="{ it }"><Option :on="on.has(it.id)" :label="it.label" :icon="it.icon" @click="hit(it.id)" /></template>
       </Rows>
-      <div class="ft"><Btn v-if="!one" :width="120" @click="emit('done', on)">{{ t("common.done") }}</Btn></div>
+      <div class="ft"><Btn :width="120" @click="emit('done', on)">{{ t("common.done") }}</Btn></div>
     </div>
   </div>
 </template>
