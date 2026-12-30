@@ -6,6 +6,7 @@ use anyhow::Result;
 use chrono::{Datelike, Duration, NaiveDate, NaiveDateTime, Timelike};
 use rusqlite::{params, Connection, OptionalExtension, Row, Transaction};
 
+use crate::catalog::id_list;
 use crate::cleared::{Cleared, Writes};
 use crate::db::{fmt_dt, parse_dt, Db};
 use crate::ledger::{clear_ledger, id_csv, range_sql, Items};
@@ -248,15 +249,22 @@ impl Db {
     /// is capped at one hour: across all sites, or for the one site when filtered.
     pub fn web_series(&self, start: NaiveDate, end: NaiveDate, site_id: Option<i64>) -> Result<Vec<Bucket>> {
         let hourly = start == end;
+        let map = self.web_map(start, end, hourly, site_id.filter(|id| *id != 0).as_ref().map(std::slice::from_ref))?;
+        Ok(fill_series(start, end, hourly, |k| *map.get(k).unwrap_or(&0)))
+    }
+
+    /// Seconds of the hours or days with time. Of several sites each clock hour has at most one hour in all; None = every site.
+    pub(crate) fn web_map(&self, start: NaiveDate, end: NaiveDate, hourly: bool, site_ids: Option<&[i64]>) -> Result<HashMap<String, i64>> {
+        let of = site_ids.map(|ids| format!(" AND SiteId IN ({})", id_list(ids))).unwrap_or_default();
         let c = self.conn();
         let mut map: HashMap<String, i64> = HashMap::new();
         let mut s = c.prepare(&format!(
             "SELECT {}, MIN(SUM(COALESCE(Duration,0)), {HOUR_CAP}) FROM WebBrowseLogModels
-             WHERE {} AND (?3 = 0 OR SiteId = ?3) GROUP BY LogTime",
+             WHERE {}{of} GROUP BY LogTime",
             usage_sql("LogTime"),
             usage_in("LogTime")
         ))?;
-        let mut rows = s.query(params![ds(start), de(end), site_id.unwrap_or(0)])?;
+        let mut rows = s.query([ds(start), de(end)])?;
         while let Some(r) = rows.next()? {
             let t: String = r.get(0)?;
             if let Some(dt) = parse_dt(&t) {
@@ -264,7 +272,7 @@ impl Db {
                 *map.entry(key).or_insert(0) += r.get::<_, i64>(1)?;
             }
         }
-        Ok(fill_series(start, end, hourly, |k| *map.get(k).unwrap_or(&0)))
+        Ok(map)
     }
 
     /// 12 monthly buckets of browse seconds for `year`. Optional site filter.
@@ -342,16 +350,21 @@ impl Db {
 
     /// Page visits of one site in a range, newest first.
     pub fn page_visits(&self, start: NaiveDate, end: NaiveDate, site_id: i64) -> Result<Vec<PageVisit>> {
+        self.page_visits_of(start, end, &[site_id])
+    }
+
+    pub(crate) fn page_visits_of(&self, start: NaiveDate, end: NaiveDate, site_ids: &[i64]) -> Result<Vec<PageVisit>> {
         let c = self.conn();
         let mut s = c.prepare(&format!(
             "SELECT u.Url, u.Title, {}, l.Duration, l.ID FROM WebBrowseLogModels l
              JOIN WebUrlModels u ON u.ID=l.UrlId
-             WHERE l.SiteId=?3 AND {} ORDER BY l.LogTime DESC, l.Duration DESC",
+             WHERE l.SiteId IN ({}) AND {} ORDER BY l.LogTime DESC, l.Duration DESC",
             usage_sql("l.LogTime"),
+            id_list(site_ids),
             usage_in("l.LogTime")
         ))?;
         let v = s
-            .query_map(params![ds(start), de(end), site_id], |r| {
+            .query_map([ds(start), de(end)], |r| {
                 Ok(PageVisit {
                     id: r.get(4)?,
                     url: r.get::<_, Option<String>>(0)?.unwrap_or_default(),

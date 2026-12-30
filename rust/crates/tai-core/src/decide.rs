@@ -7,10 +7,11 @@
 //! path, the title of a window or a time, and nothing of the local network.
 //!
 //! Two services answer typed questions: the Decisions API of OpenAI (<https://api.openai.com/v1/decisions>) and Jev of
-//! TypeSafe (<https://docs.typesafe.ai/api>). A ChatGPT or Codex subscription is no key for either of them.
+//! TypeSafe (<https://docs.typesafe.ai/api>). A ChatGPT or Codex subscription is no key for either of them. With one of the
+//! user's own (`chat.rs`) a model writes the answers.
 
 use std::collections::{BTreeMap, HashSet};
-use std::io::BufReader;
+use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
@@ -21,7 +22,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
 use crate::ai_live::{self, Doing, Live};
-use crate::extend::{Model, Offer, OFFERS};
+use crate::chat::{self, Form, Own};
+use crate::extend::{schema, text_of, Model, Offer, OFFERS};
 use crate::sort_log::ItemKind;
 use crate::sorter::{Asked, Goal, Place, Questions};
 use crate::webserver::Name;
@@ -32,6 +34,10 @@ pub(crate) const CHUNK: usize = 10;
 const WORKERS: usize = 16;
 /// The same for a model that writes.
 const FEW: usize = 8;
+/// And for one on this PC: the next one is there when it is done.
+const NEAR: usize = 2;
+/// How long the answer of the user's own service can take: it can think, or load its model first.
+const OWN_PATIENCE: Duration = Duration::from_secs(600);
 /// So many requests without a result one after the other end the run.
 const GIVE_UP: usize = 3;
 /// The same for those that break off because there are too many: all that are under way can do so at one time.
@@ -61,15 +67,19 @@ pub enum Provider {
     #[default]
     OpenAi,
     Jev,
+    /// See `chat.rs`.
+    Custom,
 }
 
 impl Provider {
     const ALL: [Provider; 2] = [Provider::OpenAi, Provider::Jev];
 
+    /// The user knows that of their own.
     fn url(self) -> &'static str {
         match self {
             Provider::OpenAi => "https://api.openai.com/v1/decisions",
             Provider::Jev => "https://api.typesafe.ai/v1/systemone",
+            Provider::Custom => "",
         }
     }
 }
@@ -91,6 +101,12 @@ pub enum AiError {
     Network,
     #[error("the key cannot use the model")]
     Model,
+    #[error("the service does not have the model")]
+    NoModel,
+    #[error("there is no such service at the address")]
+    Address,
+    #[error("the model does not answer in the form it was asked for")]
+    Form,
     #[error("answer {0}")]
     Failed(u16),
 }
@@ -106,6 +122,9 @@ impl AiError {
             AiError::Busy => "aiBusy",
             AiError::Network => "aiNetwork",
             AiError::Model => "aiModel",
+            AiError::NoModel => "aiModelName",
+            AiError::Address => "aiAddress",
+            AiError::Form => "aiForm",
             AiError::Failed(_) => "aiFailed",
         }
     }
@@ -123,6 +142,8 @@ struct Keys {
     provider: Provider,
     keys: BTreeMap<Provider, String>,
     model: Model,
+    /// It can be used without a key.
+    own: Own,
 }
 
 /// What the pages know of the keys.
@@ -130,11 +151,22 @@ struct Keys {
 #[serde(rename_all = "camelCase")]
 pub struct AiStatus {
     pub provider: Provider,
-    /// The services with a key, and its last four characters.
+    /// The services that can be used, and the last four characters of their key.
     pub keys: BTreeMap<Provider, String>,
-    /// The one that writes (`extend.rs`), and what there is to choose from.
+    /// Which of them writes (`extend.rs`), if one can.
+    pub writer: Option<Provider>,
+    /// The model of OpenAI for that, and what there is to choose from.
     pub model: Model,
     pub offers: &'static [Offer],
+    /// The address and the model of the user's own service.
+    pub own: Option<OwnService>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OwnService {
+    pub url: String,
+    pub model: String,
 }
 
 fn file(root: &Path) -> PathBuf {
@@ -151,7 +183,7 @@ fn read(root: &Path) -> Keys {
 
 fn write(root: &Path, k: &Keys) -> Result<()> {
     let to = file(root);
-    if k.keys.is_empty() {
+    if k.keys.is_empty() && !k.own.is_there() {
         return match std::fs::remove_file(&to) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e).context("remove the keys"),
             _ => Ok(()),
@@ -171,9 +203,15 @@ fn open_key(k: &Keys, p: Provider) -> Option<String> {
 pub fn status(root: &Path) -> AiStatus {
     let k = read(root);
     let end = |key: String| if key.len() >= 12 { key[key.len() - 4..].to_string() } else { String::new() };
-    let keys: BTreeMap<_, _> = Provider::ALL.into_iter().filter_map(|p| Some((p, end(open_key(&k, p)?)))).collect();
+    let mut keys: BTreeMap<_, _> = Provider::ALL.into_iter().filter_map(|p| Some((p, end(open_key(&k, p)?)))).collect();
+    if k.own.is_there() {
+        keys.insert(Provider::Custom, open_key(&k, Provider::Custom).map(end).unwrap_or_default());
+    }
     let provider = if keys.contains_key(&k.provider) { k.provider } else { keys.keys().next().copied().unwrap_or(k.provider) };
-    AiStatus { provider, keys, model: k.model.known(), offers: &OFFERS }
+    // Jev decides, but writes nothing.
+    let writer = [provider, Provider::OpenAi, Provider::Custom].into_iter().find(|p| *p != Provider::Jev && keys.contains_key(p));
+    let own = k.own.is_there().then_some(OwnService { url: k.own.url, model: k.own.model });
+    AiStatus { provider, keys, writer, model: k.model.known(), offers: &OFFERS, own }
 }
 
 /// A key as it was pasted; None = it cannot be one.
@@ -192,9 +230,35 @@ pub fn save_key(root: &Path, p: Provider, key: &str, switch: bool) -> Result<()>
     write(root, &k)
 }
 
+/// Keep the user's own service, as [`check_own`] has found it.
+pub fn save_own(root: &Path, own: Own, key: &str, switch: bool) -> Result<()> {
+    let (mut k, now) = (read(root), status(root));
+    match key {
+        "" => k.keys.remove(&Provider::Custom),
+        key => k.keys.insert(Provider::Custom, to_hex(&seal::seal(key.as_bytes())?)),
+    };
+    k.own = own;
+    k.provider = if switch || now.keys.is_empty() { Provider::Custom } else { now.provider };
+    write(root, &k)
+}
+
+/// The key for the service at `typed`: the one that was entered, or else the one that is kept for it. "" = none.
+pub fn own_key(root: &Path, typed: &str, key: &str) -> Result<String, AiError> {
+    let key = key.trim();
+    if !key.is_empty() {
+        let is_one = key.len() <= 4000 && key.bytes().all(|b| b.is_ascii_graphic());
+        return if is_one { Ok(key.into()) } else { Err(AiError::Key) };
+    }
+    let k = read(root);
+    Ok(if k.own.is_at(typed) { open_key(&k, Provider::Custom).unwrap_or_default() } else { String::new() })
+}
+
 pub fn remove_key(root: &Path, p: Provider) -> Result<()> {
     let mut k = read(root);
     k.keys.remove(&p);
+    if p == Provider::Custom {
+        k.own = Own::default();
+    }
     write(root, &k)
 }
 
@@ -202,7 +266,7 @@ pub fn remove_key(root: &Path, p: Provider) -> Result<()> {
 pub fn save_model(root: &Path, model: &Model) -> Result<()> {
     let mut k = read(root);
     // Without a key there is nothing to keep, or the file could not be read: then it must not be written.
-    if k.keys.is_empty() || k.model == *model {
+    if (k.keys.is_empty() && !k.own.is_there()) || k.model == *model {
         return Ok(());
     }
     k.model = model.clone();
@@ -436,24 +500,66 @@ fn body(p: Provider, items: &[&Asked], q: &Questions) -> Value {
             }
             json!({ "model": "jev-1.16.0", "state": { "task": TASK, "items": all }, "questions": questions })
         }
+        // One question for all of them: it reads the categories only once.
+        Provider::Custom => {
+            let lists = [(ItemKind::App, "programs", &q.apps), (ItemKind::Site, "websites", &q.sites)].map(|(kind, name, places)| {
+                (name, if items.iter().any(|a| a.kind == kind) { named(places) } else { Vec::new() })
+            });
+            let mut choices: Vec<&str> = lists.iter().flat_map(|l| l.1.iter().map(|n| n.0.as_str())).collect();
+            if !q.last {
+                choices.extend([NOWHERE, UNKNOWN]);
+            }
+            let mut used = HashSet::new();
+            choices.retain(|c| used.insert(*c));
+            let end = if q.last {
+                "Name the most likely one also when it is not very likely.".to_string()
+            } else {
+                format!("When it is clear what something is but no category fits, answer `{NOWHERE}`, and when it cannot be told what it is, `{UNKNOWN}`: make nothing up.")
+            };
+            let task = format!(
+                "{TASK}\n\
+                 Answer for every one of `items`, with its key as `id`. `choice` is the name of one category, written exactly as it stands \
+                 there: one of `categories.programs` for a program, one of `categories.websites` for a website. `percent`: how likely it is \
+                 the right one, from 0 to 100. {end}"
+            );
+            let categories: Map<String, Value> = lists.iter().filter(|l| !l.1.is_empty()).map(|(name, l)| {
+                let one = |(name, p): &(String, &Place)| if p.about.is_empty() { json!({ "name": name }) } else { json!({ "name": name, "about": p.about }) };
+                (name.to_string(), l.iter().map(one).collect::<Vec<_>>().into())
+            }).collect();
+            let answer = json!({ "id": { "type": "string" }, "choice": { "type": "string", "enum": choices }, "percent": { "type": "integer" } });
+            json!({
+                "instructions": task,
+                "input": [{ "role": "user", "content": [{ "type": "input_text", "text": json!({ "categories": categories, "items": all }).to_string() }] }],
+                "text": schema("decided", json!({ "answers": answer })),
+            })
+        }
     }
 }
 
 /// None = this is no answer to the questions.
 fn answers(p: Provider, items: &[&Asked], q: &Questions, answer: &Value) -> Option<Vec<Decided>> {
-    let list = answer.get("answers").filter(|l| l.is_array() || l.is_object())?;
+    let written = if p == Provider::Custom { Some(text_of(answer).ok()?) } else { None };
+    let list = written.as_ref().unwrap_or(answer).get("answers").filter(|l| l.is_array() || l.is_object())?;
+    let named_as = |key: &str, name: &str| list.as_array().and_then(|v| v.iter().find(|x| x[key] == name));
     let find = |name: String| match p {
-        Provider::OpenAi => list.as_array().and_then(|v| v.iter().find(|x| x["name"] == name.as_str())),
+        Provider::OpenAi => named_as("name", &name),
+        // Some take the ids for names.
+        Provider::Custom => named_as("id", &name).or_else(|| list.get(name.as_str())),
         Provider::Jev => list.get(name.as_str()),
     };
     let one = |(i, a): (usize, &&Asked)| {
         // A refusal has no choice.
         let Some((x, choice)) = find(format!("i{i}")).and_then(|x| Some((x, x["choice"].as_str()?))) else { return Decided::nothing(a, Nothing::Unknown) };
+        // Written by a model: it can be `games ` for `Games`.
+        let same = |n: &str| n.trim().to_lowercase() == choice.trim().to_lowercase();
+        let options = || named(places(q, a)).into_iter().map(|n| n.0).chain([NOWHERE.into(), UNKNOWN.into()]);
+        let choice = &if p == Provider::Custom { options().find(|n| same(n)).unwrap_or(choice.into()) } else { choice.to_string() };
         let own = match p {
-            Provider::OpenAi => x["probabilities"].as_array().and_then(|v| v.iter().find(|o| o["value"] == choice)).map(|o| &o["probability"]),
+            Provider::OpenAi => x["probabilities"].as_array().and_then(|v| v.iter().find(|o| o["value"] == choice.as_str())).map(|o| &o["probability"]),
             Provider::Jev => x["probabilities"].get(choice),
+            Provider::Custom => None,
         };
-        let mut chance = own.and_then(Value::as_f64).or_else(|| x["confidence"].as_f64()).unwrap_or(0.0);
+        let mut chance = if p == Provider::Custom { chat::chance(&x["percent"]) } else { own.and_then(Value::as_f64).or_else(|| x["confidence"].as_f64()).unwrap_or(0.0) };
         let mut known = choice != UNKNOWN;
         let told = a.what.as_ref().is_some_and(|w| !w.is_empty());
         let clear = told || a.clear;
@@ -466,7 +572,7 @@ fn answers(p: Provider, items: &[&Asked], q: &Questions, answer: &Value) -> Opti
             // Not even the best one is likely.
             known &= chance >= none;
         }
-        let goal = named(places(q, a)).into_iter().find(|n| n.0 == choice && chance >= none).map(|n| n.1.goal.clone());
+        let goal = named(places(q, a)).into_iter().find(|n| n.0 == *choice && chance >= none).map(|n| n.1.goal.clone());
         let percent = (chance.clamp(0.0, 1.0) * 100.0).round() as u8;
         let nothing = goal.is_none().then_some(if known || q.last && clear { Nothing::Other } else { Nothing::Unknown });
         // Where it could not say that it does not know, a high chance alone means little.
@@ -483,6 +589,7 @@ fn answers(p: Provider, items: &[&Asked], q: &Questions, answer: &Value) -> Opti
 pub(crate) struct Service {
     provider: Provider,
     url: String,
+    /// They know the names of the network this PC is in, see [`Service::name_of`].
     ways: Vec<Option<ureq::Proxy>>,
     /// One for each way. They keep their connections for the next request.
     agents: Vec<ureq::Agent>,
@@ -507,6 +614,8 @@ pub(crate) struct Service {
     closed: AtomicBool,
     /// Dollars, by the tokens OpenAI has counted.
     spent: Mutex<f64>,
+    /// It is one of the user's own.
+    own: Option<Form>,
 }
 
 /// As what websites are named to a service, since Tai was started. To find it out again for thousands takes minutes.
@@ -550,7 +659,35 @@ impl Service {
         let agents = ways.iter().map(agent).collect();
         let (hold, lanes, good) = (Mutex::new(Instant::now()), AtomicUsize::new(WORKERS), AtomicUsize::new(0));
         let (whole, mute, closed, spent) = Default::default();
-        Self { provider, url, ways, agents, key, patience, pause, once: false, hold, lanes, most: WORKERS, good, whole, mute, closed, spent }
+        Self { provider, url, ways, agents, key, patience, pause, once: false, hold, lanes, most: WORKERS, good, whole, mute, closed, spent, own: None }
+    }
+
+    /// One of the user's own, at an address of [`chat::addresses`].
+    pub(crate) fn own(endpoint: &str, key: String, model: &str, form: Option<u8>, patience: Duration) -> Self {
+        let near = endpoint.parse::<ureq::http::Uri>().is_ok_and(|u| u.host().is_some_and(chat::is_near));
+        // There is nothing between this PC and its own network.
+        let at = |url: String, ways| Self::at(Provider::Custom, url, ways, key, Duration::from_secs(1), patience);
+        let s = match test_api() {
+            Some(u) if !endpoint.starts_with("http://127.0.0.1:") => at(format!("{u}/v1/chat/completions"), vec![None]),
+            _ if near => Self { ways: crate::proxy::ways(), ..at(endpoint.into(), vec![None]) },
+            _ => at(endpoint.into(), crate::proxy::ways()),
+        };
+        s.once().with(Form::new(model, near, form))
+    }
+
+    pub(crate) fn with(self, form: Form) -> Self {
+        let most = if form.near { NEAR } else { self.most };
+        Self { most, lanes: AtomicUsize::new(most), own: Some(form), ..self }
+    }
+
+    /// The one model it uses for everything. None = the user has chosen one.
+    pub(crate) fn model(&self) -> Option<&str> {
+        self.own.as_ref().map(|o| o.model.as_str())
+    }
+
+    /// A long request would lose its beginning, without a word.
+    pub(crate) fn is_small(&self) -> bool {
+        self.own.as_ref().is_some_and(|o| o.near)
     }
 
     /// For requests that cost more: fewer at one time, and one that may have been worked on is not sent again.
@@ -604,7 +741,7 @@ impl Service {
 
     fn ask_with(&self, patience: Duration, body: &Value, stop: &AtomicBool, live: Option<&Live>) -> Result<Value, AiError> {
         let mut body = body.clone();
-        if live.is_some() {
+        if live.is_some() && self.own.is_none() {
             body["stream"] = json!(true);
         }
         let (mut busy, mut failed) = (0, 0);
@@ -625,7 +762,9 @@ impl Service {
                 (l.on)(Doing::Again);
             }
             let began = Instant::now();
-            let sent = self.send(&body.to_string(), patience, stop, live);
+            let form = self.own.as_ref().map(|o| (o, o.now()));
+            let text = form.map_or_else(|| body.to_string(), |(o, form)| chat::request(&body, &o.model, form).to_string());
+            let sent = self.send(&text, patience, stop, live);
             // As long as others get their answers it is worth waiting.
             let now = self.good.load(Ordering::Relaxed);
             if now != good {
@@ -642,9 +781,27 @@ impl Service {
                 }
                 Err(e) => return Err(e),
             };
+            let hidden = (form.is_some() && status < 300).then(|| chat::error_in(&serde_json::from_str(&answer).unwrap_or_default()));
+            let status = hidden.flatten().unwrap_or(status);
+            if let Some((o, form)) = form {
+                if let Some(e) = chat::wrong(status, &answer, self.key.is_empty()) {
+                    return Err(e);
+                }
+                if matches!(status, 400 | 422) && o.plainer(form) {
+                    continue;
+                }
+            }
             match status {
                 200..=299 => {
-                    let v: Value = serde_json::from_str(&answer).map_err(|_| AiError::Failed(status))?;
+                    let v: Value = match form {
+                        Some((o, _)) => {
+                            // It was the right address before.
+                            let v = chat::plain(&answer, &body).ok_or(if good > 0 { AiError::Failed(status) } else { AiError::Address })?;
+                            o.works();
+                            v
+                        }
+                        None => serde_json::from_str(&answer).map_err(|_| AiError::Failed(status))?,
+                    };
                     self.pay(&body["model"], &v["usage"], live.is_some());
                     // It goes well for a while: one more at a time.
                     if self.good.fetch_add(1, Ordering::Relaxed) % 20 == 19 && self.lanes.load(Ordering::Relaxed) < self.most {
@@ -652,7 +809,7 @@ impl Service {
                     }
                     return Ok(v);
                 }
-                400 | 403 if live.is_some() && self.less(&body, &answer) => {}
+                400 | 403 if live.is_some() && form.is_none() && self.less(&body, &answer) => {}
                 401 => return Err(AiError::Key),
                 // "Country, region, or territory not supported": the key can be a good one.
                 403 if answer.to_lowercase().contains("country") => return Err(AiError::Region),
@@ -716,28 +873,67 @@ impl Service {
         *self.hold.lock()
     }
 
+    /// What models there are. `no_list`: there may be a service that does not say it.
+    fn models(&self, no_list: &AtomicBool) -> Result<Vec<String>, AiError> {
+        let url = chat::models_at(&self.url);
+        for agent in &self.agents {
+            let mut ask = agent.get(&url);
+            if !self.key.is_empty() {
+                ask = ask.header("Authorization", format!("Bearer {}", self.key));
+            }
+            let Ok(mut r) = ask.config().timeout_global(Some(self.patience)).build().call() else { continue };
+            let (status, text) = (r.status().as_u16(), r.body_mut().read_to_string().unwrap_or_default());
+            // Before `wrong`: "/v1/models not found" is not about a model.
+            if matches!(status, 404 | 405) {
+                no_list.fetch_or(!text.trim_start().starts_with('<'), Ordering::Relaxed);
+                return Err(AiError::Address);
+            }
+            return match chat::wrong(status, &text, self.key.is_empty()) {
+                Some(e) => Err(e),
+                None if status == 200 => chat::models_in(&text).ok_or(AiError::Address),
+                None => Err(AiError::Failed(status)),
+            };
+        }
+        Err(AiError::Network)
+    }
+
     /// Status, how long to wait, text.
     /// Err = [`AiError::Network`], or `Failed(408)` when it is not to be sent again.
     fn send(&self, body: &str, patience: Duration, stop: &AtomicBool, live: Option<&Live>) -> Result<(u16, Option<Duration>, String), AiError> {
-        let go_on = || !(live.is_some_and(|l| l.quit) && stop.load(Ordering::Relaxed));
+        use std::io::ErrorKind::{AddrNotAvailable, ConnectionRefused, HostUnreachable, NetworkUnreachable};
+        // The own service stops working on it when nobody listens any more.
+        let quit = live.map_or(self.own.is_some(), |l| l.quit);
+        let go_on = || !(quit && stop.load(Ordering::Relaxed));
+        let on = |d: Doing| {
+            live.inspect(|l| (l.on)(d));
+        };
         for (n, agent) in self.agents.iter().enumerate() {
             if let Some(l) = live.filter(|_| n > 0) {
                 (l.on)(Doing::Again);
             }
             let began = Instant::now();
             let send = || -> Result<_, ureq::Error> {
-                let ask = agent.post(&self.url).header("Authorization", format!("Bearer {}", self.key)).header("Content-Type", "application/json");
+                let mut ask = agent.post(&self.url).header("Content-Type", "application/json");
+                if !self.key.is_empty() {
+                    ask = ask.header("Authorization", format!("Bearer {}", self.key));
+                }
                 let r = ask.config().timeout_global(Some(patience)).build().send(body)?;
                 let number = |name: &str| r.headers().get(name).and_then(|v| v.to_str().ok()?.trim().parse::<u64>().ok());
                 let after = number("retry-after-ms").map(Duration::from_millis).or_else(|| number("retry-after").map(Duration::from_secs));
                 let (status, mut answer) = (r.status().as_u16(), r.into_body());
-                if let Some(l) = live.filter(|_| answer.mime_type() == Some("text/event-stream")) {
+                let read = |events: &mut dyn BufRead| if self.own.is_some() { chat::read(events, &on, &go_on) } else { ai_live::read(events, &on, &go_on) };
+                if (live.is_some() || self.own.is_some()) && answer.mime_type() == Some("text/event-stream") {
                     // Every word comes on its own, and in the end everything once more.
-                    let events = BufReader::new(answer.into_with_config().limit(64 << 20).reader());
-                    let (status, text) = ai_live::read(events, l.on, &go_on)?;
+                    let (status, text) = read(&mut BufReader::new(answer.into_with_config().limit(64 << 20).reader()))?;
                     return Ok((status, after, text));
                 }
-                Ok((status, after, answer.with_config().limit(4 << 20).read_to_string()?))
+                let text = answer.with_config().limit(4 << 20).read_to_string()?;
+                // Not every one says what it sends.
+                if self.own.is_some() && text.trim_start().starts_with("data:") {
+                    let (status, text) = read(&mut text.as_bytes())?;
+                    return Ok((status, after, text));
+                }
+                Ok((status, after, text))
             };
             match send() {
                 Ok(v) => return Ok(v),
@@ -747,6 +943,8 @@ impl Service {
                     let late = match &e {
                         ureq::Error::Timeout(t) => !matches!(t, ureq::Timeout::Resolve | ureq::Timeout::Connect),
                         ureq::Error::HostNotFound | ureq::Error::ConnectionFailed => false,
+                        // Windows needs seconds to say that nothing listens there.
+                        ureq::Error::Io(e) if matches!(e.kind(), ConnectionRefused | HostUnreachable | NetworkUnreachable | AddrNotAvailable) => false,
                         _ => began.elapsed() >= LATE,
                     };
                     if self.once && late {
@@ -763,6 +961,42 @@ impl Service {
 pub fn check(p: Provider, key: &str) -> Result<(), AiError> {
     let key = clean_key(key).ok_or(AiError::Key)?;
     try_out(&Service::new(p, key.to_string()), &AtomicBool::new(false))
+}
+
+/// Whether there is a service at the address the user has typed that takes the key and has the model. Returns it as it is to be
+/// kept ([`save_own`]).
+pub fn check_own(typed: &str, model: &str, key: &str) -> Result<Own, AiError> {
+    let model = model.trim();
+    if model.is_empty() {
+        return Err(AiError::NoModel);
+    }
+    let one = |endpoint: String| {
+        let s = Service::own(&endpoint, key.into(), model, None, Duration::from_secs(180));
+        try_out(&s, &AtomicBool::new(false)).map_err(|e| if e == AiError::Failed(200) { AiError::Form } else { e })?;
+        Ok(Own { url: typed.trim().into(), model: model.into(), endpoint, form: s.own.as_ref().map_or(0, Form::now) })
+    };
+    at_first(typed, one)
+}
+
+/// The names of its models. None at all when it does not tell them.
+pub fn own_models(typed: &str, key: &str) -> Result<Vec<String>, AiError> {
+    let no_list = AtomicBool::new(false);
+    match at_first(typed, |endpoint| Service::own(&endpoint, key.into(), "", None, Duration::from_secs(20)).models(&no_list)) {
+        Err(AiError::Address) if no_list.into_inner() => Ok(Vec::new()),
+        went => went,
+    }
+}
+
+/// The first of the addresses where there is something.
+fn at_first<T>(typed: &str, one: impl Fn(String) -> Result<T, AiError>) -> Result<T, AiError> {
+    let mut went = Err(AiError::Address);
+    for endpoint in chat::addresses(typed) {
+        went = one(endpoint);
+        if !matches!(went, Err(AiError::Address)) {
+            break;
+        }
+    }
+    went
 }
 
 /// Whether the service answers, with one small question.
@@ -783,12 +1017,24 @@ pub(crate) type About<'a> = &'a (dyn Fn(&str) -> (String, String) + Sync);
 /// The service for the decisions.
 pub(crate) fn service(root: &Path) -> Result<Service, AiError> {
     let p = status(root).provider;
-    Ok(Service::new(p, open_key(&read(root), p).ok_or(AiError::NoKey)?))
+    match own_service(root).filter(|_| p == Provider::Custom) {
+        Some(s) => Ok(s),
+        None => Ok(Service::new(p, open_key(&read(root), p).ok_or(AiError::NoKey)?)),
+    }
 }
 
-/// The key of OpenAI, whatever service is used for the decisions.
-pub(crate) fn openai_key(root: &Path) -> Result<String, AiError> {
-    open_key(&read(root), Provider::OpenAi).ok_or(AiError::NoKey)
+fn own_service(root: &Path) -> Option<Service> {
+    let k = read(root);
+    let key = open_key(&k, Provider::Custom).unwrap_or_default();
+    k.own.is_there().then(|| Service::own(&k.own.endpoint, key, &k.own.model, Some(k.own.form), OWN_PATIENCE))
+}
+
+/// The one that writes, at `url` if it is OpenAI.
+pub(crate) fn writer(root: &Path, url: &str, patience: Duration) -> Option<Service> {
+    match status(root).writer? {
+        Provider::Custom => own_service(root),
+        p => Some(Service::to(p, url, open_key(&read(root), p)?, patience).once()),
+    }
 }
 
 /// Work through `parts`, several at one time. Err = the first thing that went wrong: one part without a result is no

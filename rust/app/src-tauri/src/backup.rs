@@ -55,6 +55,11 @@ impl Job {
         }
     }
 
+    /// Let none start while the guard lives. None = one is running.
+    pub fn pause(&self) -> Option<MutexGuard<'_, ()>> {
+        self.busy.try_lock()
+    }
+
     /// Tai is closing: stop a running backup and start no other.
     pub fn close(&self) {
         *self.poke.lock() = None;
@@ -75,6 +80,11 @@ impl Job {
         if let Some(tx) = self.poke.lock().as_ref() {
             let _ = tx.send(());
         }
+    }
+
+    /// The backups in `folder`.
+    pub fn files_in(&self, folder: &Path) -> Vec<std::path::PathBuf> {
+        self.state.lock().in_folder(folder).map(|f| f.path.clone().into()).collect()
     }
 
     /// One line for 复制诊断信息, without the folder.

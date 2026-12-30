@@ -324,6 +324,7 @@ fn put_portable(zip: &Path, held: File) -> std::io::Result<()> {
         drop(held);
         probe(&new)?;
         let exe = exe().ok_or(std::io::ErrorKind::NotFound)?;
+        tai_core::win::end_others();
         get::swap(&new, &exe)
     }
     #[cfg(not(windows))]
@@ -372,7 +373,17 @@ fn start_setup(app: &AppHandle, setup: &Path, held: File) -> Result<(), (&'stati
         std::thread::sleep(Duration::from_millis(50));
     }
     drop(held);
+    #[cfg(windows)]
+    tai_core::win::end_others();
     Ok(())
+}
+
+/// Tai ends. `scoop update` does nothing while a process of the program runs, also one that answers an AI tool.
+pub fn leave_to_scoop() {
+    #[cfg(windows)]
+    if exe().and_then(|e| e.parent().map(get::is_scoop)).unwrap_or(false) {
+        tai_core::win::end_others();
+    }
 }
 
 // ------------------------------------------------------------------ the next start

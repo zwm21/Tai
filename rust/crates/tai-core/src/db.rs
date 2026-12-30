@@ -119,13 +119,7 @@ DELETE FROM AppAliasModels WHERE AppID NOT IN (SELECT ID FROM AppModels);
 /// Indexes the C# version never had. Plain indexes are invisible to the old app,
 /// so adding them keeps the file backward compatible while making range queries fast.
 const INDEXES: &str = r#"
-CREATE INDEX IF NOT EXISTS idx_daily_date_app ON DailyLogModels(Date, AppModelID);
-CREATE INDEX IF NOT EXISTS idx_hours_time_app ON HoursLogModels(DataTime, AppModelID);
-CREATE INDEX IF NOT EXISTS idx_hours_app ON HoursLogModels(AppModelID);
-CREATE INDEX IF NOT EXISTS idx_daily_app ON DailyLogModels(AppModelID);
 CREATE INDEX IF NOT EXISTS idx_app_name ON AppModels(Name);
-CREATE INDEX IF NOT EXISTS idx_weblog_time ON WebBrowseLogModels(LogTime);
-CREATE INDEX IF NOT EXISTS idx_weblog_site ON WebBrowseLogModels(SiteId);
 CREATE INDEX IF NOT EXISTS idx_weblog_url_time ON WebBrowseLogModels(UrlId, LogTime);
 CREATE INDEX IF NOT EXISTS idx_site_domain ON WebSiteModels(Domain);
 CREATE INDEX IF NOT EXISTS idx_url_url ON WebUrlModels(Url);
@@ -138,6 +132,9 @@ CREATE INDEX IF NOT EXISTS idx_hours_app_time ON HoursLogModels(AppModelID, Data
 CREATE INDEX IF NOT EXISTS idx_daily_date_cover ON DailyLogModels(Date, AppModelID, Time);
 CREATE INDEX IF NOT EXISTS idx_daily_app_date ON DailyLogModels(AppModelID, Date, Time);
 "#;
+
+/// Indexes of versions before 2.11: each is the beginning of one in [`INDEXES`]. An older version makes them again.
+const OLD_INDEXES: [&str; 6] = ["idx_daily_date_app", "idx_hours_time_app", "idx_hours_app", "idx_daily_app", "idx_weblog_time", "idx_weblog_site"];
 
 /// Columns added by later C# versions. Older databases may lack them.
 const LATE_COLUMNS: &[(&str, &str, &str)] = &[
@@ -256,6 +253,13 @@ impl Db {
             opened.as_millis(),
             report
         );
+        Self::with_conn(path.to_path_buf(), conn)
+    }
+
+    /// Only to read, for a process beside the one that records: nothing is created or brought up to date.
+    pub fn open_to_read(path: &Path) -> Result<Self> {
+        let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX)?;
+        conn.busy_timeout(Duration::from_secs(5))?;
         Self::with_conn(path.to_path_buf(), conn)
     }
 
@@ -385,6 +389,12 @@ impl Db {
             |r| r.get(0),
         )?;
         Ok(rows || crate::sort_log::has_own_categories(&c)?)
+    }
+
+    /// Write the database file anew, without the room that deleted rows and indexes have left. Nothing is recorded meanwhile.
+    pub(crate) fn compact(&self) -> Result<()> {
+        let _one = self.snapshot.lock();
+        self.conn().execute_batch("VACUUM").context("compact the database")
     }
 
     /// Copy the live database to the new file `dst`. It appears under that name when it is complete.
@@ -640,6 +650,12 @@ pub(crate) fn migrate(conn: &Connection) -> Result<MigrateReport> {
     rep.tables_ms = t0.elapsed().as_millis();
     let t1 = Instant::now();
     conn.execute_batch(INDEXES).context("create indexes")?;
+    for name in OLD_INDEXES {
+        // It reads all of the index: with a full disk or a damaged page Tai must open as before.
+        if let Err(e) = conn.execute_batch(&format!("DROP INDEX IF EXISTS {name}")) {
+            log::warn!("old index {name} stays: {e}");
+        }
+    }
     add_rust_tables(conn, &mut rep)?;
     rep.indexes_ms = t1.elapsed().as_millis();
     let (tables1, indexes1) = (names_of(conn, "table")?, names_of(conn, "index")?);
@@ -705,6 +721,54 @@ mod tests {
         let again = migrate(&c).unwrap();
         assert!(again.new_tables.is_empty() && again.new_columns.is_empty() && again.new_indexes.is_empty());
         assert!(again.to_string().contains("new tables: none"));
+    }
+
+    /// Those of an older version go, and every query they were for has another one that begins the same.
+    #[test]
+    fn old_indexes_go() {
+        let c = Connection::open_in_memory().unwrap();
+        c.execute_batch(SCHEMA).unwrap();
+        c.execute_batch("CREATE INDEX idx_weblog_time ON WebBrowseLogModels(LogTime); CREATE INDEX idx_hours_app ON HoursLogModels(AppModelID);").unwrap();
+        migrate(&c).unwrap();
+        let left = names_of(&c, "index").unwrap();
+        assert!(!left.contains("idx_weblog_time") && !left.contains("idx_hours_app"));
+        for (sql, index) in [
+            ("SELECT * FROM WebBrowseLogModels WHERE LogTime>='2026'", "idx_weblog_time_cover"),
+            ("SELECT * FROM WebBrowseLogModels WHERE SiteId=1", "idx_weblog_site_time"),
+            ("SELECT * FROM HoursLogModels WHERE DataTime='2026' AND AppModelID=1", "idx_hours_"),
+            ("SELECT * FROM HoursLogModels WHERE AppModelID=1", "idx_hours_app_time"),
+            ("SELECT * FROM DailyLogModels WHERE Date='2026' AND AppModelID=1", "idx_daily_"),
+            ("SELECT * FROM DailyLogModels WHERE AppModelID=1", "idx_daily_app_date"),
+        ] {
+            let plan: String = c.query_row(&format!("EXPLAIN QUERY PLAN {sql}"), [], |r| r.get(3)).unwrap();
+            assert!(plan.contains("SEARCH") && plan.contains(index), "{sql}: {plan}");
+        }
+    }
+
+    /// A damaged page in one that is not needed must not keep Tai from opening.
+    #[test]
+    fn a_damaged_old_index_stays() {
+        use std::io::{Seek, SeekFrom, Write};
+        let t = tempfile::tempdir().unwrap();
+        let file = t.path().join("data.db");
+        drop(Db::open(&file).unwrap());
+        let c = Connection::open(&file).unwrap();
+        c.execute_batch(
+            "CREATE INDEX idx_weblog_time ON WebBrowseLogModels(LogTime); CREATE INDEX idx_hours_app ON HoursLogModels(AppModelID);
+             WITH n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<3000) INSERT INTO WebBrowseLogModels (UrlId, LogTime, Duration, SiteId) SELECT i, '2026-12-01 10:00:'||i, 5, 1 FROM n;",
+        )
+        .unwrap();
+        let ask = |what: &str| c.query_row(what, [], |r| r.get::<_, i64>(0)).unwrap();
+        let (page, size) = (ask("SELECT MAX(pageno) FROM dbstat WHERE name='idx_weblog_time' AND pagetype='leaf'"), ask("PRAGMA page_size"));
+        drop(c);
+        let mut f = std::fs::OpenOptions::new().write(true).open(&file).unwrap();
+        f.seek(SeekFrom::Start(((page - 1) * size) as u64)).unwrap();
+        f.write_all(&vec![0; size as usize]).unwrap();
+        drop(f);
+        let db = Db::open(&file).unwrap();
+        let left = names_of(&db.conn(), "index").unwrap();
+        assert!(left.contains("idx_weblog_time") && !left.contains("idx_hours_app"), "{left:?}");
+        assert_eq!(db.conn().query_row("SELECT COUNT(*) FROM WebBrowseLogModels WHERE SiteId=1", [], |r| r.get::<_, i64>(0)).unwrap(), 3000);
     }
 
     #[test]

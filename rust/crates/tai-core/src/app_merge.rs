@@ -346,7 +346,7 @@ pub fn follow(cfg: &mut Config, m: &AppMerge, source: i64, target: i64) {
     }
 }
 
-const BEFORE_MERGE: &str = "data-before-merge-";
+pub(crate) const BEFORE_MERGE: &str = "data-before-merge-";
 
 /// [`Db::merge_apps`] with a copy of the database in `root`'s `Data/backup` first, the way back.
 pub fn merge_with_backup(db: &Db, root: &Path, source: i64, target: i64) -> Result<AppMerge, AppMergeError> {

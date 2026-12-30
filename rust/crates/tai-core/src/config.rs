@@ -463,6 +463,13 @@ impl Sorting {
     }
 }
 
+/// Questions of AI tools about the records (`mcp.rs`). Off for everybody.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct Mcp {
+    pub is_enabled: bool,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "PascalCase", default)]
 pub struct Config {
@@ -473,6 +480,7 @@ pub struct Config {
     pub backup: Backup,
     pub live: Live,
     pub sorting: Sorting,
+    pub mcp: Mcp,
     /// The overview as the user has arranged it ([`crate::overview`]); null = as it comes. Whatever is in it, the rest of
     /// the file stays readable.
     #[serde(skip_serializing_if = "serde_json::Value::is_null")]
@@ -506,6 +514,21 @@ impl Config {
                 Ok(c)
             }
             Err(e) => Err(e).with_context(|| format!("read {}", path.display())),
+        }
+    }
+
+    /// The settings of a Tai that may be running, for another process: the file is never written. No file: as it comes.
+    pub fn peek(path: &Path) -> Result<Self> {
+        let mut tries = 0;
+        loop {
+            match std::fs::read(path) {
+                Ok(bytes) => return Self::parse(&bytes).map_err(|e| anyhow::anyhow!(e)),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Config::default()),
+                // Tai is just putting a new file there
+                Err(_) if tries < 10 => tries += 1,
+                Err(e) => return Err(e.into()),
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
         }
     }
 
@@ -549,7 +572,7 @@ impl Config {
         let on = |v: bool| if v { "on" } else { "off" };
         let told = |v: bool, told: bool| if v && !told { "on (notice pending)" } else { on(v) };
         format!(
-            "web stats {}, sleep watch {} ({} min), whitelist {} ({} entries), url whitelist {} ({} entries), ignored apps {}, ignored urls {}, overlay apps {}, background apps {}, day starts at {}, office hours {}-{}, window titles {} ({} apps excluded), timeline {}, hide ignored in stats {}, links {} ({} active), reminders {} ({} on), auto backup {}, live strip {} (second line {}), desktop panel {}, live locked {}, sorting {}, autostart {}, tray icon {}, pages {}, overview {}, language {}, zoom {}%, font {}, corners {}{}, update check {}, log level {}",
+            "web stats {}, sleep watch {} ({} min), whitelist {} ({} entries), url whitelist {} ({} entries), ignored apps {}, ignored urls {}, overlay apps {}, background apps {}, day starts at {}, office hours {}-{}, window titles {} ({} apps excluded), timeline {}, hide ignored in stats {}, links {} ({} active), reminders {} ({} on), auto backup {}, live strip {} (second line {}), desktop panel {}, live locked {}, sorting {}, questions of AI tools {}, autostart {}, tray icon {}, pages {}, overview {}, language {}, zoom {}%, font {}, corners {}{}, update check {}, log level {}",
             on(g.is_web_enabled),
             on(b.is_sleep_watch),
             b.away_ms() / 60_000,
@@ -578,6 +601,7 @@ impl Config {
             on(l.panel),
             on(l.locked),
             on(self.sorting.is_enabled),
+            on(self.mcp.is_enabled),
             on(g.is_startatboot),
             on(g.show_tray_icon),
             if g.is_simple() { "simple (functions of 2.x off)" } else { g.mode_kind() },
@@ -666,6 +690,7 @@ impl Config {
         flag("live locked", old.live.locked, self.live.locked);
         flag("sorting of new items", old.sorting.is_enabled, self.sorting.is_enabled);
         flag("sorting without notifications", old.sorting.is_silent, self.sorting.is_silent);
+        flag("questions of AI tools", old.mcp.is_enabled, self.mcp.is_enabled);
         let mut list = |name: &str, a: &[String], b: &[String]| {
             if a != b {
                 out.push(format!("{name} {} -> {} entries", a.len(), b.len()));
@@ -792,7 +817,7 @@ mod tests {
             l.sort_unstable();
             l.join(" ")
         };
-        assert_eq!(sorted(&keys(&v)), sorted("Links General Behavior Reminders Backup Live Sorting"));
+        assert_eq!(sorted(&keys(&v)), sorted("Links General Behavior Reminders Backup Live Sorting Mcp"));
         assert_eq!(
             sorted(&keys(&v["General"])),
             sorted(
@@ -1019,7 +1044,7 @@ mod tests {
         let new = Config { live: new, ..Config::default() };
         assert_eq!(serde_json::from_str::<Config>(&serde_json::to_string(&new).unwrap()).unwrap(), new);
         assert_eq!(new.switch_diff(&Config::default()), ["live strip off -> on", "desktop panel off -> on", "live locked off -> on"]);
-        assert!(new.summary().contains("live strip on (second line app), desktop panel on, live locked on, sorting off, autostart"), "{}", new.summary());
+        assert!(new.summary().contains("live strip on (second line app), desktop panel on, live locked on, sorting off, questions of AI tools off, autostart"), "{}", new.summary());
     }
 
     #[test]

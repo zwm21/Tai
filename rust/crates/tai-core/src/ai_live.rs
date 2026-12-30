@@ -66,7 +66,7 @@ pub(crate) fn read(r: impl BufRead, on: &dyn Fn(Doing), go_on: &dyn Fn() -> bool
 }
 
 /// What went wrong after the answer had begun, as the status it would have had before.
-fn failed(e: &Value) -> (u16, String) {
+pub(crate) fn failed(e: &Value) -> (u16, String) {
     let code = e["code"].as_str().unwrap_or_default();
     let status = match code {
         "server_error" => 500,

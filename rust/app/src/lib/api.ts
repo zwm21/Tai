@@ -198,9 +198,9 @@ export interface SortPlan {
   unknown: SortItem[];
 }
 /** 让 AI 判断, see tai-core `decide.rs`. */
-export type AiProvider = "openai" | "jev";
-/** The services with a key, and its last characters. */
-export interface AiStatus { provider: AiProvider; keys: Partial<Record<AiProvider, string>>; model: AiModel; offers: AiOffer[] }
+export type AiProvider = "openai" | "jev" | "custom";
+/** `keys`: the services that can be used, and the last characters of their key. `writer`: the one that says what something is and thinks of new categories. `own`: the user's own service. */
+export interface AiStatus { provider: AiProvider; keys: Partial<Record<AiProvider, string>>; writer: AiProvider | null; model: AiModel; offers: AiOffer[]; own: { url: string; model: string } | null }
 /** For what the name does not tell, and for new categories. `effort`: how long it thinks of these. */
 export interface AiModel { id: string; effort: "low" | "medium" | "high" }
 /** Dollars for a million tokens. */
@@ -402,11 +402,19 @@ export interface BackupStatus {
   dbBytes: number;
 }
 
+export type StorageKind = "icons" | "records" | "indexes" | "free" | "copies" | "backups" | "page" | "program" | "other";
+/** What Tai takes on the disk, largest first. */
+export interface StorageUsage {
+  total: number;
+  parts: { key: StorageKind; bytes: number }[];
+}
+
 /** The displays outside the window: the taskbar timer with its second line (this app, or all of today), the desktop
  *  panel; locked = clicks go through both. */
 export interface Live { Strip: boolean; ScreenLine: boolean; Panel: boolean; Locked: boolean }
 /** `IsSilent`: no notification for what was sorted. */
 export interface Sorting { IsEnabled: boolean; IsSilent: boolean; Set: string; Own: string[]; CountSites: boolean }
+export interface McpSetup { json: string; claude: string; codex: string }
 export interface Config {
   Links: Link[];
   /** New in 2.0. */
@@ -416,6 +424,8 @@ export interface Config {
   Live: Live;
   /** Sorting of new apps and websites, and the last choice in the dialog. `saveConfig` does not change it. */
   Sorting: Sorting;
+  /** AI tools can ask Tai what it has recorded. */
+  Mcp: { IsEnabled: boolean };
   /** The overview as the user has arranged it (components/overview/board.ts); none = as it comes. `saveConfig` does not
    *  change it. */
   Overview?: unknown;
@@ -905,6 +915,8 @@ export const api = {
   setDayStart: (hour: number) => call<number>("set_day_start", { hour }),
   reminderState: (rules: Reminder[]) => call<ReminderState>("reminder_state", { rules }),
   /** `retry`: start the extension server again first when it should run but does not. */
+  /** What to enter in an AI tool: the configuration most of them read, and the commands of two. */
+  mcpSetup: () => call<McpSetup>("mcp_setup"),
   info: (retry = false) => call<AppInfo>("app_info", { retry }),
 
   /** `includeIgnored`: also apps left out of statistics (「统计里不算已忽略的应用」), for the 明细 charts. */
@@ -1039,6 +1051,11 @@ export const api = {
   backupStatus: () => call<BackupStatus>("backup_status"),
   /** Works while the automatic one is off; needs a folder. */
   backupNow: () => call<BackupStatus>("backup_now"),
+  storageUsage: () => call<StorageUsage>("storage_usage"),
+  /** Changes no record. */
+  storageClean: () => call<{ usage: StorageUsage; freed: number }>("storage_clean"),
+  /** Deletes the copies of the database made before an import, a merge of apps and 换成系统分类. */
+  storageDropCopies: () => call<StorageUsage>("storage_drop_copies"),
 
   // ---- 导入数据 (components/LegacyImport.vue)
   legacyStatus: () => call<LegacyStatus>("legacy_status"),
@@ -1100,6 +1117,10 @@ export const api = {
   aiStatus: () => call<AiStatus>("ai_status"),
   /** Tries the key first. `use`: decide with this service from now on. */
   aiSaveKey: (provider: AiProvider, key: string, use: boolean) => call<AiStatus>("ai_save_key", { provider, key, switch: use }),
+  /** The user's own service. Tries it first. `key`: "" = the one that is kept for this address, or none. */
+  aiSaveOwn: (url: string, model: string, key: string, use: boolean) => call<AiStatus>("ai_save_own", { url, model, key, switch: use }),
+  /** The names of its models. */
+  aiOwnModels: (url: string, key: string) => call<string[]>("ai_own_models", { url, key }),
   aiRemoveKey: (provider: AiProvider) => call<AiStatus>("ai_remove_key", { provider }),
   aiUse: (provider: AiProvider) => call<AiStatus>("ai_use", { provider }),
   /** Finds a category for everything without one: `tai://ai`. Writes nothing. `answered` is not asked again.

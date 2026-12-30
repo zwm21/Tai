@@ -1,6 +1,7 @@
-//! What a model of OpenAI does for 让 AI 判断 (`ai_run.rs`) besides deciding: it says what nobody could tell from the name,
+//! What a model that writes does for 让 AI 判断 (`ai_run.rs`) besides deciding: it says what nobody could tell from the name,
 //! works out what the PC is used for, and proposes the categories that are missing. Ordinary requests, without the search
-//! of OpenAI: that one costs money for every single call. Only with a key of OpenAI: the models of Jev write no text.
+//! of OpenAI: that one costs money for every single call. The model of the user's own service (`chat.rs`) does the same, those
+//! of Jev write no text.
 //!
 //! Sent are, besides what `decide.rs` sends, the shares of the categories in the time (whole percents). Nothing is made
 //! before the user confirms the list.
@@ -14,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use crate::ai_live::{Doing, Live};
-use crate::decide::{each, facts, openai_key, AiError, Provider, Service, WHAT};
+use crate::decide::{each, facts, writer, AiError, Service, WHAT};
 use crate::rules::RuleKind;
 use crate::sort_log::ItemKind;
 use crate::sorter::{Asked, Idea, Questions, Share};
@@ -72,6 +73,8 @@ pub(crate) const FEWER: usize = 4;
 const IDEAS: usize = 8;
 /// So many items, the most used first, are enough to see what is missing. All of them are decided afterwards.
 const SEEN: usize = 1500;
+/// The same for a model with less room.
+const SEEN_LESS: [usize; 2] = [300, 60];
 
 /// How far it is, and what the model is doing. `part`: the request, there are several at one time.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -147,10 +150,9 @@ impl<'a> Words<'a> {
     }
 }
 
-/// None = there is no key.
+/// None = there is none that writes.
 pub(crate) fn service(root: &Path) -> Option<Service> {
-    let key = openai_key(root).ok()?;
-    Some(Service::to(Provider::OpenAi, URL, key, Duration::from_secs(240)).once())
+    writer(root, URL, Duration::from_secs(240))
 }
 
 /// What is one and the same thing for the model: it is asked about `lead`, for `all` of them.
@@ -223,7 +225,14 @@ pub(crate) fn think(s: &Service, model: &Model, q: &Questions, shares: &[Share],
         }
         _ => {}
     };
-    let answer = s.ask_live(Some(THINKS), &think_body(model, q, shares), stop, &Live { on: &tell, quit: true });
+    let ask = |seen: usize| s.ask_live(Some(THINKS), &think_body(model, q, shares, seen), stop, &Live { on: &tell, quit: true });
+    let answer = if s.is_small() {
+        ask(SEEN_LESS[1])
+    } else {
+        // How much there is room for is not known of the user's own service.
+        let too_long = |a: &Result<Value, AiError>| s.model().is_some() && matches!(a, Err(AiError::Failed(400 | 413 | 422)));
+        SEEN_LESS.iter().fold(ask(SEEN), |a, less| if too_long(&a) && q.items.len() > *less { tell(Doing::Again); ask(*less) } else { a })
+    };
     words.end();
     let answer = text_of(&answer?)?;
     let text = |x: &Value, key: &str| x[key].as_str().unwrap_or_default().trim().chars().take(300).collect::<String>();
@@ -241,12 +250,12 @@ fn refuses(answer: &Value) -> bool {
 }
 
 /// The JSON a model has written. A refusal and an answer that was cut off have none.
-fn text_of(answer: &Value) -> Result<Value, AiError> {
+pub(crate) fn text_of(answer: &Value) -> Result<Value, AiError> {
     let text: String = parts_of(answer).filter(|c| c["type"] == "output_text").filter_map(|c| c["text"].as_str()).collect();
     serde_json::from_str(&text).map_err(|_| AiError::Failed(200))
 }
 
-fn schema(name: &str, properties: Value) -> Value {
+pub(crate) fn schema(name: &str, properties: Value) -> Value {
     fn object(properties: Value) -> Value {
         let required: Vec<String> = properties.as_object().into_iter().flatten().map(|p| p.0.clone()).collect();
         json!({ "type": "object", "properties": properties, "required": required, "additionalProperties": false })
@@ -282,7 +291,7 @@ fn describe_body(model: &str, part: &[Unit]) -> Value {
     })
 }
 
-fn think_body(model: &Model, q: &Questions, shares: &[Share]) -> Value {
+fn think_body(model: &Model, q: &Questions, shares: &[Share], seen: usize) -> Value {
     let names = |v: &[crate::sorter::Place]| v.iter().map(|p| if p.about.is_empty() { p.name.clone() } else { format!("{} ({})", p.name, p.about) }).collect::<Vec<_>>();
     let share = |kind: RuleKind| shares.iter().filter(|s| s.kind == kind).map(|s| format!("{}: {} %", s.name, s.percent)).collect::<Vec<_>>();
     let task = format!(
@@ -299,7 +308,7 @@ fn think_body(model: &Model, q: &Questions, shares: &[Share]) -> Value {
          The person can read the summary of your thoughts: it is in {lang}, too.",
         lang = language()
     );
-    let left: Vec<Value> = q.items.iter().take(SEEN).map(facts).collect();
+    let left: Vec<Value> = q.items.iter().take(seen).map(facts).collect();
     let input = json!({ "there": { "programs": names(&q.apps), "websites": names(&q.sites) }, "share": { "programs": share(RuleKind::App), "websites": share(RuleKind::Site) }, "left": left });
     let text = json!({ "type": "string" });
     json!({

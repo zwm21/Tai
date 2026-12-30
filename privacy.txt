@@ -14,9 +14,10 @@ Tai shows you how long you use apps and websites on Windows. That is all the dat
 
 #  Where the data is
 
-Only on your PC, in the folder of Tai. Tai does not send it to anyone, with two exceptions.
+Only on your PC, in the folder of Tai. Tai does not send it to anyone, with two exceptions, and hands it to AI tools on your PC only if you allow that.
 Website icons: an icon that the website itself does not give is requested from DuckDuckGo. DuckDuckGo then learns the name of the website (such as example.com), but not the page, its title or how long you use it. Not sent: IP addresses, names without a dot, names with a local ending such as .local or .lan, and names that lead to an address in your local network.
-AI decisions, only if you entered a key of your own and only when you click “Let AI decide”: for apps and websites without a category that the library does not know or is not sure of, Tai sends the program name, file description, product and company or the website domain, and the names of your categories, to the service you chose (OpenAI or Jev). Not sent: window titles, file paths, times, apps and websites you ignore, and names Tai can tell are in your local network (IP addresses, names without a dot, names with a local ending, and names that lead to a local address). Of a website whose name is not found any more, the main domain is sent, and only if it has a well-known public ending. If the domain does not tell what a website is, Tai opens its start page (for example https://example.com/, without cookies) and sends its title and description along; that website sees a visit from your IP address. If you entered a key of OpenAI, OpenAI is also asked about what is still not recognized or fits no category, whichever service you chose, and gets the names of your categories and the share of your time in each, in whole percents. The service handles this data under its own privacy policy. Windows encrypts your key on your PC; it is not part of backups, exports or logs.
+AI decisions, only if you entered a key or a service of your own and only when you click “Let AI decide”: for apps and websites without a category that the library does not know or is not sure of, Tai sends the program name, file description, product and company or the website domain, and the names of your categories, to the service you chose (OpenAI, Jev or the address you entered). Not sent: window titles, file paths, times, apps and websites you ignore, and names Tai can tell are in your local network (IP addresses, names without a dot, names with a local ending, and names that lead to a local address). Of a website whose name is not found any more, the main domain is sent, and only if it has a well-known public ending. If the domain does not tell what a website is, Tai opens its start page (for example https://example.com/, without cookies) and sends its title and description along; that website sees a visit from your IP address. The service you chose is also asked about what is still not recognized or fits no category; if that is Jev, OpenAI is asked instead or else your own service, if you entered one. It gets the names of your categories and the share of your time in each, in whole percents. The service handles this data under its own privacy policy. Windows encrypts your key on your PC; it is not part of backups, exports or logs.
+Questions from AI tools, only if you turn on “Let AI tools ask Tai” in Settings: the AI tools you added Tai to can read app and website times, the timeline, window titles and web addresses. Tai answers them on your PC only. Whether they pass the answers on to their own provider is up to them. Off by default.
 Automatic backups contain the timeline, but no window titles. Exported CSV files contain the timeline and may contain window titles; category files may contain window titles.
 Sorting into categories with the library that is part of Tai happens on your PC. Nothing is sent or downloaded for it. It is off by default.
 
@@ -25,7 +26,7 @@ Sorting into categories with the library that is part of Tai happens on your PC.
 To download the icons of the websites you visit, from the website or else from DuckDuckGo, when website tracking is on.
 To ask GitHub for the latest version and its release notes, when you check for updates or turned on the check on start.
 To download the new version from GitHub, when you click “Download and update”.
-To ask OpenAI or Jev, when you save a key and when you click “Let AI decide”. That click also opens the start pages of websites without a category.
+To ask OpenAI, Jev or the address you entered, when you save a key, when you set up a service of your own and when you click “Let AI decide”. That click also opens the start pages of websites without a category.
 
 
 隐私权政策
@@ -44,9 +45,10 @@ Tai是一款在Windows上统计软件和网页使用时长的软件，这些数�
 
 #  数据在哪里
 
-只在你自己的电脑上，在Tai的文件夹里。Tai不会把它发给任何人，只有两个例外。
+只在你自己的电脑上，在Tai的文件夹里。Tai不会把它发给任何人，只有两个例外；你允许时，本机的AI工具也可以读取。
 网站图标：从网站本身下载不到图标时，会向DuckDuckGo要这个图标。DuckDuckGo因此会知道网站的域名（如example.com），但不会知道具体网页、标题和你用了多久。以下名字不会发出去：IP地址、不带点的名字、.local和.lan这类内网后缀的名字，以及指向内网地址的域名。
-AI判断（只在你填了自己的key，并且点了「让 AI 判断」时）：对没有分类、分类库又认不出来或拿不准的应用和网站，把程序名、文件说明、产品名、公司名或网站域名，以及你的分类名称，发给你选的服务（OpenAI或Jev）。不发送窗口标题、文件路径、时长、已忽略的应用和网站，以及Tai认得出来的内网名字（IP地址、不带点的名字、内网后缀的名字、以及指向内网地址的域名）。已经查不到地址的网站，发送的是它的主域名，而且只有常见的公开后缀才发送。看域名认不出来的网站，Tai会打开它的首页（例如https://example.com/，不带Cookie），把标题和简介一起发送；这个网站会看到一次来自你的IP地址的访问。填了OpenAI的key时，不管你选的是哪个服务，还认不出来或没有合适分类的都会再问OpenAI，并发送你的分类名称和各个分类占用时间的百分比（整数）。服务商按它自己的隐私政策处理这些数据。key由Windows加密后存在你的电脑上，不会进备份、导出和日志。
+AI判断（只在你填了自己的key或自定义服务，并且点了「让 AI 判断」时）：对没有分类、分类库又认不出来或拿不准的应用和网站，把程序名、文件说明、产品名、公司名或网站域名，以及你的分类名称，发给你选的服务（OpenAI、Jev或你自己填的地址）。不发送窗口标题、文件路径、时长、已忽略的应用和网站，以及Tai认得出来的内网名字（IP地址、不带点的名字、内网后缀的名字、以及指向内网地址的域名）。已经查不到地址的网站，发送的是它的主域名，而且只有常见的公开后缀才发送。看域名认不出来的网站，Tai会打开它的首页（例如https://example.com/，不带Cookie），把标题和简介一起发送；这个网站会看到一次来自你的IP地址的访问。还认不出来或没有合适分类的，会再问一次你选的服务；选的是Jev时改问OpenAI，没有填OpenAI的key就问自定义服务，都没有就不问。再问时会发送你的分类名称和各个分类占用时间的百分比（整数）。服务商按它自己的隐私政策处理这些数据。key由Windows加密后存在你的电脑上，不会进备份、导出和日志。
+AI工具查询（只在你打开了设置里的「允许 AI 工具查询」时）：你添加了Tai的AI工具可以读取软件和网站的时长、时间线、窗口标题和网址。Tai只在本机回答它，它会不会再发给自己的服务商，由那个工具决定。默认关闭。
 自动备份含有时间线，不含窗口标题。导出的CSV含有时间线，也可能含有窗口标题；导出的分类文件可能含有窗口标题。
 用Tai自带的分类库整理时，全部在你的电脑上完成，不发送也不下载任何东西，默认关闭。
 
@@ -55,4 +57,4 @@ AI判断（只在你填了自己的key，并且点了「让 AI 判断」时）�
 打开网站统计后，下载你访问的网站的图标：先向网站下载，下载不到再向DuckDuckGo要。
 你点「检查更新」或打开「启动时检查更新」时，向GitHub查询最新版本和更新内容。
 你点「下载并更新」时，从GitHub下载新版本。
-你保存key或点「让 AI 判断」时，向OpenAI或Jev提问。点「让 AI 判断」时，还会打开没有分类的网站的首页。
+你保存key、设置自定义服务或点「让 AI 判断」时，向OpenAI、Jev或你自己填的地址提问。点「让 AI 判断」时，还会打开没有分类的网站的首页。

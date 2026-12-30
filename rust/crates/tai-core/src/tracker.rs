@@ -356,10 +356,7 @@ impl OsProbe {
     }
 
     fn observe(&mut self, shared: &Shared, t: NaiveDateTime, paused: bool, sleep_watch: bool) -> Observation {
-        let (away_ms, plain) = {
-            let c = shared.active.read();
-            (c.behavior.away_ms(), c.general.is_simple())
-        };
+        let plain = shared.active.read().general.is_simple();
         let input_idle = crate::win::idle_millis();
         // Gamepads are polled only without keyboard / mouse input and only when it matters (#99). 1.x knew neither them nor
         // full-screen games.
@@ -387,7 +384,7 @@ impl OsProbe {
             })
         };
         // Only sample audio / full-screen state when it matters (idle for a while): both are system calls.
-        let idle_long = !paused && sleep_watch && idle >= away_ms.min(SAMPLE_FROM_MS);
+        let idle_long = !paused && sleep_watch && idle >= SAMPLE_FROM_MS;
         Observation {
             now: t,
             foreground: fg,
@@ -497,12 +494,13 @@ fn run_loop(
                 refreshed.clear();
                 refreshed_day = t.date();
             }
-            let (sleep_watch, away_ms) = {
+            let sleep_watch = {
                 let c = shared.active.read();
-                (c.behavior.is_sleep_watch, c.behavior.away_ms())
+                // Applied live: a changed away time counts from the next tick.
+                engine.set_away_ms(c.behavior.away_ms());
+                engine.set_sound_wakes(!c.general.is_simple());
+                c.behavior.is_sleep_watch
             };
-            // Applied live: a changed away time counts from the next tick.
-            engine.set_away_ms(away_ms);
             let gap = last.replace(t).map_or(0, |t0| (t - t0).num_seconds());
             if held_up(gap, work) {
                 engine.next_is_late();

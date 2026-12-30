@@ -7,7 +7,7 @@
 //! 5. What is left gets the most likely one, also when it is not very likely, and else the one the library has thought of.
 //!    What nobody can tell or nothing fits goes into the category for the rest.
 //!
-//! 3 and 4 need a key of OpenAI. Nothing is written: the answers go into the list of 整理未分类.
+//! 3 and 4 need a service that writes: OpenAI or the user's own. Nothing is written: the answers go into the list of 整理未分类.
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -107,6 +107,8 @@ pub type Dress<'a> = &'a dyn Fn(Vec<Idea>) -> anyhow::Result<Vec<Idea>>;
 pub fn run(root: &Path, model: &Model, q: Questions, thought: bool, shares: &[Share], known: &Known, stop: &AtomicBool, about: About, dress: Dress, on: &(dyn Fn(News) + Sync)) -> Result<(), Wrong> {
     let s = decide::service(root).map_err(own)?;
     let writer = extend::service(root);
+    let own = writer.as_ref().and_then(Service::model).map(|id| Model { id: id.into(), ..Default::default() });
+    let model = own.as_ref().unwrap_or(model);
     let pages = Pages::new();
     let (works, parts, spent, rest) = Default::default();
     let (name, page) = (|d: &str| s.name_of(d), |host: &str| pages.about(host));
@@ -222,7 +224,7 @@ impl Run<'_> {
             self.at(Step::Decide { done, all });
         };
         let ask = |q: &Questions, size: usize| decide::ask_all(self.s, q, self.stop, self.name, self.about, size, &on);
-        let (mut went, mut down) = (ask(q, CHUNK), false);
+        let (mut went, mut down) = (ask(q, if self.s.is_small() { FEWER } else { CHUNK }), false);
         if went.is_err_and(|e| !is_over(e)) && !self.stopped() {
             // The service does not take one of them: the others of its request are asked without it.
             let items: Vec<Asked> = q.items.iter().filter(|a| !answers.lock().contains_key(&key(a))).cloned().collect();
@@ -394,7 +396,8 @@ impl Run<'_> {
             }
         };
         // What has got no answer is asked for once more, with fewer in one request.
-        for size in [MANY, FEWER] {
+        let sizes = if writer.is_small() { [FEWER, 1] } else { [MANY, FEWER] };
+        for size in sizes {
             self.learn(left);
             let units = left.units(true, |a| self.known.open(a, &self.model.id));
             if units.is_empty() || self.stopped() {
@@ -408,8 +411,8 @@ impl Run<'_> {
             let went = extend::describe(writer, self.model, &units, size, &self.parts, self.stop, &keep, &|s| self.at(s));
             if let Err(e) = went {
                 // One or two requests can fail because of a single item each: with fewer in one the others get their answers.
-                let none = !answered.load(Ordering::Relaxed) && units.len() > 2 * MANY;
-                if is_over(e) || ((size == FEWER || none) && open(left) > BAD) {
+                let none = !answered.load(Ordering::Relaxed) && units.len() > 2 * sizes[0];
+                if is_over(e) || ((size == sizes[1] || none) && open(left) > BAD) {
                     return Err(e);
                 }
             }

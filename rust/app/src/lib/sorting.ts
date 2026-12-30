@@ -82,9 +82,9 @@ export function keepOnly(p: SortPlan) {
 export const REST = "rest";
 /** What is left for it: the library does not know it or is not sure of it, and the user does not ignore it. */
 export const forAi = (p: SortPlan) => [...p.items.filter((i) => !i.sure), ...p.unknown].filter((i) => !i.ignored);
-export const AI_NAMES: Record<AiProvider, string> = { openai: "OpenAI", jev: "Jev" };
+export const aiName = (p: AiProvider) => ({ openai: "OpenAI", jev: "Jev", custom: t("ai.own") })[p];
 export const ai = ref<AiStatus | null>(null);
-/** Last characters of the key that is used; undefined = there is none. */
+/** Last characters of the key that is used, "" = it needs none; undefined = there is no service. */
 export const aiKeyEnd = computed(() => ai.value?.keys[ai.value.provider]);
 export async function loadAi() {
   if (!isTauri) return;
@@ -94,13 +94,17 @@ export async function loadAi() {
     fail(e);
   }
 }
-/** Set while the dialog for the key is open. `then`: when there is a key that works. `only`: it has to be of this service. */
-export const aiKeyReq = shallowRef<{ then?: () => void; only?: AiProvider } | null>(null);
-export function openAiKey(then?: () => void, only?: AiProvider) {
+/** Set while the dialog for the key is open. `then`: when there is a key that works. `only`: it has to be of one of these services. */
+export const aiKeyReq = shallowRef<{ then?: () => void; only?: AiProvider[] } | null>(null);
+export function openAiKey(then?: () => void, only?: AiProvider[]) {
   aiKeyReq.value = { then, only };
 }
 /** The row in the settings. */
-export const aiText = () => (aiKeyEnd.value === undefined ? t("set.sort.ai.off") : t("set.sort.ai.on", { name: AI_NAMES[ai.value!.provider], x: aiKeyEnd.value || "…" }));
+export const aiText = () => {
+  const s = ai.value;
+  if (!s || aiKeyEnd.value === undefined) return t("set.sort.ai.off");
+  return s.provider === "custom" ? t("set.sort.ai.own", { x: s.own?.model ?? "" }) : t("set.sort.ai.on", { name: aiName(s.provider), x: aiKeyEnd.value || "…" });
+};
 
 /** The switch. On: the list of what has no category comes first, and turns it on when it is confirmed. */
 export async function setAutoSort(on: boolean) {

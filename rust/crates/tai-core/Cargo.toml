@@ -20,6 +20,7 @@ tungstenite.workspace = true
 ureq.workspace = true
 sha2.workspace = true
 png.workspace = true
+image.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 windows.workspace = true

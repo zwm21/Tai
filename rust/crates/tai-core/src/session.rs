@@ -4,10 +4,11 @@
 //! Rules (fixing the C# version's known problems):
 //! - A time gap between ticks (sleep/hibernate) ends the session at the last tick.
 //! - Lock screen ends the session immediately (C# kept counting, issue #412).
-//! - "Away" (no input for the away time, 5 min by default, and no audio, or audio with no input
-//!   for 2 h) ends the session at the moment of last input, so idle minutes are not counted.
-//!   Gamepad input counts as input (the tracker folds it into `idle_ms`, see [`PadWatch`]), and
-//!   a Direct3D full-screen app (an exclusive full-screen game) never starts an away stretch (#99).
+//! - "Away" (no input for the away time, 5 min by default, and no sound, or sound with no input
+//!   for 2 h) ends the session at the moment of last input or lasting sound, so idle minutes are
+//!   not counted. Input ends it, and so does lasting sound. Gamepad input counts as input (the
+//!   tracker folds it into `idle_ms`, see [`PadWatch`]), and a Direct3D full-screen app (an
+//!   exclusive full-screen game) never starts an away stretch (#99).
 //! - Long sessions are flushed every minute, so a crash loses at most a minute and the
 //!   UI shows live numbers.
 //! - Paused by the user: the session ends at the pause moment, nothing is recorded while
@@ -23,12 +24,9 @@ pub const AUDIO_AWAY_AFTER: i64 = 2 * 60 * 60;
 pub const FLUSH_EVERY_SECS: i64 = 60;
 /// Idle this long at a flush point: the flushed segment ends at the last input instead of now.
 const FLUSH_IDLE_MS: u64 = 1000;
-/// The tracker measures sound and full screen from this idle time on (or from the away time when that is shorter), so
-/// a long away time does not hold back the minute-by-minute writes of a video or a game.
-pub const SAMPLE_FROM_MS: u64 = 60 * 1000;
-/// Before the away time, idle time is written up to now only after lasting sound: this many ticks with sound more than
-/// ticks without. A notification sound now and then must not turn silent idle minutes into use.
-const SOUND_TICKS: u32 = 30;
+/// The tracker measures sound and full screen from this idle time on: [`Sound`] looks back on half a minute, and the
+/// shortest away time is one.
+pub const SAMPLE_FROM_MS: u64 = 30 * 1000;
 /// A gap between ticks longer than this means the machine was suspended.
 pub const SUSPEND_GAP_SECS: i64 = 15;
 
@@ -101,9 +99,34 @@ struct Current {
     process: String,
     exe_path: String,
     start: NaiveDateTime,
-    /// Idle ticks with sound since `start`, less the silent ones after them (see [`SOUND_TICKS`]).
-    heard: u32,
     titles: Option<TitleTrack>,
+}
+
+/// Whether something is playing. A tick hears only a hundredth of a second, and every video has silent ones (#459), so
+/// it goes by the last half minute.
+#[derive(Debug, Default)]
+struct Sound {
+    /// One bit for each tick, the latest is the lowest.
+    ticks: u32,
+    lasting: bool,
+    begun: bool,
+}
+
+impl Sound {
+    const TICKS: u32 = 30;
+    /// Of these ticks so many have to be heard: a notification now and then is not enough, ...
+    const BEGINS: u32 = 10;
+    /// ... and it goes on through the pause between two songs.
+    const GOES_ON: u32 = 5;
+
+    fn hear(&mut self, playing: bool) {
+        // What plays when Tai starts has played before.
+        if !std::mem::replace(&mut self.begun, true) && playing {
+            self.ticks = u32::MAX;
+        }
+        self.ticks = (self.ticks << 1 | playing as u32) & ((1 << Self::TICKS) - 1);
+        self.lasting = self.ticks.count_ones() >= if self.lasting { Self::GOES_ON } else { Self::BEGINS };
+    }
 }
 
 #[derive(Debug)]
@@ -115,11 +138,15 @@ pub struct Engine {
     away: bool,
     locked: bool,
     paused: bool,
-    audio_since: Option<NaiveDateTime>,
+    sound: Sound,
+    /// Lasting sound was first heard after the away time, since the last input.
+    sound_since: Option<NaiveDateTime>,
+    /// See [`Engine::set_sound_wakes`].
+    sound_wakes: bool,
     /// Start of the current Away / Locked / Paused stretch (the moment nothing is counted from), None while counting.
     asleep_since: Option<NaiveDateTime>,
-    /// Idle time was last written up to this moment (sound or full screen); an away stretch never starts before it.
-    idle_counted_to: Option<NaiveDateTime>,
+    /// Without input the time counts up to here: the last moment with lasting sound or full screen.
+    used_to: Option<NaiveDateTime>,
     /// Suspend gap `(last tick, this tick)` detected by the latest [`Engine::tick`].
     gap: Option<(NaiveDateTime, NaiveDateTime)>,
     /// See [`Engine::next_is_late`].
@@ -139,9 +166,11 @@ impl Default for Engine {
             away: false,
             locked: false,
             paused: false,
-            audio_since: None,
+            sound: Sound::default(),
+            sound_since: None,
+            sound_wakes: true,
             asleep_since: None,
-            idle_counted_to: None,
+            used_to: None,
             gap: None,
             late: false,
             settled: NaiveDateTime::MIN,
@@ -156,9 +185,14 @@ impl Engine {
     }
 
     /// Change the away time (`Behavior.AwayMinutes`); takes effect on the next tick. A stretch already judged away
-    /// stays away until input comes back.
+    /// stays away until input or lasting sound comes back.
     pub fn set_away_ms(&mut self, ms: u64) {
         self.away_ms = ms.max(1);
+    }
+
+    /// Lasting sound ends an away stretch. Not in 1.x: there it only kept one from beginning.
+    pub fn set_sound_wakes(&mut self, on: bool) {
+        self.sound_wakes = on;
     }
 
     /// The next tick comes long after the last one because the tracker was held up (the database was locked), not
@@ -194,8 +228,8 @@ impl Engine {
         self.current.as_ref().map(|c| (c.process.as_str(), c.start))
     }
 
-    /// While Away / Locked / Paused: the moment counting stopped (away: the last input, so idle minutes before the
-    /// away threshold are included). None while tracking or idle-active. Browser time inside it is not counted
+    /// While Away / Locked / Paused: the moment counting stopped (away: the last input or lasting sound, so idle minutes
+    /// before the away threshold are included). None while tracking or idle-active. Browser time inside it is not counted
     /// either (issue #326).
     pub fn asleep_since(&self) -> Option<NaiveDateTime> {
         self.asleep_since
@@ -240,7 +274,10 @@ impl Engine {
         if let Some(last) = self.last_tick {
             if (o.now - last).num_seconds() > SUSPEND_GAP_SECS && !late || o.now < last {
                 self.close(last.min(o.now), &mut out);
-                self.idle_counted_to = None;
+                // Sound can go on after it: what was heard stays known, but nothing of it lies in the future.
+                for t in [&mut self.used_to, &mut self.sound_since] {
+                    *t = t.map(|t| t.min(o.now));
+                }
                 if o.now > last {
                     self.gap = Some((last, o.now));
                 }
@@ -260,7 +297,8 @@ impl Engine {
             self.paused = true;
             self.away = false;
             self.locked = false;
-            self.audio_since = None;
+            self.sound = Sound::default();
+            self.sound_since = None;
             return out;
         }
         self.paused = false;
@@ -270,40 +308,49 @@ impl Engine {
             self.close(stopped, &mut out);
             self.asleep_since.get_or_insert(stopped);
             self.locked = true;
-            self.audio_since = None;
+            self.sound = Sound::default();
+            self.sound_since = None;
             return out;
         }
         self.locked = false;
 
         // 4. Away detection. A D3D full-screen app (exclusive full-screen game) keeps an active session from going
-        //    away; once away, only input ends the stretch.
-        if o.sleep_watch && o.idle_ms >= self.away_ms && (self.away || !o.fullscreen) {
-            let away_now = if o.audio_playing {
-                let since = *self.audio_since.get_or_insert(o.now);
-                (o.now - since).num_seconds() >= AUDIO_AWAY_AFTER
-            } else {
-                self.audio_since = None;
-                true
-            };
-            if away_now {
-                if !self.away {
-                    // Silent idle: drop the idle minutes. Audio for 2 h (C# rule): count up to now.
-                    let end = if o.audio_playing { o.now } else { o.now - idle_span(o.idle_ms) };
-                    self.close(end, &mut out);
-                    self.asleep_since.get_or_insert(self.idle_counted_to.map_or(end, |t| t.max(end)));
-                    self.away = true;
-                }
+        //    away; once away, only input or lasting sound ends the stretch, and it starts fresh from now.
+        self.sound.hear(o.audio_playing);
+        let since = if !o.sleep_watch || o.idle_ms < self.away_ms {
+            self.sound_since = None;
+            self.away = false;
+            None
+        } else {
+            if self.sound.lasting {
+                self.sound_since.get_or_insert(o.now);
+            }
+            self.sound_since
+        };
+        // Sound for 2 h without input (C# rule): nobody listens any more, whatever comes after it.
+        let heard = self.sound.lasting && since.is_none_or(|t| (o.now - t).num_seconds() < AUDIO_AWAY_AFTER);
+        if heard && o.audio_playing && (!self.away || self.sound_wakes) || o.fullscreen && !self.away {
+            self.used_to = Some(o.now);
+        }
+        // The user was there up to this moment.
+        let used = if o.sleep_watch && o.idle_ms >= FLUSH_IDLE_MS {
+            let input = o.now - idle_span(o.idle_ms);
+            self.used_to.map_or(input, |t| t.max(input))
+        } else {
+            o.now
+        };
+        if o.sleep_watch && o.idle_ms >= self.away_ms {
+            if self.away {
+                self.away = !(heard && self.sound_wakes);
+            } else if !heard && !o.fullscreen {
+                // Drop the minutes after the last input or sound.
+                self.close(used, &mut out);
+                self.asleep_since.get_or_insert(used);
+                self.away = true;
+            }
+            if self.away {
                 return out;
             }
-        } else {
-            self.audio_since = None;
-            if self.away {
-                // Back from away: start fresh from now.
-                self.away = false;
-            }
-        }
-        if self.away {
-            return out;
         }
         self.asleep_since = None;
 
@@ -319,7 +366,7 @@ impl Engine {
                 self.close(o.now, &mut out);
                 if let Some(f) = f {
                     let titles = f.title.clone().map(|t| TitleTrack::new(o.now, t));
-                    self.current = Some(Current { process: f.process.clone(), exe_path: f.exe_path.clone(), start: o.now, heard: 0, titles });
+                    self.current = Some(Current { process: f.process.clone(), exe_path: f.exe_path.clone(), start: o.now, titles });
                 }
             }
         }
@@ -327,41 +374,20 @@ impl Engine {
         // 6. Periodic flush of long sessions. While the user is silently idle, flush only up
         //    to the last input: if they turn out to be away, those seconds must not count (with a
         //    1 min away time even a few idle seconds matter). Nothing is lost: the tail is in the next segment.
-        //    With lasting sound or a full-screen game the idle time is use, so it is written up to now.
+        //    With lasting sound or a full-screen game the idle time is use, so it is written as well.
         let mut spans = None;
         if let Some(c) = &mut self.current {
-            let idle = o.sleep_watch && o.idle_ms >= FLUSH_IDLE_MS;
-            if !idle {
-                c.heard = 0;
-            } else if o.audio_playing {
-                c.heard += 1;
-            } else {
-                c.heard = c.heard.saturating_sub(1);
-            }
-            let sound = o.audio_playing && (o.idle_ms >= self.away_ms || c.heard >= SOUND_TICKS);
-            let end = if idle && !sound && !o.fullscreen { o.now - idle_span(o.idle_ms) } else { o.now };
-            let secs = (end - c.start).num_seconds();
+            let secs = (used - c.start).num_seconds();
             if secs >= FLUSH_EVERY_SECS {
                 out.push(Segment { process: c.process.clone(), exe_path: c.exe_path.clone(), start: c.start, seconds: secs });
-                c.start = end;
-                c.heard = 0;
-                spans = c.titles.as_mut().map(|t| (c.process.clone(), t.cut(end, o.now, false)));
-                if idle && end == o.now {
-                    self.idle_counted_to = Some(end);
-                }
+                c.start = used;
+                spans = c.titles.as_mut().map(|t| (c.process.clone(), t.cut(used, o.now, false)));
             }
         }
         if let Some((process, spans)) = spans {
             self.add_titles(&process, spans);
         }
-        // An app that is not recorded: what keeps the user from being away is use of the page in it all the same.
-        if self.current.is_none() && o.sleep_watch && o.idle_ms >= self.away_ms {
-            self.idle_counted_to = Some(o.now);
-        }
-        if o.sleep_watch && o.idle_ms >= FLUSH_IDLE_MS {
-            let input = o.now - idle_span(o.idle_ms);
-            self.settled = self.idle_counted_to.map_or(input, |t| t.max(input));
-        }
+        self.settled = used;
         out
     }
 
@@ -638,17 +664,8 @@ mod tests {
     #[test]
     fn audio_keeps_session_alive_until_two_hours() {
         let mut e = Engine::new();
-        e.tick(&obs("10:00:00", Some("video")));
-        let mut o = obs("10:06:00", Some("video"));
-        o.idle_ms = 6 * 60 * 1000;
-        o.audio_playing = true;
-        // avoid suspend detection by ticking each second
-        let segs = run(&mut e, "10:00:01", 359, |ob, _| {
-            ob.foreground = Some(Observed { process: "video".into(), exe_path: "x".into(), trackable: true, title: None })
-        });
-        assert!(segs.iter().all(|s| s.process == "video"));
-        e.tick(&o);
-        assert_eq!(e.state(), State::Tracking);
+        let segs = listening(&mut e, AUDIO_AWAY_AFTER, |_| true);
+        assert_eq!((e.state(), total(&segs, "a")), (State::Tracking, 119 * 60));
     }
 
     #[test]
@@ -804,10 +821,16 @@ mod tests {
         assert_eq!(at("10:08:10", 300_000, false, |_| {}), (t("10:08:10"), Some(t("10:03:10"))), "away");
         assert_eq!(at("10:09:00", 350_000, false, |_| {}), (t("10:09:00"), Some(t("10:03:10"))));
         assert_eq!(at("10:10:00", 0, false, |_| {}), (t("10:10:00"), None));
-        // a video: idle time that was written with its sound is settled
+        // a video: the time with its sound is settled
+        for i in 0..Sound::BEGINS as u64 {
+            at(&format!("10:14:{:02}", 30 + i), 270_000 + i * 1000, true, |_| {});
+        }
         assert_eq!(at("10:16:00", 360_000, true, |_| {}), (t("10:16:00"), None));
-        assert_eq!(at("10:16:30", 390_000, true, |_| {}), (t("10:16:00"), None), "written at 10:16:00");
-        assert_eq!(at("10:16:40", 400_000, false, |_| {}), (t("10:16:40"), Some(t("10:16:00"))), "silent: away");
+        assert_eq!(at("10:16:30", 390_000, false, |_| {}), (t("10:16:00"), None), "a silent moment");
+        for i in 0..Sound::TICKS as u64 {
+            at(&format!("10:17:{i:02}"), 420_000 + i * 1000, false, |_| {});
+        }
+        assert_eq!(at("10:17:40", 460_000, false, |_| {}), (t("10:17:40"), Some(t("10:16:00"))), "silent: away");
         assert_eq!(at("10:20:00", 60_000, false, |o| o.sleep_watch = false), (t("10:20:00"), None), "nobody is ever away");
         assert_eq!(at("10:21:00", 30_000, false, |o| o.locked = true).0, t("10:21:00"));
         assert_eq!(at("10:22:00", 90_000, false, |o| o.paused = true).0, t("10:22:00"));
@@ -1181,6 +1204,101 @@ mod tests {
         let counted = total(&segs, "a");
         assert!((1140..=1200).contains(&counted), "{counted}");
         assert_eq!(e.asleep_since(), Some(t("10:00:00") + Duration::seconds(counted)), "browser time is cut at the same moment");
+    }
+
+    /// Nobody touches the PC from 10:00:00 on. `heard`: which seconds have sound.
+    fn listening(e: &mut Engine, to: i64, heard: impl Fn(i64) -> bool) -> Vec<Segment> {
+        run(e, "10:00:00", to, |o, i| {
+            app_a(o);
+            o.idle_ms = (i * 1000) as u64;
+            o.audio_playing = o.idle_ms >= SAMPLE_FROM_MS && heard(i);
+        })
+    }
+
+    /// #459: a tick that hears nothing in the middle of a song, and the pause before the next one.
+    #[test]
+    fn silent_moments_of_music_are_no_absence() {
+        let mut e = Engine::new();
+        e.set_away_ms(60_000);
+        for i in 0..1800 {
+            let mut o = obs("10:00:00", Some("a"));
+            o.now += Duration::seconds(i);
+            o.idle_ms = (i * 1000) as u64;
+            // every fourth tick is silent, and 12 s after every 4 min
+            o.audio_playing = o.idle_ms >= SAMPLE_FROM_MS && i % 4 != 0 && i % 240 >= 12;
+            e.tick(&o);
+            assert_eq!(e.state(), State::Tracking, "second {i}");
+        }
+        assert!((t("10:30:00") - e.settled()).num_seconds() <= 3);
+        // the music ends: the silence after it does not count
+        let end = e.settled();
+        let mut o = obs("10:30:00", Some("a"));
+        for i in 0..40 {
+            (o.now, o.idle_ms) = (t("10:30:00") + Duration::seconds(i), (1800 + i) as u64 * 1000);
+            e.tick(&o);
+        }
+        assert_eq!((e.state(), e.asleep_since()), (State::Away, Some(end)));
+    }
+
+    /// #459: music that comes back while nobody has touched anything counts again; a notification does not.
+    #[test]
+    fn lasting_sound_ends_an_absence() {
+        let play = |wakes: bool, heard: fn(i64) -> bool| {
+            let mut e = Engine::new();
+            e.set_away_ms(60_000);
+            e.set_sound_wakes(wakes);
+            let mut segs = listening(&mut e, 600, heard);
+            let state = e.state();
+            segs.extend(e.finish(t("10:10:00")));
+            (state, total(&segs, "a"))
+        };
+        let (state, secs) = play(true, |i| i >= 300);
+        assert_eq!(state, State::Tracking);
+        assert!((285..=300).contains(&secs), "{secs}");
+        assert_eq!(play(false, |i| i >= 300), (State::Away, 0), "1.x");
+        assert_eq!(play(true, |i| i >= 300 && i % 30 < 5), (State::Away, 0), "a chat");
+    }
+
+    /// A film goes on while the clock is set, after a sleep, and when Tai starts in the middle of it.
+    #[test]
+    fn sound_goes_on_after_a_gap() {
+        for wakes in [true, false] {
+            for (jump, silent) in [(-2, false), (-2, true), (3600, false), (3600, true)] {
+                let mut e = Engine::new();
+                e.set_sound_wakes(wakes);
+                listening(&mut e, 2400, |_| true);
+                let last = e.settled();
+                for i in 0..60 {
+                    let mut o = obs("10:40:00", Some("a"));
+                    o.now += Duration::seconds(jump + i);
+                    o.idle_ms = (2400 + i) as u64 * 1000;
+                    o.audio_playing = !(silent && i == 0);
+                    e.tick(&o);
+                    assert_eq!((e.state(), e.asleep_since()), (State::Tracking, None), "{wakes} {jump} {silent}, second {i}");
+                    assert!(e.settled() >= last.min(o.now), "{jump} {silent}, second {i}");
+                }
+            }
+            let mut e = Engine::new();
+            e.set_sound_wakes(wakes);
+            let mut o = obs("10:40:00", Some("a"));
+            (o.idle_ms, o.audio_playing) = (2_400_000, true);
+            e.tick(&o);
+            assert_eq!(e.state(), State::Tracking);
+        }
+    }
+
+    /// Two hours of sound without a touch: nobody listens any more, also not to what comes after a pause.
+    #[test]
+    fn sound_counts_for_two_hours() {
+        let mut e = Engine::new();
+        let mut segs = listening(&mut e, 4 * 3600, |i| !(8000..8100).contains(&i));
+        assert_eq!(e.state(), State::Away);
+        let secs = total(&segs, "a");
+        assert!((AUDIO_AWAY_AFTER..=AUDIO_AWAY_AFTER + 301).contains(&secs), "{secs}");
+        // somebody is there again
+        e.next_is_late();
+        segs.extend(e.tick(&obs("14:00:00", Some("a"))));
+        assert_eq!((e.state(), total(&segs, "a")), (State::Tracking, secs));
     }
 
     /// Notification sounds (3 s every half minute, 60 s in all) while silently idle add nothing.

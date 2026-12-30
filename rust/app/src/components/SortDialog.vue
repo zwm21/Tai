@@ -154,6 +154,8 @@ const moving = ref(false);
 const wrong = ref("");
 /** What to do with another key, when the key is wrong. */
 const retry = shallowRef<(() => void) | null>(null);
+/** The service that `retry` changes is one of the user's own. */
+const isOwn = ref(false);
 const asked = shallowRef<SortItem[]>([]);
 /** Those that are in their category from the start. */
 const arrived = shallowRef<Landing[]>([]);
@@ -197,6 +199,8 @@ async function askAi() {
 }
 /** The model has said which categories are missing. */
 const hasIdeas = ref(false);
+/** With these the service has to be changed first. */
+const KEY_ERRORS = ["aiKey", "aiNoKey", "aiNoModel", "aiModelName", "aiAddress", "aiForm"];
 /** Goes on with what has no answer yet. With an answer for all of them it begins again. */
 async function decide(model: AiModel) {
   if (running.value || !isOpen()) return;
@@ -222,8 +226,11 @@ async function decide(model: AiModel) {
     if (mine !== run.value || !running.value) return;
     wrong.value = errText(e);
     const { code, args } = errCode(e) ?? {};
-    // The model that writes is one of OpenAI, whatever service decides.
-    if (code === "aiKey" || code === "aiNoKey" || code === "aiNoModel") retry.value = () => openAiKey(() => void askAi(), args?.writer ? "openai" : undefined);
+    // The model that writes can be one of another service than the one that decides.
+    const at = args?.writer ? (ai.value?.writer ?? "openai") : ai.value?.provider;
+    isOwn.value = at === "custom";
+    // Of the user's own service the model is chosen there as well.
+    if (code && (KEY_ERRORS.includes(code) || (isOwn.value && code === "aiModel"))) retry.value = () => openAiKey(() => void askAi(), args?.writer && at ? [at] : undefined);
   }
   await new Promise((r) => setTimeout(r, 60)); // the last answers can come after the end
   if (mine === run.value && running.value) ended();
@@ -607,7 +614,7 @@ function onClosed() {
         <b>{{ aiTitle }}</b>
         <span v-if="aiSub" :class="{ wrong }">{{ aiSub }}</span>
       </span>
-      <Button v-if="retry" size="sm" @click="retry()">{{ tx("set.sort.ai.enter") }}</Button>
+      <Button v-if="retry" size="sm" @click="retry()">{{ tx(isOwn ? "sort.ai.go.key" : "set.sort.ai.enter") }}</Button>
       <Button v-for="v in others" :key="v" size="sm" variant="ghost" :disabled="loading" @click="show(v)">{{ tx(v === "work" ? "sort.ai.work" : "sort.ai.boxes") }}</Button>
       <Button v-if="running" size="sm" @click="stopAi">{{ tx("sort.ai.stop") }}</Button>
       <Button v-if="!running && view !== 'list'" size="sm" :disabled="moving" @click="view = 'list'">{{ tx("sort.ai.list") }}</Button>
@@ -631,7 +638,7 @@ function onClosed() {
       </Button>
     </template>
   </Dialog>
-  <AiStartDialog v-if="asking && ai" :count="left || open4ai.length" :ai="ai" :rest="restName" @go="decide" @key="openAiKey(() => void askAi(), 'openai')" @close="asking = false" />
+  <AiStartDialog v-if="asking && ai" :count="left || open4ai.length" :ai="ai" :rest="restName" @go="decide" @key="openAiKey(() => void askAi(), ['openai', 'custom'])" @close="asking = false" />
 </template>
 
 <style scoped>

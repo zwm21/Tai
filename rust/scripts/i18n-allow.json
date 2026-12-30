@@ -1,4 +1,7 @@
 {
+  "app/src/components/AiKeyDialog.vue": {
+    "https://api.deepseek.com/v1": "an address"
+  },
   "app/src/components/TopBar.vue": {
     "Tai": "the app's name"
   },
@@ -43,6 +46,12 @@
   },
   "app/src/simple/ui/Empty.vue": {
     "Tai": "the app's name"
+  },
+  "crates/tai-core/src/chat.rs": {
+    "无可用渠道": "an error text of one-api"
+  },
+  "crates/tai-core/src/chat_tests.rs": {
+    "{\"error\":{\"message\":\"当前分组 default 下对于模型 x 无可用渠道\"}}": "an error text of one-api"
   },
   "crates/tai-core/src/config.rs": {
     "新的关联": "the 1.x default of a stored name"

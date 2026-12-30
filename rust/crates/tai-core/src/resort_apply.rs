@@ -19,7 +19,7 @@ use crate::rules::{clean_folder, new_category, path_key, RuleKind};
 use crate::sort_log::{self, BatchKind, ItemKind, Put, KINDS};
 use crate::sorter::{free_color, looks, same, Choice, Goal, Look, BOTH};
 
-const BEFORE_RESORT: &str = "data-before-resort-";
+pub(crate) const BEFORE_RESORT: &str = "data-before-resort-";
 
 /// What a run did.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]

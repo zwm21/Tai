@@ -94,6 +94,38 @@ pub fn watch(app: &AppHandle) {
 #[cfg(not(windows))]
 pub fn watch(_: &AppHandle) {}
 
+/// Empty the cache of WebView2: it fills again with what the page needs, and what the page has stored stays. Not on the
+/// main thread.
+#[cfg(windows)]
+pub fn clear_cache(app: &AppHandle) {
+    use webview2_com::ClearBrowsingDataCompletedHandler;
+    use webview2_com::Microsoft::Web::WebView2::Win32::{ICoreWebView2Profile2, ICoreWebView2_13, COREWEBVIEW2_BROWSING_DATA_KINDS_DISK_CACHE};
+    use windows_core::Interface;
+    let Some(w) = app.get_webview_window("main") else { return };
+    let (tx, rx) = std::sync::mpsc::channel();
+    let r = w.with_webview(move |page| {
+        let end = tx.clone();
+        let done = ClearBrowsingDataCompletedHandler::create(Box::new(move |r| {
+            let _ = end.send(r);
+            Ok(())
+        }));
+        let r = unsafe {
+            let profile = page.controller().CoreWebView2().and_then(|c| c.cast::<ICoreWebView2_13>()?.Profile()?.cast::<ICoreWebView2Profile2>());
+            profile.and_then(|p| p.ClearBrowsingData(COREWEBVIEW2_BROWSING_DATA_KINDS_DISK_CACHE, &done))
+        };
+        if r.is_err() {
+            let _ = tx.send(r);
+        }
+    });
+    match r.map(|()| rx.recv_timeout(Duration::from_secs(20))) {
+        Ok(Ok(Ok(()))) => {}
+        r => log::warn!("cache of WebView2 not emptied: {r:?}"),
+    }
+}
+
+#[cfg(not(windows))]
+pub fn clear_cache(_: &AppHandle) {}
+
 /// WebView2 is gone, and with it the page. The window goes too: it could only stay white, and every message to its page
 /// would fail. An open one comes back at once, a hidden one when it is opened. Not on the main thread.
 fn lost(app: &AppHandle) {

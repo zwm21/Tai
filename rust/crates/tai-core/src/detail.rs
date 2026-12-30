@@ -751,6 +751,14 @@ pub(crate) fn page_sites(db: &Db, c: &Connection, site_id: i64) -> Result<Vec<i6
     Ok(ids)
 }
 
+/// A main domain (`example.com`, `www.example.com`) with its sub-domains, like on its page; a sub-domain always alone, also
+/// when it stands for its group because the main domain has no time.
+pub(crate) fn main_sites(db: &Db, c: &Connection, site_id: i64) -> Result<Vec<i64>> {
+    let g = site_groups_cached(db, c)?;
+    let is_main = g.domains.get(&site_id).is_some_and(|d| main_domain(d) == d.strip_prefix("www.").unwrap_or(d));
+    Ok(g.members.get(&site_id).filter(|_| is_main).cloned().unwrap_or_else(|| vec![site_id]))
+}
+
 fn site_groups(c: &Connection) -> Result<Groups> {
     // `WebSiteModels.Duration` is kept by the writer (= the site's log sum; it only picks the group representative).
     let mut s = c.prepare("SELECT ID, Domain, Duration FROM WebSiteModels")?;
@@ -1703,14 +1711,10 @@ impl Db {
         })
     }
 
-    /// One site's seconds on one day: a main domain (`example.com`, `www.example.com`) with its sub-domains, like on its
-    /// detail page; a sub-domain always alone, also when it stands for its group because the main domain has no time.
-    /// Each clock hour at most one hour.
+    /// One site's seconds on one day, see [`main_sites`]. Each clock hour at most one hour.
     pub fn site_day_seconds(&self, site_id: i64, day: NaiveDate) -> Result<i64> {
         let c = self.conn();
-        let g = site_groups_cached(self, &c)?;
-        let is_main = g.domains.get(&site_id).is_some_and(|d| main_domain(d) == d.strip_prefix("www.").unwrap_or(d));
-        let ids = g.members.get(&site_id).filter(|_| is_main).cloned().unwrap_or_else(|| vec![site_id]);
+        let ids = main_sites(self, &c, site_id)?;
         let v = c.query_row(
             &format!(
                 "SELECT COALESCE(SUM(h),0) FROM (SELECT MIN(SUM(COALESCE(Duration,0)), {HOUR_CAP}) h FROM WebBrowseLogModels

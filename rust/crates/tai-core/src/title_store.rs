@@ -356,6 +356,15 @@ impl Db {
 
     /// The windows of an app, those of the period first.
     pub fn app_windows(&self, app_id: i64, start: NaiveDate, end: NaiveDate) -> Result<AppWindows> {
+        let mut w = self.all_windows(app_id, start, end)?;
+        for list in [&mut w.rows, &mut w.older] {
+            list.truncate(MAX_WINDOWS);
+        }
+        Ok(w)
+    }
+
+    /// [`Db::app_windows`] with every one of them in the lists.
+    pub(crate) fn all_windows(&self, app_id: i64, start: NaiveDate, end: NaiveDate) -> Result<AppWindows> {
         let (lo, hi) = hour_slots(start, end);
         let c = self.conn();
         let titles: Vec<(u32, String, i64)> = c
@@ -417,7 +426,6 @@ impl Db {
         (out.count, out.older_count) = (out.rows.len(), out.older.len());
         for list in [&mut out.rows, &mut out.older] {
             list.sort_by(|a, b| b.secs.cmp(&a.secs).then_with(|| b.last.cmp(&a.last)).then_with(|| a.name.cmp(&b.name)));
-            list.truncate(MAX_WINDOWS);
         }
         Ok(out)
     }

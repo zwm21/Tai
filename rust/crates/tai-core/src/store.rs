@@ -568,7 +568,8 @@ impl Db {
             .collect())
     }
 
-    fn daily_map(&self, start: NaiveDate, end: NaiveDate, app_id: Option<i64>) -> Result<HashMap<String, i64>> {
+    /// Seconds of the days with time, by [`date_start`].
+    pub(crate) fn daily_map(&self, start: NaiveDate, end: NaiveDate, app_id: Option<i64>) -> Result<HashMap<String, i64>> {
         let c = self.conn();
         let mut map = HashMap::new();
         let mut push = |t: String, v: i64| {

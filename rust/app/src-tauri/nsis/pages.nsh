@@ -610,6 +610,23 @@ Function ${un}FindUsers
   System::Store L
 FunctionEnd
 
+; $0 is 1 when Tai itself runs: it has the mutex of the single-instance plugin. Its other processes answer AI tools.
+Function ${un}TaiIsOn
+  Push $1
+  ; SYNCHRONIZE
+  System::Call 'kernel32::OpenMutexW(i 0x100000, i 0, w "${BUNDLEID}-sim") p .r0 ?e'
+  Pop $1
+  ${If} $0 P<> 0
+    System::Call 'kernel32::CloseHandle(p r0)'
+    StrCpy $0 1
+  ${ElseIf} $1 = 5 ; access denied: a Tai with more rights
+    StrCpy $0 1
+  ${Else}
+    StrCpy $0 0
+  ${EndIf}
+  Pop $1
+FunctionEnd
+
 ; Wait up to $0 tenths of a second until the exe can be written; $0 is 1 when it can.
 Function ${un}WaitFree
   Push $1
@@ -680,7 +697,8 @@ Function ${un}CloseTai
   SetFileAttributes "$INSTDIR\${EXE}" NORMAL
   Call ${un}FindUsers
   ${If} $TaiRuns > 0
-    StrCpy $WasRunning 1
+    Call ${un}TaiIsOn
+    StrCpy $WasRunning $0
     SetDetailsPrint textonly
     DetailPrint "$(ui_closing)"
     SetDetailsPrint none
@@ -709,8 +727,8 @@ Function ${un}StartInTray
   Pop $0
 FunctionEnd
 
-; After a failure: start the Tai that was closed for this. Never while one runs from here, as it could be one that
-; may not be closed; two would record into the same database.
+; After a failure: start the Tai that was closed for this. Never while one runs, as it could be one that may not be
+; closed; two would record into the same database.
 Function ${un}StartTaiAgain
   ${IfNot} ${FileExists} "$INSTDIR\${EXE}"
     Return
@@ -721,15 +739,15 @@ Function ${un}StartTaiAgain
     StrCpy $1 5
     ${IfThen} $FromTai = 1 ${|} StrCpy $1 50 ${|}
     ${Do}
-      Call ${un}FindUsers
-      ${If} $TaiRuns <= 0
+      Call ${un}TaiIsOn
+      ${If} $0 = 0
       ${OrIf} $1 <= 0
         ${ExitDo}
       ${EndIf}
       IntOp $1 $1 - 1
       Sleep 100
     ${Loop}
-    ${If} $TaiRuns = 0
+    ${If} $0 = 0
       Call ${un}StartInTray
     ${EndIf}
   ${EndIf}
@@ -971,8 +989,13 @@ Function PageStart
     !insertmacro Button $BtnMain 40 336 380 "$(ui_cancel)" OnClose
   ${Else}
     Call FindUsers
-    StrCpy $0 "$(ui_kept)"
-    ${IfThen} $TaiRuns > 0 ${|} StrCpy $0 "$(ui_keptClosed)" ${|}
+    Call TaiIsOn
+    ${If} $0 = 1
+    ${AndIf} $TaiRuns > 0
+      StrCpy $0 "$(ui_keptClosed)"
+    ${Else}
+      StrCpy $0 "$(ui_kept)"
+    ${EndIf}
     ${If} $Mode == "same"
       StrCpy $WantDesktop 1
       !insertmacro Heading "$(ui_sameTitle)" "$0"

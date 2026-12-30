@@ -764,7 +764,7 @@ fn own_stretch(db: &Db, force: bool) {
     }
 }
 
-const BEFORE_IMPORT: &str = "data-before-import-";
+pub(crate) const BEFORE_IMPORT: &str = "data-before-import-";
 /// Backups made before an import that stay.
 pub const KEEP_BEFORE_IMPORT: usize = 3;
 
@@ -860,6 +860,7 @@ pub fn merged_config(src_dir: &Path, current: &Config) -> Option<Config> {
             ..current.behavior.clone()
         },
         reminders: current.reminders.clone(),
+        mcp: current.mcp.clone(),
         backup: current.backup.clone(),
         live: current.live.clone(),
         sorting: current.sorting.clone(),

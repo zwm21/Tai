@@ -35,11 +35,11 @@ fn service(provider: Provider, url: String) -> Service {
     Service::at(provider, url, vec![None], "sk-test-0123456789".into(), Duration::from_millis(10), Duration::from_secs(20))
 }
 
-fn app(id: i64, name: &str) -> Asked {
+pub(crate) fn app(id: i64, name: &str) -> Asked {
     Asked { id, name: name.into(), description: format!("{name} tool"), company: "ACME".into(), file: r"C:\Users\somebody\x.exe".into(), ..Default::default() }
 }
 
-fn site(id: i64, name: &str) -> Asked {
+pub(crate) fn site(id: i64, name: &str) -> Asked {
     Asked { kind: ItemKind::Site, id, name: name.into(), ..Default::default() }
 }
 
@@ -47,7 +47,7 @@ fn place(key: &str, category: i64, name: &str, about: &str) -> Place {
     Place { goal: Goal { key: key.into(), category }, name: name.into(), about: about.into() }
 }
 
-fn questions(items: Vec<Asked>) -> Questions {
+pub(crate) fn questions(items: Vec<Asked>) -> Questions {
     let apps = vec![place("dev", 0, "Development", "Development & data: Coding tools"), place("game", 0, "Games", "Games"), place("", 7, "Games", "")];
     Questions { items, apps, sites: vec![place("media", 0, "Video", "Video")], ..Default::default() }
 }
@@ -71,7 +71,7 @@ fn name(d: &str) -> Name {
     }
 }
 
-fn all(s: &Service, q: &Questions) -> (Result<(), AiError>, Vec<Decided>) {
+pub(crate) fn all(s: &Service, q: &Questions) -> (Result<(), AiError>, Vec<Decided>) {
     let got = Mutex::new(Vec::new());
     let r = ask_all(s, q, &AtomicBool::new(false), &name, &no_file, CHUNK, &|v| got.lock().extend(v));
     let mut v = got.into_inner();

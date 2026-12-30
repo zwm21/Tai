@@ -528,6 +528,32 @@ pub fn processes_named(exe_name: &str) -> Vec<(u32, String)> {
     pids.into_iter().filter_map(|pid| process_path(pid).map(|p| (pid, p))).collect()
 }
 
+/// End the other processes of this program, which answer AI tools (`mcp.rs`): it is about to be replaced. The AI tool starts
+/// them again.
+pub fn end_others() {
+    use windows::Win32::System::Threading::{TerminateProcess, WaitForSingleObject, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE};
+    let own = std::process::id();
+    // Not `current_exe`: with Scoop that is a path over a link, which leads to the folder of the version.
+    let Some(path) = process_path(own) else { return };
+    let name = path.rsplit('\\').next().unwrap_or_default();
+    for (pid, _) in processes_named(name).into_iter().filter(|(pid, p)| *pid != own && p.eq_ignore_ascii_case(&path)) {
+        let ended = unsafe {
+            OpenProcess(PROCESS_TERMINATE | PROCESS_SYNCHRONIZE, false, pid).and_then(|h| {
+                let r = TerminateProcess(h, 0);
+                if r.is_ok() {
+                    WaitForSingleObject(h, 2000);
+                }
+                let _ = CloseHandle(h);
+                r
+            })
+        };
+        match ended {
+            Ok(()) => log::info!("ended process {pid} of this program"),
+            Err(e) => log::warn!("ending process {pid} of this program: {e}"),
+        }
+    }
+}
+
 /// UI language of Windows for this user, as a language id (0x0804 = Chinese, simplified).
 pub fn ui_langid() -> u16 {
     unsafe { windows::Win32::Globalization::GetUserDefaultUILanguage() }
@@ -627,45 +653,43 @@ pub fn is_session_locked() -> bool {
 }
 
 /// Audio output peak meter for "is something playing" checks (video, music).
+#[derive(Default)]
 pub struct AudioMeter {
-    meter: Option<windows::Win32::Media::Audio::Endpoints::IAudioMeterInformation>,
+    devices: Option<windows::Win32::Media::Audio::IMMDeviceEnumerator>,
+    /// Id of the default device, and its meter.
+    meter: Option<(String, windows::Win32::Media::Audio::Endpoints::IAudioMeterInformation)>,
 }
 
 impl AudioMeter {
-    /// Must be created on a thread that called [`com_init`].
+    /// Must be used on a thread that called [`com_init`].
     pub fn new() -> Self {
-        Self { meter: Self::open().ok() }
+        Self::default()
     }
 
-    fn open() -> windows::core::Result<windows::Win32::Media::Audio::Endpoints::IAudioMeterInformation> {
-        use windows::Win32::Media::Audio::{eConsole, eRender, IMMDeviceEnumerator, MMDeviceEnumerator};
-        use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_ALL};
+    /// The meter of a device that is not the default one any more keeps working and tells of silence (#459): so it is
+    /// looked up every time.
+    fn peak(&mut self) -> windows::core::Result<f32> {
+        use windows::Win32::Media::Audio::{eConsole, eRender, MMDeviceEnumerator};
+        use windows::Win32::System::Com::{CoCreateInstance, CoTaskMemFree, CLSCTX_ALL};
         unsafe {
-            let en: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
-            let dev = en.GetDefaultAudioEndpoint(eRender, eConsole)?;
-            dev.Activate(CLSCTX_ALL, None)
+            if self.devices.is_none() {
+                self.devices = Some(CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?);
+            }
+            let Some(devices) = &self.devices else { return Ok(0.0) };
+            let device = devices.GetDefaultAudioEndpoint(eRender, eConsole)?;
+            let raw = device.GetId()?;
+            let id = raw.to_string().unwrap_or_default();
+            CoTaskMemFree(Some(raw.0 as *const c_void));
+            if self.meter.as_ref().is_none_or(|m| m.0 != id) {
+                self.meter = Some((id, device.Activate(CLSCTX_ALL, None)?));
+            }
+            self.meter.as_ref().map_or(Ok(0.0), |m| m.1.GetPeakValue())
         }
     }
 
     pub fn is_playing(&mut self) -> bool {
-        if self.meter.is_none() {
-            self.meter = Self::open().ok();
-        }
-        let Some(m) = &self.meter else { return false };
-        match unsafe { m.GetPeakValue() } {
-            Ok(v) => v > 0.0001,
-            Err(_) => {
-                // Default device changed or went away; reopen next time.
-                self.meter = None;
-                false
-            }
-        }
-    }
-}
-
-impl Default for AudioMeter {
-    fn default() -> Self {
-        Self::new()
+        // No device, or the audio service ended: again from the start next time.
+        self.peak().inspect_err(|_| *self = Self::default()).unwrap_or(0.0) > 0.0001
     }
 }
 
@@ -764,6 +788,43 @@ pub fn free_bytes(dir: &Path) -> Option<u64> {
     let mut free = 0u64;
     unsafe { GetDiskFreeSpaceExW(PCWSTR(w.as_ptr()), Some(&mut free), None, None) }.ok()?;
     Some(free)
+}
+
+/// The files right in `dir`, with the number the disk has for each: two names of one file have the same.
+pub(crate) fn list_files(dir: &Path) -> std::io::Result<Vec<crate::storage::DirFile>> {
+    use std::os::windows::{fs::OpenOptionsExt, io::AsRawHandle};
+    use windows::Win32::Foundation::ERROR_NO_MORE_FILES;
+    use windows::Win32::Storage::FileSystem::{
+        FileIdBothDirectoryInfo, GetFileInformationByHandleEx, FILE_ATTRIBUTE_DIRECTORY, FILE_FLAG_BACKUP_SEMANTICS, FILE_ID_BOTH_DIR_INFO, FILE_LIST_DIRECTORY,
+    };
+    let folder = std::fs::OpenOptions::new().access_mode(FILE_LIST_DIRECTORY.0).custom_flags(FILE_FLAG_BACKUP_SEMANTICS.0).open(dir)?;
+    // u64: every entry begins at a multiple of 8 bytes.
+    let mut buf = vec![0u64; 8 * 1024];
+    let mut out = Vec::new();
+    loop {
+        // SAFETY: the handle is open, and the size is the one of the buffer.
+        let r = unsafe { GetFileInformationByHandleEx(HANDLE(folder.as_raw_handle()), FileIdBothDirectoryInfo, buf.as_mut_ptr().cast(), (buf.len() * 8) as u32) };
+        if let Err(e) = r {
+            return if e.code() == ERROR_NO_MORE_FILES.to_hresult() { Ok(out) } else { Err(std::io::Error::other(e)) };
+        }
+        let mut at = 0;
+        loop {
+            // SAFETY: Windows has filled the buffer with entries, each with the distance to the next one and the length of
+            // its name. Only fields are read: the last entry can be shorter than the type.
+            let (next, attributes, bytes, id, name) = unsafe {
+                let e = buf.as_ptr().cast::<u8>().add(at).cast::<FILE_ID_BOTH_DIR_INFO>();
+                let name = std::slice::from_raw_parts(std::ptr::addr_of!((*e).FileName).cast::<u16>(), (*e).FileNameLength as usize / 2);
+                ((*e).NextEntryOffset, (*e).FileAttributes, (*e).EndOfFile, (*e).FileId, <std::ffi::OsString as std::os::windows::ffi::OsStringExt>::from_wide(name))
+            };
+            if attributes & FILE_ATTRIBUTE_DIRECTORY.0 == 0 {
+                out.push(crate::storage::DirFile { path: dir.join(&name), name: name.to_string_lossy().into_owned(), bytes: bytes as u64, id: id as u64 });
+            }
+            if next == 0 {
+                break;
+            }
+            at += next as usize;
+        }
+    }
 }
 
 /// Rename a file on the same drive, also a running program; `to` must not exist. Back only when the disk has it, so a

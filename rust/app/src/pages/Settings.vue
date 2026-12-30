@@ -46,6 +46,8 @@ import BackgroundApps from "../components/settings/BackgroundApps.vue";
 import ReminderRules from "../components/settings/ReminderRules.vue";
 import RuleStats from "../components/settings/RuleStats.vue";
 import SortSection from "../components/settings/SortSection.vue";
+import StorageRow from "../components/settings/StorageRow.vue";
+import McpRow from "../components/settings/McpRow.vue";
 import UsageHistory from "../components/settings/UsageHistory.vue";
 import RangeBars from "../components/settings/RangeBars.vue";
 import CardTrend from "../components/settings/CardTrend.vue";
@@ -1146,6 +1148,7 @@ const saveText = computed(() => t(saving.value ? "set.saving" : savedFlash.value
               :ranges="ranges"
             />
           </template>
+          <StorageRow />
           <SettingRow icon="download" :label="t('set.export')" :keywords="t('set.export.kw')">
             <template #description>
               <span class="tnum">{{ exportNote }}</span>
@@ -1229,6 +1232,7 @@ const saveText = computed(() => t(saving.value ? "set.saving" : savedFlash.value
               <Button size="sm" :loading="catBusy === 'in'" :disabled="!!catBusy" @click="importCats">{{ t("common.import") }}</Button>
             </template>
           </SettingRow>
+          <McpRow v-model="cfg.Mcp.IsEnabled" />
           <SettingRow icon="folder" :label="t('set.dir')" :keywords="`${t('set.dir.kw')} ${info?.dataDir ?? ''}`">
             <template #description>
               <span class="mono path ellipsis" :title="info?.dataDir">{{ info?.dataDir ?? "…" }}</span>

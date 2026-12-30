@@ -3,7 +3,7 @@ resolver = "2"
 members = ["crates/tai-core", "app/src-tauri"]
 
 [workspace.package]
-version = "2.10.0"
+version = "2.12.0"
 edition = "2021"
 license = "MIT"
 rust-version = "1.85"
@@ -23,6 +23,7 @@ tungstenite = "0.27"
 ureq = "3"
 sha2 = "0.11"
 png = "0.17"
+image = { version = "0.25", default-features = false, features = ["bmp", "gif", "ico", "jpeg", "png", "webp"] }
 tempfile = "3"
 
 [workspace.dependencies.windows]
@@ -72,3 +73,15 @@ opt-level = "s"
 opt-level = 3
 [profile.dev.package.tai-core]
 opt-level = 1
+[profile.dev.package.image]
+opt-level = 3
+[profile.dev.package.png]
+opt-level = 3
+[profile.dev.package.miniz_oxide]
+opt-level = 3
+[profile.dev.package.fdeflate]
+opt-level = 3
+[profile.dev.package.zune-jpeg]
+opt-level = 3
+[profile.dev.package.sha2]
+opt-level = 3

@@ -4,6 +4,7 @@ use std::collections::HashSet;
 
 use super::*;
 use crate::decide::tests::server;
+use crate::decide::Provider;
 use crate::sort_log::ItemKind;
 use crate::sorter::{Goal, Place};
 
@@ -161,7 +162,7 @@ fn the_chosen_model_is_asked() {
     let units = [Unit { lead: &q.items[0], all: vec![0] }];
     let of = |b: Value| (b["model"].as_str().unwrap().to_string(), b["reasoning"]["effort"].as_str().unwrap().to_string());
     assert_eq!(of(describe_body(&model.id, &units)), ("gpt-6.3-astra".into(), "low".into()));
-    assert_eq!(of(think_body(&model, &q, &[])), ("gpt-6.3-astra".into(), "high".into()));
+    assert_eq!(of(think_body(&model, &q, &[], SEEN)), ("gpt-6.3-astra".into(), "high".into()));
 }
 
 #[test]

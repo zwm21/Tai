@@ -433,7 +433,7 @@ mod tests {
                 foreground: Some(Observed { process: "chrome".into(), exe_path: "x".into(), trackable: !self.ignored, title: None }),
                 idle_ms,
                 locked: false,
-                audio_playing: self.sound && idle_ms >= 60_000,
+                audio_playing: self.sound && idle_ms >= crate::session::SAMPLE_FROM_MS,
                 sleep_watch: true,
                 paused: false,
                 fullscreen: false,

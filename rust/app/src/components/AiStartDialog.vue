@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // The question before 让 AI 判断 (SortDialog.vue): which model says what the name does not tell and thinks of new categories,
-// what is sent. Both need a key of OpenAI; without one it can be entered here.
+// what is sent. Both need a service that writes: OpenAI, or one of the user's own with its one model; without one it can be
+// entered here.
 import { computed, ref } from "vue";
 import { t, tn } from "../i18n";
 import type { AiModel, AiStatus } from "../lib/api";
@@ -10,7 +11,8 @@ const props = defineProps<{ /** How many are asked. */ count: number; ai: AiStat
 const emit = defineEmits<{ go: [model: AiModel]; key: []; close: [] }>();
 
 const model = ref<AiModel>({ ...props.ai.model });
-const writes = computed(() => props.ai.keys.openai !== undefined);
+const writes = computed(() => props.ai.writer !== null);
+const own = computed(() => (props.ai.writer === "custom" ? props.ai.own : null));
 const dollars = (n: number) => (n < 1 ? n.toFixed(2) : String(n));
 const offers = computed<SelectOption<string>[]>(() =>
   props.ai.offers.map((o) => ({ value: o.id, label: o.name, description: t("sort.ai.go.price", { a: dollars(o.input), b: dollars(o.output) }) })),
@@ -33,12 +35,15 @@ function onClosed() {
   <Dialog v-model:open="open" :title="t('sort.ai')" :description="writes ? t('sort.ai.go.lead', { cat: rest }) : t('sort.ai.go.lead.pages')" :width="460" @close="onClosed">
     <div v-if="writes" class="opts">
       <span class="ol">{{ t("sort.ai.go.model") }}</span>
-      <Select v-model="model.id" :options="offers" size="sm" :width="150" />
-      <span class="ol two">{{ t("sort.ai.go.effort") }}</span>
-      <Segmented v-model="model.effort" :options="efforts" size="sm" />
+      <span v-if="own" class="truncate" :title="own.url">{{ own.model }}</span>
+      <template v-else>
+        <Select v-model="model.id" :options="offers" size="sm" :width="150" />
+        <span class="ol two">{{ t("sort.ai.go.effort") }}</span>
+        <Segmented v-model="model.effort" :options="efforts" size="sm" />
+      </template>
     </div>
     <ul class="notes">
-      <li v-if="writes">{{ tn("sort.ai.go.cost", count) }}</li>
+      <li v-if="writes">{{ tn(own ? "sort.ai.go.cost.own" : "sort.ai.go.cost", count) }}</li>
       <li v-if="writes">{{ t("sort.ai.go.sent") }}</li>
       <li v-else>{{ t("sort.ai.go.without", { cat: rest }) }}</li>
     </ul>

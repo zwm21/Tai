@@ -215,6 +215,13 @@ pub fn app_info(app: AppHandle, st: State<AppState>, retry: Option<bool>) -> App
     }
 }
 
+/// What to enter in an AI tool so that it can ask Tai.
+#[tauri::command]
+pub fn mcp_setup(st: State<AppState>) -> R<tai_core::mcp::Setup> {
+    let exe = std::env::current_exe().map_err(e("mcp_setup"))?;
+    Ok(tai_core::mcp::setup(&exe, crate::is_sandbox().then_some(st.shared.data_dir.as_path())))
+}
+
 // ------------------------------------------------------------------ apps
 
 #[tauri::command]

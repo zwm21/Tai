@@ -537,7 +537,7 @@ fn download_favicon(icon_url: &str, page_url: &str, dir: &std::path::Path) -> Re
         Some(host) if !is_inside(&host, &ways) => from_duckduckgo(DUCKDUCKGO, &host, dir, &ways),
         _ => Err(site.why),
     })?;
-    std::fs::write(&file, bytes).map_err(|e| format!("write: {e}"))?;
+    crate::icon_files::save(&file, &bytes).map_err(|e| format!("write: {e}"))?;
     Ok(rel)
 }
 

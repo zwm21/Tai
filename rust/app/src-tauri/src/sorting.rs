@@ -267,6 +267,33 @@ pub fn ai_save_key(st: State<AppState>, provider: Provider, key: String, switch:
     Ok(decide::status(&st.shared.data_dir))
 }
 
+/// The user's own service (`chat.rs`): tried with one small question, and kept when it works. `key`: "" = the one that is kept for
+/// this address, or none.
+#[tauri::command]
+pub async fn ai_save_own(app: AppHandle, url: String, model: String, key: String, switch: bool) -> R<AiStatus> {
+    const CMD: &str = "ai_save_own";
+    // It can load the model first.
+    let work = move || {
+        let root = &app.state::<AppState>().shared.data_dir;
+        let key = decide::own_key(root, &url, &key).map_err(ai_err(CMD))?;
+        let own = decide::check_own(&url, &model, &key).map_err(ai_err(CMD))?;
+        decide::save_own(root, own, &key, switch).map_err(ipc_err(CMD))?;
+        Ok(decide::status(root))
+    };
+    tauri::async_runtime::spawn_blocking(work).await.map_err(ipc_err(CMD))?
+}
+
+/// The models of the service at this address.
+#[tauri::command]
+pub async fn ai_own_models(app: AppHandle, url: String, key: String) -> R<Vec<String>> {
+    const CMD: &str = "ai_own_models";
+    let work = move || {
+        let key = decide::own_key(&app.state::<AppState>().shared.data_dir, &url, &key).map_err(ai_err(CMD))?;
+        decide::own_models(&url, &key).map_err(ai_err(CMD))
+    };
+    tauri::async_runtime::spawn_blocking(work).await.map_err(ipc_err(CMD))?
+}
+
 #[tauri::command(async)]
 pub fn ai_remove_key(st: State<AppState>, provider: Provider) -> R<AiStatus> {
     decide::remove_key(&st.shared.data_dir, provider).map_err(ipc_err("ai_remove_key"))?;
@@ -313,8 +340,9 @@ fn sort_now(app: &AppHandle, run: u32, choice: &Choice, answered: &[(ItemKind, i
     RUN.lock().take_if(|r| r.0 == run);
     done.map_err(|Wrong { error, writer }| {
         let status = if let AiError::Failed(status) = error { status } else { 0 };
-        // There is no choice of a model for the decisions.
-        let code = if error == AiError::Model && !writer { "aiNoModel" } else { error.code() };
+        // There is no choice of a model for the decisions, but of the user's own service.
+        let fixed = !writer && decide::status(&st.shared.data_dir).provider != Provider::Custom;
+        let code = if error == AiError::Model && fixed { "aiNoModel" } else { error.code() };
         coded(CMD, code, json!({ "status": status, "writer": writer }))
     })
 }
