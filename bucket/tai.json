@@ -1,6 +1,6 @@
 {
-    "version": "2.12.0",
-    "description": "Tracks how long you use apps and websites on Windows. Data is stored on your PC.",
+    "version": "2.13.0",
+    "description": "Tracks how long you use apps and websites. Data is stored on your computer.",
     "homepage": "https://github.com/woijfwefw/Tai",
     "license": "MIT",
     "suggest": {
@@ -8,8 +8,12 @@
     },
     "architecture": {
         "64bit": {
-            "url": "https://github.com/woijfwefw/Tai/releases/download/v2.12.0/Tai_2.12.0_x64_portable.zip",
-            "hash": "57112388907d4c4465650fd470d76c3c4ceb71fd9b21e7d8f73217d2c4b4153d"
+            "url": "https://github.com/woijfwefw/Tai/releases/download/v2.13.0/Tai_2.13.0_x64_portable.zip",
+            "hash": "91ead36cc89afc968b7f67e3c6d6d7f2ab5e48707849ca6a922b649871de6384"
+        },
+        "arm64": {
+            "url": "https://github.com/woijfwefw/Tai/releases/download/v2.13.0/Tai_arm64_2.13.0_portable.zip",
+            "hash": "3f594b40974df9b23658c71198ba3c37a06b9234086daee657b6d9491df05ffa"
         }
     },
     "extract_dir": "Tai",
@@ -36,6 +40,9 @@
         "architecture": {
             "64bit": {
                 "url": "https://github.com/woijfwefw/Tai/releases/download/v$version/Tai_$version_x64_portable.zip"
+            },
+            "arm64": {
+                "url": "https://github.com/woijfwefw/Tai/releases/download/v$version/Tai_arm64_${version}_portable.zip"
             }
         },
         "hash": {

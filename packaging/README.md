@@ -3,7 +3,7 @@
 | 渠道 | 文件 | 状态 |
 | --- | --- | --- |
 | Scoop | [`bucket/tai.json`](../bucket/tai.json) | 本仓库就是 bucket，合并到 master 后生效 |
-| winget | [`winget/woijfwefw.Tai`](winget/woijfwefw.Tai) | 2.12.0 已提交到 [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs/pull/514991)，等审核合并 |
+| winget | [`winget/woijfwefw.Tai`](winget/woijfwefw.Tai) | 已提交到 [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs/pull/514991)，等审核合并（本地清单已更新至 2.13.0） |
 | 浏览器扩展商店 | [`browser-stores`](browser-stores/README.md) | [Chrome 应用商店](https://chromewebstore.google.com/detail/tai-web-time/lojcjfcbehkdeflbmjjannobpongigdn) 已上架，Edge 也从这里安装；Edge 和 Firefox 自己的商店暂时不上架 |
 
 Scoop 和 winget 都要等 Release 正式发布（不是草稿）以后再更新，否则下载地址打不开。
@@ -28,13 +28,13 @@ Scoop 和 winget 都要等 Release 正式发布（不是草稿）以后再更新
 2. 检查清单：
 
    ```powershell
-   winget validate --manifest packaging\winget\woijfwefw.Tai\2.12.0
+   winget validate --manifest packaging\winget\woijfwefw.Tai\2.13.0
    ```
 
 3. 提交，按提示在浏览器里登录 GitHub：
 
    ```powershell
-   wingetcreate submit --prtitle "New package: woijfwefw.Tai version 2.12.0" packaging\winget\woijfwefw.Tai\2.12.0
+   wingetcreate submit --prtitle "New package: woijfwefw.Tai version 2.13.0" packaging\winget\woijfwefw.Tai\2.13.0
    ```
 
    也可以用 token：在 GitHub 建一个 classic token，只勾 `public_repo`（不支持 fine-grained token），放进环境变量 `WINGET_CREATE_GITHUB_TOKEN`。不要写在命令行里，也不要提交到仓库。

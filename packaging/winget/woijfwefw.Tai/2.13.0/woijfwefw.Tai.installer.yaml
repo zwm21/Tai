@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.28.0.schema.json
 
 PackageIdentifier: woijfwefw.Tai
-PackageVersion: 2.12.0
+PackageVersion: 2.13.0
 Platform:
 - Windows.Desktop
 MinimumOSVersion: 10.0.0.0
@@ -16,7 +16,7 @@ InstallerSwitches:
   SilentWithProgress: /S
 UpgradeBehavior: install
 ProductCode: Tai
-ReleaseDate: 2026-12-29
+ReleaseDate: 2026-12-31
 # The installer registers "github" as publisher (Tauri takes it from the app identifier io.github.woijfwefw.tai).
 AppsAndFeaturesEntries:
 - DisplayName: Tai
@@ -24,7 +24,10 @@ AppsAndFeaturesEntries:
   ProductCode: Tai
 Installers:
 - Architecture: x64
-  InstallerUrl: https://github.com/woijfwefw/Tai/releases/download/v2.12.0/Tai_2.12.0_x64-setup.exe
-  InstallerSha256: 7F5536021B4C8548BFB933F6B423574E1B4113BD082D012097E8F5C9E772F5C5
+  InstallerUrl: https://github.com/woijfwefw/Tai/releases/download/v2.13.0/Tai_2.13.0_x64-setup.exe
+  InstallerSha256: DF8A4DCF6E5E3374C13EF725A121B1D581C09EE5CA000B61A1C2DE317ED1C1AA
+- Architecture: arm64
+  InstallerUrl: https://github.com/woijfwefw/Tai/releases/download/v2.13.0/Tai_arm64_2.13.0-setup.exe
+  InstallerSha256: 9583DE499EDB3061610114411D25B724E7AA69A806D7D194718C8358F1E76055
 ManifestType: installer
 ManifestVersion: 1.28.0
