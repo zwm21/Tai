@@ -58,12 +58,11 @@ fn abort_on_main_panic() {
 
 /// Have Windows start Tai again (in the tray) after a crash. Never for a sandbox: it would come back without `TAI_ROOT`.
 pub fn enable_crash_restart() {
-    if crate::is_sandbox() {
-        return;
-    }
     #[cfg(windows)]
-    if let Err(e) = tai_core::win::register_restart(crate::SELF_START_ARG) {
-        log::warn!("restart after a crash is not available: {e}");
+    if !crate::is_sandbox() {
+        if let Err(e) = tai_core::win::register_restart(crate::SELF_START_ARG) {
+            log::warn!("restart after a crash is not available: {e}");
+        }
     }
 }
 
@@ -109,15 +108,24 @@ pub fn webview_version() -> String {
 
 pub fn os_version() -> String {
     #[cfg(windows)]
-    return tai_core::win::os_version();
-    #[cfg(not(windows))]
-    return std::env::consts::OS.to_string();
+    {
+        tai_core::win::os_version()
+    }
+    #[cfg(target_os = "macos")]
+    {
+        tai_core::macos::os_version()
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
+    {
+        std::env::consts::OS.to_string()
+    }
 }
 
 /// The startup info line (L11).
 pub fn log_startup(cfg: &Config, self_start: bool) {
+    let engine = if cfg!(target_os = "macos") { "WebKit" } else { "WebView2" };
     log::info!(
-        "system: {}; WebView2 {}; UI language {}; self-start {}; sandbox {}; {}",
+        "system: {}; {engine} {}; UI language {}; self-start {}; sandbox {}; {}",
         os_version(),
         webview_version(),
         crate::lang::ui_code(),
@@ -213,6 +221,8 @@ pub fn diagnostics_text(app: AppHandle, st: State<AppState>) -> String {
     line("Tai", format!("{} (Rust + Tauri)", app.package_info().version));
     line("System", os_version());
     line("WebView2", webview_version());
+    #[cfg(target_os = "macos")]
+    line("Accessibility", tai_core::macos::accessibility_trusted().to_string());
     line("Data folder", root.display().to_string());
     line("Sandbox", crate::is_sandbox().to_string());
     line("Tracker", format!("{:?}{}", status.state, match tracker_alive {
@@ -235,10 +245,10 @@ pub fn diagnostics_text(app: AppHandle, st: State<AppState>) -> String {
         out.push_str(&l);
         out.push('\n');
     }
-    // exe paths and the data folder often sit under C:\Users\<name>: keep the account name out of a public issue
-    match std::env::var("USERPROFILE") {
-        Ok(home) => diag::mask_user_profile(&out, &home),
-        Err(_) => out,
+    // exe paths and the data folder often sit under C:\Users\<name> or /Users/<name>: keep the account name out of a public issue
+    match std::env::var("USERPROFILE").or_else(|_| std::env::var("HOME")) {
+        Ok(home) if !home.is_empty() => diag::mask_user_profile(&out, &home),
+        _ => out,
     }
 }
 

@@ -152,7 +152,8 @@ fn fit_tray(app: &AppHandle, i: &TrayItems) -> tauri::Result<()> {
     let _one = ONE.lock();
     let shared = app.state::<AppState>().shared.clone();
     let all = !shared.config.read().general.is_simple();
-    let entries: [(&str, &dyn IsMenuItem<Wry>, bool); 3] = [("pause", &i.pause, all || shared.is_paused()), ("strip", &i.strip, all), ("panel", &i.panel, all)];
+    let has_live = all && cfg!(windows);
+    let entries: [(&str, &dyn IsMenuItem<Wry>, bool); 3] = [("pause", &i.pause, all || shared.is_paused()), ("strip", &i.strip, has_live), ("panel", &i.panel, has_live)];
     let mut at = 1; // after "open"
     for (id, item, on) in entries {
         match (i.menu.get(id).is_some(), on) {
@@ -299,6 +300,10 @@ async fn set_paused(app: AppHandle, paused: bool) -> Status {
 fn root_dir() -> PathBuf {
     if let Some(p) = std::env::var_os("TAI_ROOT") {
         return PathBuf::from(p);
+    }
+    #[cfg(target_os = "macos")]
+    if let Some(home) = std::env::var_os("HOME").filter(|h| !h.is_empty()) {
+        return PathBuf::from(home).join("Library").join("Application Support").join("Tai");
     }
     std::env::current_exe()
         .ok()
@@ -508,6 +513,7 @@ pub fn run() {
     let show = std::env::args().any(|a| a == SHOW_ARG);
     diagnostics::log_startup(&config, self_start);
     // Tauri would only panic: it makes the window when it is running already.
+    #[cfg(windows)]
     if let Err(e) = tauri::webview_version() {
         let err = format!("{e}\n\nWebView2: https://go.microsoft.com/fwlink/p/?LinkId=2124703");
         diagnostics::fatal(&root, "no WebView2", "rs.fatal.window", &err);
@@ -790,6 +796,10 @@ pub fn run() {
             commands::clear_titles,
             commands::has_timeline,
             commands::clear_timeline,
+            commands::inflated_days,
+            commands::repair_inflated_days,
+            commands::accessibility_status,
+            commands::request_accessibility,
             commands::ignored_data,
             commands::clear_ignored,
             commands::export_data,
@@ -907,6 +917,8 @@ pub fn run() {
     app.run(|handle, ev| match ev {
         // The last window is gone (`page.rs`): Tai lives in the tray and goes on.
         RunEvent::ExitRequested { code: None, api, .. } => api.prevent_exit(),
+        #[cfg(target_os = "macos")]
+        RunEvent::Reopen { .. } => show_main_window(handle),
         // Tray 退出 / Settings 退出 (app.exit): the window still exists, read it once more (#392).
         RunEvent::ExitRequested { .. } => {
             diagnostics::disable_crash_restart();

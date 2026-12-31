@@ -54,6 +54,19 @@ pub const BROWSER_PROCESSES: &[&str] = &[
     "whale",
     "ucbrowser",
     "duckduckgo",
+    "google chrome",
+    "google chrome canary",
+    "google chrome beta",
+    "microsoft edge",
+    "microsoft edge beta",
+    "microsoft edge dev",
+    "safari",
+    "safari technology preview",
+    "brave browser",
+    "firefox developer edition",
+    "firefox nightly",
+    "zen browser",
+    "orion",
 ];
 
 /// Whether a process name (any case, with or without `.exe`) is a known browser.
@@ -734,11 +747,14 @@ mod tests {
     fn browser_name_matching() {
         assert!(is_browser_process("chrome"));
         assert!(is_browser_process("Chrome.EXE"));
+        assert!(is_browser_process("Google Chrome"));
+        assert!(is_browser_process("Safari"));
+        assert!(is_browser_process("Microsoft Edge"));
         assert!(is_browser_process("360se"));
         assert!(is_browser_process(" Zen "));
         assert!(!is_browser_process("chromedriver"));
         assert!(!is_browser_process("explorer"));
-        assert_eq!(BROWSER_PROCESSES.len(), 28);
+        assert_eq!(BROWSER_PROCESSES.len(), 41);
     }
 
     #[test]

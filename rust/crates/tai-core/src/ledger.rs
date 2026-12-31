@@ -26,7 +26,9 @@ use crate::timeutil::{clock_bounds, day_start};
 pub fn host_id(root: &Path) -> String {
     #[cfg(windows)]
     let machine = [crate::win::machine_guid(), crate::win::computer_name()];
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    let machine = [crate::macos::machine_uuid(), crate::macos::computer_name()];
+    #[cfg(not(any(windows, target_os = "macos")))]
     let machine = [String::new(), String::new()];
     let text = format!("{}\n{}\n{}", machine[0], machine[1], crate::legacy::path_key(root));
     let h = text.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| (h ^ b as u64).wrapping_mul(0x100_0000_01b3));

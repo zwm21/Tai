@@ -32,7 +32,7 @@ pub fn adopt(db: &Db, root: &Path) -> Result<usize> {
     for table in ["CategoryModels", "WebSiteCategoryModels"] {
         let far: Vec<(i64, String)> = {
             let conn = db.conn();
-            let mut st = conn.prepare(&format!("SELECT ID, IconFile FROM {table} WHERE IconFile LIKE '_:%'"))?;
+            let mut st = conn.prepare(&format!("SELECT ID, IconFile FROM {table} WHERE IconFile LIKE '_:%' OR IconFile LIKE '/%'"))?;
             let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
             rows.collect::<rusqlite::Result<_>>()?
         };

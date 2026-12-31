@@ -19,11 +19,17 @@ pub fn list_fonts() -> Vec<Font> {
         log::warn!("list the installed fonts: {e}");
         Vec::new()
     });
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    return tai_core::macos::installed_fonts()
+        .into_iter()
+        .map(|(name, label)| Font { name, label })
+        .collect();
+    #[cfg(not(any(windows, target_os = "macos")))]
     return Vec::new();
 }
 
 /// The name to save and the one to show, from the names a font has: (locale, name). None = nothing to pick it by.
+#[cfg_attr(not(windows), allow(dead_code))]
 fn pick(names: &[(String, String)], ui: &str) -> Option<Font> {
     let names: Vec<_> = names.iter().filter(|(_, n)| !n.is_empty() && !n.starts_with('@')).collect();
     let speaks = |l: &str, lang: &str| l.split('-').next().is_some_and(|x| x.eq_ignore_ascii_case(lang.split('-').next().unwrap_or(lang)));

@@ -14,7 +14,9 @@ fn from_env() -> Option<String> {
 fn ui_langid() -> u16 {
     #[cfg(windows)]
     return tai_core::win::ui_langid();
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    return tai_core::macos::ui_langid();
+    #[cfg(not(any(windows, target_os = "macos")))]
     return 0;
 }
 

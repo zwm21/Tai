@@ -4,7 +4,7 @@
 
 This page is about the browser extension Tai Web Time for Chrome, Edge and Firefox. Last change: 29 December 2026.
 
-**In short:** the extension tells the Tai app on your own PC which page you are looking at and for how long. It sends nothing to a server. We, the developers, get no data.
+**In short:** the extension tells the Tai app on your own computer which page you are looking at and for how long. It sends nothing to a server. We, the developers, get no data.
 
 ## What the extension handles
 
@@ -23,11 +23,11 @@ Only to show you in Tai how much time you spend on which website.
 
 ## Where the data goes
 
-- The extension sends it over `ws://127.0.0.1:8908` to Tai. `127.0.0.1` is your own PC.
+- The extension sends it over `ws://127.0.0.1:8908` to Tai. `127.0.0.1` is your own computer.
 - While Tai is not running, the extension keeps up to 500 records in memory and sends them when Tai is back. It writes nothing to the disk. Closing the browser deletes them.
-- Tai stores the records in a database on your PC. They stay there until you delete them in Tai (Settings → Data) or delete Tai’s data folder.
+- Tai stores the records in a database on your computer. They stay there until you delete them in Tai (Settings → Data) or delete Tai’s data folder.
 - Only if you entered your own OpenAI or Jev key, or a service of your own, in Tai and click “Let AI decide”, Tai (not the extension) sends to the service you chose, for websites without a category that its library does not know or is not sure of: the domain, the titles of up to 10 pages you viewed most there, what the website’s start page says about it, and the names of your categories. The service you chose is also asked about what is still not recognized or fits no category; if that is Jev, OpenAI is asked instead or else your own service, if you entered one. It also gets the share of each category in your time, in percent.
-- Only if you turned on “Let AI tools ask Tai” in Tai (off by default), AI tools on your PC that you added Tai to can read website times, page titles and addresses from Tai (not from the extension).
+- Only if you turned on “Let AI tools ask Tai” in Tai (off by default), AI tools on your computer that you added Tai to can read website times, page titles and addresses from Tai (not from the extension).
 
 ## What Tai itself loads from the internet
 

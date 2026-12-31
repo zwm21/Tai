@@ -6,7 +6,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
+#[cfg(windows)]
 use tai_core::diag::{self, Throttle};
+#[cfg(windows)]
 use tai_core::i18n::{tr, trf};
 use tauri::{AppHandle, LogicalSize, Manager, PhysicalPosition, WebviewWindow, WebviewWindowBuilder};
 
@@ -128,6 +130,7 @@ pub fn clear_cache(_: &AppHandle) {}
 
 /// WebView2 is gone, and with it the page. The window goes too: it could only stay white, and every message to its page
 /// would fail. An open one comes back at once, a hidden one when it is opened. Not on the main thread.
+#[cfg_attr(not(windows), allow(dead_code))]
 fn lost(app: &AppHandle) {
     static TIMES: Mutex<Vec<Instant>> = Mutex::new(Vec::new());
     let Some(w) = app.get_webview_window("main") else { return };
@@ -162,11 +165,15 @@ fn lost(app: &AppHandle) {
     };
     if often {
         log::error!("WebView2 ended four times within ten minutes");
+        #[cfg(windows)]
         return failed(app, tr("rs.window.often"));
+        #[cfg(not(windows))]
+        return failed(app, "window closed too often");
     }
     make(app, at, how);
 }
 
+#[cfg_attr(not(windows), allow(dead_code))]
 #[derive(Clone, Copy, PartialEq)]
 enum Show {
     InFront,
@@ -248,6 +255,8 @@ fn build(app: &AppHandle, at: Option<PhysicalPosition<i32>>) -> anyhow::Result<W
 }
 
 fn failed(app: &AppHandle, err: &str) {
+    #[cfg(not(windows))]
+    let _ = app;
     static ASKING: AtomicBool = AtomicBool::new(false);
     log::error!("the window cannot be opened: {err}");
     // One message at a time, however often the icon is clicked.

@@ -8,7 +8,7 @@ use std::ffi::c_void;
 use std::path::Path;
 
 use windows::core::{BOOL, PCWSTR, PWSTR};
-use windows::Win32::Foundation::{CloseHandle, HANDLE, HWND, LPARAM, MAX_PATH, RECT};
+use windows::Win32::Foundation::{CloseHandle, HANDLE, HWND, LPARAM, MAX_PATH, POINT, RECT};
 use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
 use windows::Win32::Graphics::Gdi::{
     CreateCompatibleDC, DeleteDC, DeleteObject, GetDIBits, GetObjectW, SelectObject, BITMAP, BITMAPINFO,
@@ -28,9 +28,10 @@ use windows::Win32::System::Threading::{
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
 use windows::Win32::UI::WindowsAndMessaging::{
-    DestroyIcon, EnumChildWindows, GetAncestor, GetClassNameW, GetForegroundWindow, GetIconInfo, GetWindow, GetWindowLongW,
-    GetWindowRect, GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible,
-    PrivateExtractIconsW, GA_ROOTOWNER, GWL_EXSTYLE, GW_HWNDNEXT, HICON, ICONINFO, WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
+    DestroyIcon, EnumChildWindows, GetAncestor, GetClassNameW, GetCursorPos, GetForegroundWindow, GetIconInfo, GetWindow,
+    GetWindowLongW, GetWindowRect, GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IsIconic,
+    IsWindowVisible, PrivateExtractIconsW, WindowFromPoint, GA_ROOT, GA_ROOTOWNER, GWL_EXSTYLE, GW_HWNDNEXT, HICON,
+    ICONINFO, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT,
 };
 
 use crate::filter::Filter;
@@ -54,6 +55,7 @@ const SYS_CLASSES: &[&str] = &[
     "WorkerW",
     "Shell_TrayWnd",
     "Shell_SecondaryTrayWnd",
+    "NotifyIconOverflowWindow",
     "XamlExplorerHostIslandWindow",
     "TopLevelWindowForOverflowXamlIsland",
     "Shell_InputSwitchTopLevelWindow",
@@ -61,16 +63,36 @@ const SYS_CLASSES: &[&str] = &[
     "ForegroundStaging",
     "DV2ControlHost",
     "Button",
+    "tooltips_class32",
+    "IME",
+    "MSCTFIME UI",
 ];
 
-const SYS_PROCESSES: &[&str] = &["ShellExperienceHost", "StartMenuExperienceHost", "SearchHost", "SearchApp", "LockApp"];
+const SYS_PROCESSES: &[&str] = &[
+    "ShellExperienceHost",
+    "StartMenuExperienceHost",
+    "SearchHost",
+    "SearchApp",
+    "LockApp",
+    "TextInputHost",
+    "chsime",
+    "ctfmon",
+];
 
-/// The app the foreground time belongs to. An overlay in front (invisible, DWM-cloaked, zero-size or click-through
-/// window, or a process on the overlay list: frame generation, GPU driver overlays) passes the time on to the first
-/// normal top-level window below it (discussions #368, #410); None when there is none.
+/// Maximum user idle time (ms) during which a cursor-hovered `WS_EX_NOACTIVATE` topmost panel counts as active (#463).
+pub const NOACTIVATE_ACTIVE_MS: u64 = 15_000;
+
+/// The app the foreground time belongs to. An active topmost `WS_EX_NOACTIVATE` popup panel under the cursor (such as
+/// Quicker's action panel, #463) takes precedence while the user interacts with it; otherwise an overlay in front
+/// (invisible, DWM-cloaked, zero-size or click-through window, or a process on the overlay list: frame generation, GPU
+/// driver overlays) passes the time on to the first normal top-level window below it (discussions #368, #410); None when
+/// there is none.
 pub fn foreground_app(filter: &Filter) -> Option<ForegroundApp> {
     unsafe {
         let fg = GetForegroundWindow();
+        if let Some(panel) = noactivate_at_cursor(fg, filter) {
+            return Some(panel);
+        }
         if fg.0.is_null() {
             return None;
         }
@@ -95,10 +117,41 @@ pub fn foreground_app(filter: &Filter) -> Option<ForegroundApp> {
     }
 }
 
+/// Topmost non-activating popup panel (`WS_EX_NOACTIVATE | WS_EX_TOPMOST`) under the pointer (#463). Popups belonging
+/// to the foreground process itself are skipped so the foreground window keeps its own title.
+unsafe fn noactivate_at_cursor(fg: HWND, filter: &Filter) -> Option<ForegroundApp> {
+    let idle = idle_millis();
+    if idle >= NOACTIVATE_ACTIVE_MS {
+        return None;
+    }
+    let mut pt = POINT::default();
+    GetCursorPos(&mut pt).ok()?;
+    let hit = WindowFromPoint(pt);
+    if hit.0.is_null() {
+        return None;
+    }
+    let root = GetAncestor(hit, GA_ROOT);
+    if root.0.is_null() || root == fg {
+        return None;
+    }
+    if !fg.0.is_null() && window_pid(root) == window_pid(fg) {
+        return None;
+    }
+    let traits = window_traits(root);
+    if !traits.noactivate || !traits.topmost {
+        return None;
+    }
+    let app = app_of_window(root)?;
+    if app.is_system || !is_noactivate_panel(&traits, filter.is_overlay_process(&app.process), idle) {
+        return None;
+    }
+    Some(app)
+}
+
 /// Top-level windows looked at below an overlay before giving up.
 const MAX_OVERLAY_WALK: usize = 1024;
 
-/// What decides whether a top-level window is an overlay or a normal window (see [`is_passthrough`]).
+/// What decides whether a top-level window is an overlay, a normal window, or an interactive non-activating panel.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct WinTraits {
     pub visible: bool,
@@ -110,6 +163,10 @@ pub struct WinTraits {
     pub click_through: bool,
     pub tool: bool,
     pub minimized: bool,
+    /// `WS_EX_NOACTIVATE`: clicking it leaves `GetForegroundWindow()` on the target app (#463).
+    pub noactivate: bool,
+    /// `WS_EX_TOPMOST`.
+    pub topmost: bool,
 }
 
 /// The foreground window does not own its time: it is invisible, cloaked, empty, click-through, or belongs to an
@@ -121,6 +178,11 @@ pub fn is_passthrough(w: &WinTraits, overlay_process: bool) -> bool {
 /// A window below an overlay that can take its time: visible, on screen, takes input, not a tool window.
 pub fn is_normal_target(w: &WinTraits) -> bool {
     w.visible && !w.cloaked && !w.empty && !w.click_through && !w.tool && !w.minimized
+}
+
+/// A visible topmost `WS_EX_NOACTIVATE` popup panel under the cursor while the user is active (#463).
+pub fn is_noactivate_panel(w: &WinTraits, overlay_process: bool, idle_ms: u64) -> bool {
+    idle_ms < NOACTIVATE_ACTIVE_MS && w.noactivate && w.topmost && !w.minimized && !is_passthrough(w, overlay_process)
 }
 
 pub(crate) fn window_traits(hwnd: HWND) -> WinTraits {
@@ -138,6 +200,8 @@ pub(crate) fn window_traits(hwnd: HWND) -> WinTraits {
             click_through: ex & through == through,
             tool: ex & WS_EX_TOOLWINDOW.0 != 0,
             minimized: IsIconic(hwnd).as_bool(),
+            noactivate: ex & WS_EX_NOACTIVATE.0 != 0,
+            topmost: ex & WS_EX_TOPMOST.0 != 0,
         }
     }
 }
@@ -1264,6 +1328,28 @@ mod tests {
         // a tool or minimized window in front keeps its time, but is skipped as a target below an overlay
         for w in [WinTraits { tool: true, ..normal }, WinTraits { minimized: true, ..normal }] {
             assert!(!is_passthrough(&w, false) && !is_normal_target(&w), "{w:?}");
+        }
+    }
+
+    /// Issue #463: topmost `WS_EX_NOACTIVATE` popup panels (such as Quicker) count while the user is actively
+    /// interacting with them, without matching regular unfocused windows, overlays or idle cursors.
+    #[test]
+    fn noactivate_panel_rules() {
+        let panel = WinTraits { visible: true, noactivate: true, topmost: true, tool: true, ..Default::default() };
+        assert!(is_noactivate_panel(&panel, false, 0));
+        assert!(is_noactivate_panel(&panel, false, NOACTIVATE_ACTIVE_MS - 1));
+        assert!(!is_noactivate_panel(&panel, false, NOACTIVATE_ACTIVE_MS), "idle cursor does not count");
+        assert!(!is_noactivate_panel(&panel, true, 0), "overlay process excluded");
+        for w in [
+            WinTraits { noactivate: false, ..panel },
+            WinTraits { topmost: false, ..panel },
+            WinTraits { visible: false, ..panel },
+            WinTraits { cloaked: true, ..panel },
+            WinTraits { empty: true, ..panel },
+            WinTraits { click_through: true, ..panel },
+            WinTraits { minimized: true, ..panel },
+        ] {
+            assert!(!is_noactivate_panel(&w, false, 0), "{w:?}");
         }
     }
 

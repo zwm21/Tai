@@ -277,7 +277,13 @@ fn browser_at(stream: &TcpStream) -> Option<String> {
         let key = crate::win::local_peer(ours, theirs)?;
         (crate::web_insights::is_browser_process(&key) || crate::win::registered_browsers().contains(&key)).then_some(key)
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    {
+        let (ours, theirs) = (stream.local_addr().ok()?.port(), stream.peer_addr().ok()?.port());
+        let key = crate::macos::local_peer(ours, theirs)?;
+        (crate::web_insights::is_browser_process(&key) || crate::macos::registered_browsers().contains(&key)).then_some(key)
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
     {
         let _ = stream;
         None

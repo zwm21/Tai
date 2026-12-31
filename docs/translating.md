@@ -13,7 +13,13 @@ Every text of Tai is in `rust/app/locales/`, one file per language. The window, 
 4. Start Tai in the new language and look at every page, also in a small window:
 
    ```powershell
+   # Windows (PowerShell)
    $env:TAI_ROOT = "D:\tai-dev"; $env:TAI_LANG = "de"; cargo tauri dev
+   ```
+
+   ```bash
+   # macOS
+   TAI_ROOT=/tmp/tai-dev TAI_LANG=de npm run tauri dev
    ```
 
 5. Open a pull request. A part of the texts is fine too.

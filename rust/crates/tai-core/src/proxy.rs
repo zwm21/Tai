@@ -5,7 +5,7 @@
 /// a program that does not run any more: then without it.
 pub fn ways() -> Vec<Option<ureq::Proxy>> {
     let env = ureq::Proxy::try_from_env().filter(usable);
-    match windows() {
+    match system() {
         Some(p) if env.is_none() => vec![Some(p), None],
         _ => vec![env],
     }
@@ -24,7 +24,7 @@ pub fn is_for(proxy: &ureq::Proxy, url: &str) -> bool {
 
 /// None when none is switched on.
 #[cfg(windows)]
-fn windows() -> Option<ureq::Proxy> {
+fn system() -> Option<ureq::Proxy> {
     use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD};
     const KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Internet Settings";
     let on = crate::autostart::reg_value(HKEY_CURRENT_USER, KEY, "ProxyEnable", RRF_RT_REG_DWORD).ok()??;
@@ -35,8 +35,14 @@ fn windows() -> Option<ureq::Proxy> {
     with_exceptions(pick(&server)?, &crate::autostart::user_text(KEY, "ProxyOverride").unwrap_or_default())
 }
 
-#[cfg(not(windows))]
-fn windows() -> Option<ureq::Proxy> {
+#[cfg(target_os = "macos")]
+fn system() -> Option<ureq::Proxy> {
+    let (server, except) = crate::macos::system_proxy()?;
+    with_exceptions(pick(&server)?, &except)
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+fn system() -> Option<ureq::Proxy> {
     None
 }
 

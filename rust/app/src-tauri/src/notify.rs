@@ -13,13 +13,16 @@ use crate::diagnostics::ipc_err;
 use crate::AppState;
 
 /// The bundle identifier: the installer puts it on the start menu shortcut, so both belong together.
+#[cfg(windows)]
 const APP_ID: &str = "io.github.woijfwefw.tai";
 /// A test instance keeps off the entry of a real install.
+#[cfg(windows)]
 const SANDBOX_ID: &str = "io.github.woijfwefw.tai.sandbox";
 /// `IconUri` takes an image file, not an exe.
 #[cfg(windows)]
 const ICON: &[u8] = include_bytes!("../icons/128x128.png");
 
+#[cfg(windows)]
 fn app_id() -> &'static str {
     if crate::is_sandbox() {
         SANDBOX_ID
@@ -79,15 +82,26 @@ fn toast(app: &AppHandle, what: &str, n: &Notice, path: Option<String>) -> Resul
             log::warn!("{what} notification not shown: switched off in the Windows settings");
         }
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    {
+        let _ = (app, &path);
+        if let Err(e) = tai_core::macos::show_notification(&n.title, &n.body) {
+            log::warn!("{what} notification failed: {e}");
+            return Err(e);
+        }
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
     let _ = (app, what, n, path);
     Ok(())
 }
 
 /// The page to open, until the window has asked for it: it may have to be made first.
+#[cfg_attr(not(windows), allow(dead_code))]
 static OPEN: Mutex<Option<String>> = Mutex::new(None);
+#[cfg_attr(not(windows), allow(dead_code))]
 const OPEN_EVENT: &str = "tai://open";
 
+#[cfg_attr(not(windows), allow(dead_code))]
 fn open(app: &AppHandle, path: String) {
     *OPEN.lock() = Some(path);
     let h = app.clone();

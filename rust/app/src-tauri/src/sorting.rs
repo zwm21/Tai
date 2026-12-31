@@ -83,14 +83,31 @@ pub fn sort_options() -> Vec<SetOption> {
 
 /// Product name and company of a program, from its file.
 fn about() -> impl Fn(&str) -> (String, String) {
-    // A share that does not answer would hold up the list.
-    let disks = tai_core::win::fixed_drives();
-    move |path| {
-        if !path.get(..3).is_some_and(|p| disks.iter().any(|d| d.eq_ignore_ascii_case(p))) {
-            return Default::default();
+    #[cfg(windows)]
+    {
+        // A share that does not answer would hold up the list.
+        let disks = tai_core::win::fixed_drives();
+        move |path: &str| {
+            if !path.get(..3).is_some_and(|p| disks.iter().any(|d| d.eq_ignore_ascii_case(p))) {
+                return Default::default();
+            }
+            let a = tai_core::win::file_about(path);
+            (a.product, a.company)
         }
-        let a = tai_core::win::file_about(path);
-        (a.product, a.company)
+    }
+    #[cfg(target_os = "macos")]
+    {
+        move |path: &str| {
+            if !path.starts_with('/') || path.starts_with("/Volumes/") || path.starts_with("/net/") {
+                return Default::default();
+            }
+            let a = tai_core::macos::file_about(path);
+            (a.product, a.company)
+        }
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
+    {
+        move |_: &str| Default::default()
     }
 }
 

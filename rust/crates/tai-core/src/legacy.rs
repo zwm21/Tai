@@ -90,12 +90,21 @@ impl TaskInfo {
     /// Folder of the started executable (`Command`'s parent, else `WorkingDirectory`).
     pub fn dir(&self) -> Option<PathBuf> {
         let cmd = self.command.trim().trim_matches('"');
-        if !cmd.is_empty() {
-            if let Some(p) = Path::new(cmd).parent().filter(|p| !p.as_os_str().is_empty()) {
-                return Some(p.to_path_buf());
+        if let Some(i) = cmd.rfind(['\\', '/']) {
+            let trimmed = cmd[..i].trim_end_matches(['\\', '/']);
+            let d = if trimmed.is_empty() || (trimmed.len() == 2 && trimmed.as_bytes()[1] == b':') {
+                &cmd[..=i]
+            } else {
+                trimmed
+            };
+            if !d.is_empty() {
+                return Some(PathBuf::from(d));
             }
         }
-        self.working_dir.as_deref().map(|w| PathBuf::from(w.trim().trim_matches('"'))).filter(|p| !p.as_os_str().is_empty())
+        self.working_dir
+            .as_deref()
+            .map(|w| PathBuf::from(w.trim().trim_matches('"').trim_end_matches(['\\', '/'])))
+            .filter(|p| !p.as_os_str().is_empty())
     }
 }
 
@@ -771,12 +780,26 @@ pub const KEEP_BEFORE_IMPORT: usize = 3;
 /// A new file in `Data/backup`: `prefix` and the time.
 pub(crate) fn backup_path(root: &Path, prefix: &str) -> PathBuf {
     let dir = root.join("Data").join("backup");
-    let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
-    let mut p = dir.join(format!("{prefix}{stamp}.db"));
-    let mut n = 1;
+    let now = chrono::Local::now().naive_local();
+    let stamp = now.format("%Y%m%d-%H%M%S").to_string();
+    let same_sec = chrono::NaiveDateTime::parse_from_str(&stamp, "%Y%m%d-%H%M%S").ok();
+    let mut n = own_backups(root, prefix)
+        .into_iter()
+        .filter(|((at, _), _)| Some(*at) == same_sec)
+        .map(|((_, k), _)| k)
+        .max()
+        .map_or(1, |m| m + 1);
+    let make = |k: u32| {
+        if k == 1 {
+            dir.join(format!("{prefix}{stamp}.db"))
+        } else {
+            dir.join(format!("{prefix}{stamp}-{k}.db"))
+        }
+    };
+    let mut p = make(n);
     while p.exists() {
         n += 1;
-        p = dir.join(format!("{prefix}{stamp}-{n}.db"));
+        p = make(n);
     }
     p
 }

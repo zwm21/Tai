@@ -2,6 +2,9 @@
 
 [system.os apps]
 explorer | 文件资源管理器
+# macOS
+System Settings; System Preferences; Activity Monitor; Disk Utility; Keychain Access; CleanMyMac; CleanMyMac X | 访达; 系统设置; 系统偏好设置; 活动监视器; 磁盘工具; 钥匙串访问
+Finder | | need apple
 # Windows
 SystemSettings; ImmersiveControlPanel; control; SystemPropertiesAdvanced; rundll32; dllhost; msiexec; msinfo32; dxdiag; regedit; perfmon; resmon
 taskschd; services; cleanmgr; dfrgui; WerFault; consent; CredentialUIBroker; LogonUI; WinStore.App; WindowsStore; StoreDesktopExtension; PickerHost
@@ -181,6 +184,7 @@ BurningROM; ImgBurn; cdbxpp; burnaware; AnyBurn; CloneBD
 | Agent Ransack; grepWin; AnyTXT Searcher; DocFetcher; Flow Launcher; ZTools; Raycast Beta; 火柴; 音速启动; WGestures 2; Advanced Renamer; BulkRenameUtility
 | Bulk Rename Command; 拖把更名器; dupeGuru; AllDup; Duplicate Cleaner; AntiDupl.NET; TeraCopy; Ultracopier; HashCheck; VeraCrypt; AxCrypt; gpg4win
 | VirtualCloneDrive; DAEMON Tools Lite; daemon tools; CDBurnerXP; Ashampoo Burning Studio; PowerISO; InfraRecorder; 光盘刻录大师
+Alfred; Alfred 4; Alfred 5; Transmit; ForkLift; Commander One; Keka; The Unarchiver; Downie 4
 Files; Explorer++; Clover; Far; Rubick; Quicker; Strokes; Lucy; Unlocker; Cryptomator; Alcohol; Nero | Hash | ask
 # Phones and file sharing
 iTunesHelper; AppleDevices; i4Tools; i4Tools8; i4Tools9; iCareFone; MiShare; vivoSuite; SmartSwitchPC; SamsungFlow; NearbyShare; nearby_share
@@ -273,7 +277,9 @@ CalculatorApp; Calculator; calc; win32calc; Microsoft.WindowsAlarms; ScreenClipp
 Microsoft.WindowsSoundRecorder; PeopleApp; Microsoft.Photos; Photos; PhotosApp; PhotosService; dllhost_photo; WindowsCamera; Video.UI_util; FileViewer
 3DViewer; Print3D; View3D; StickyNotes_util; WhatsNew.Store; GetHelp; GetStarted; Microsoft.GetHelp; FeedbackHub; PilotshubApp; Clipchamp_util
 Microsoft.Whiteboard; MicrosoftWhiteboard; Whiteboard; WindowsPhotoViewer
-| PhotoViewer
+| PhotoViewer; 预览; 快捷指令
+Preview; Shortcuts | | need apple
+BetterTouchTool; Rectangle; PopClip; Amphetamine
 Camera; Tips | Time | ask
 # Screenshots and image viewers
 Snipaste; PixPin; ShareX; Greenshot; FSCapture; FSViewer; PicPick; Flameshot; HyperSnap; HprSnap8; Monosnap; Gyazo_util; Skitch; Shottr

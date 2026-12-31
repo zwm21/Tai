@@ -3,7 +3,7 @@ resolver = "2"
 members = ["crates/tai-core", "app/src-tauri"]
 
 [workspace.package]
-version = "2.12.0"
+version = "2.13.0"
 edition = "2021"
 license = "MIT"
 rust-version = "1.85"
@@ -25,6 +25,7 @@ sha2 = "0.11"
 png = "0.17"
 image = { version = "0.25", default-features = false, features = ["bmp", "gif", "ico", "jpeg", "png", "webp"] }
 tempfile = "3"
+libc = "0.2"
 
 [workspace.dependencies.windows]
 version = "0.61"

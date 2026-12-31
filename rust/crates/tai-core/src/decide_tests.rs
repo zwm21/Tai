@@ -342,7 +342,7 @@ fn a_late_answer() {
     assert!(r == Err(AiError::Network) && n > 2, "{r:?} {n}");
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 #[test]
 fn the_keys() {
     let d = tempfile::tempdir().unwrap();

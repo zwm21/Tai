@@ -13,7 +13,8 @@ Signal; LINE; Messenger; imo; Beeper; Element; Session; SimpleX; Jami; Tox; Wire
 # Chinese chat programs
 YYExplorer; aliwangwang; AliIM
 YY; Momo; Soul | 陌陌; 旺信 | need yy/多玩/欢聚/旺/taobao/陌陌/momo/soul
-PhoneExperienceHost; YourPhone | Intel Unison; Phone Link
+PhoneExperienceHost; YourPhone; FaceTime | Intel Unison; Phone Link
+Messages | | need apple
 cabal mini; caprine; deltachat; fluux; adiirc; icechat2009; kvirc; dxirc-qt; dxirc-fox; quasselclient; smuxi-frontend-gnome; igdm; imodesktopapp
 materialgram; mixin_desktop; manyverse; netchat; petaclone; retroshare; bitmessage; ruqola; schildichatrevenge; threema-web; beebeep; dev.geopjr.tuba
 yakyak; wechatrealfriends; cchat
@@ -64,6 +65,7 @@ ti-net.com.cn im.jinritemai.com kf.qq.com? im.1688.com amos.alicdn.com chat.kuai
 [comm.mail apps]
 # Outlook and Windows Mail
 OUTLOOK; olk; HxOutlook; HxTsr; msimn; wlmail; WinMail
+Mail | | need apple
 # Mail programs
 Foxmail; thunderbird; MailMaster; MailClient; Mailspring; thebat64; Airmail; Proton Mail; tutanota-desktop; claws-mail; sylpheed; Dreammail
 KooMail; IncrediMail; nlnotes

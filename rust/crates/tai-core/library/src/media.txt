@@ -117,7 +117,7 @@ RadioBOSS; Radiolla; RadioSure; lyricify; LyricsX; BetterLyrics; BetterLyrics.Wi
 KuGou; KuGou8; kuwo; XiaMi; iTunes; KKBOX; JOOX; AIMP; aimp4; aimp3; XMPlay; WeSing | Qobuz; Deezer; winamp; WACUP
 soda; Tidal; Pandora; AWA; Gaana; Dopamine; JRiver; mc33; Neutron; Resonic; 1by1; Sonixd; Groove; Zune; lizhi; lrts; Radio; last.fm; Endel; Noisli; myNoise | 酷我; Яндекс Музыка; Roon; Amarok; Nuclear; Tauon; 唱吧; 荔枝; TuneIn; 潮汐 | need qq/tencent/腾讯/kugou/酷狗/kuwo/酷我/migu/咪咕/soda/汽水/千千/tt/xiami/虾米/spotify/spotube/apple/itunes/tidal/qobuz/deezer/amazon/youtube/pandora/sound/kkbox/joox/line/awa/yandex/яндекс/bandcamp/gaana/saavn/foobar/aimp/winamp/wacup/musicbee/mediamonkey/clementine/strawberry/dopamine/roon/audirvana/hq/jriver/media center/neutron/resonic/xmplay/quod/amarok/rhythm/dead/museeks/nuclear/harmonoid/feishin/sonixd/supersonic/tauon/music/音乐/歌/listen/groove/microsoft/zune/唱/喜马/ximalaya/荔枝/蜻蜓/宇宙/听书/fm/audible/podcast/pocket/overcast/radio/tune/last/lyric/潮汐/endel/noisli/brain/noise/pandora media/tidal music/aspiro/汽水音乐/bytedance/字节
 # Longer names that several products share
-Clementine; Strawberry; Supersonic; Overcast; Podcasts | | need music/clementine-player/audio/subsonic/dweymouth/apple/podcast/jonas
+Clementine; Strawberry; Supersonic; Overcast; Podcasts; Music | | need music/clementine-player/audio/subsonic/dweymouth/apple/podcast/jonas
 algermusicplayer; anhe-player; any-listen; aonsoku; apprhyme; cyrene_music; easymusic; exfalso; fooyin; hydrogen music; jetaudio; jetcast
 kugouavaloniaplayer; listenmoeclient; litomusic; lynmusic; lyricify search; mellowplayer; melox-desktop; moekoe music; moosync; mstream
 music-dl-desktop; music-you; musicfox; musiclyricapp; musicpod; musikcube; mygo music; mygocloudmusic; navidrome; ncrust; netradio
@@ -175,6 +175,7 @@ pageedit; pipixiv; pagebypage; readaware; read-aware-desktop; startreader; suway
 | bookxnote; free manga downloader; kindle comic converter; kindle previewer; suwayomi-server; comicrack community edition; 当当读书; 番茄免费小说; 晋江文学城; 多看阅读
 | 樊登读书; 漫画人; 布卡漫画; 动漫之家; 熊猫看书; 百度阅读; BookxNote Pro; ReadAware; Anx Reader; ComicEnhancer Pro; Amazon Kindle; Kindle Comic Creator; Kindle Create; 彩读
 pansy | | ask
+Books | | need apple
 
 [media.read sites]
 qidian.com jjwxc.net fanqienovel.com zongheng.com 17k.com qimao.com shuqi.com hongxiu.com xxsy.net yunqi.qq.com readnovel.com book.qq.com faloo.com

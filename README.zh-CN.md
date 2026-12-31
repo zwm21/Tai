@@ -1,8 +1,8 @@
 <div align="center">
     <p><a href="README.md">English</a> | 简体中文</p>
     <img src="rust/app/public/logo.png" alt="Tai" width="96"/>
-    <h1>Tai - Windows 软件与网站使用时长统计</h1>
-    <p>在 Windows 上统计软件使用时长和网站浏览时长，数据只存在本地。</p>
+    <h1>Tai - Windows 与 macOS 软件与网站使用时长统计</h1>
+    <p>在 Windows 与 macOS 上统计软件使用时长和网站浏览时长，数据只存在本地。</p>
     <p>2.0 用 Rust + Tauri 重写：更轻、更快，换上了全新的界面，可以直接读取 1.x 的数据。</p>
     <p>加入 TG 群：<a href="https://t.me/+ui-Mz3rf_UwzYmEx">https://t.me/+ui-Mz3rf_UwzYmEx</a></p>
 </div>
@@ -97,9 +97,9 @@
 
 | 功能 | 说明 |
 | --- | --- |
-| 软件时长 | 记录前台窗口的使用时长，按小时汇总；离开电脑时自动停止计时（可关闭，多久算离开可以自己选），用手柄操作也算在用 |
+| 软件时长 | 记录前台窗口的使用时长，按小时汇总（同时支持识别正在操作的无焦点置顶快捷面板，如 Windows 上的 Quicker、macOS 上的 Raycast / Alfred）；离开电脑时自动停止计时（可关闭，多久算离开可以自己选），Windows 下用手柄操作也算在用 |
 | 网站时长 | 配合浏览器扩展（Chrome / Edge / Firefox）记录每个网页的浏览时长和标题 |
-| 窗口明细 | 同一个软件里每个窗口（文档、小程序、模拟器等）各用了多久；可以按标题把窗口算进别的分类 |
+| 窗口明细 | 同一个软件里每个窗口（文档、小程序、模拟器等）各用了多久；可以按标题把窗口算进别的分类（macOS 如需记录窗口标题，可在系统设置中授予「辅助功能」权限） |
 | 时间范围 | 所有页面都可以按 日 / 周 / 月 / 年 / 自定义 查看，并和上一段时间对比；一天可以从 0 到 6 点开始算，熬夜的时间算进前一天 |
 | 洞察 | 用大白话告诉你今天和平时有什么不同，比如"比平时多用了 1.5 小时" |
 | 自定义概览 | 概览上的卡片可以添加、删除、移动，想多大就多大；也可以自己组合图表：选看什么、按什么分、哪段时间，再从 33 种图里挑一种。点概览左上角的方格按钮，或者 设置 → 外观 → 自定义概览，随时可以恢复默认 |
@@ -110,11 +110,11 @@
 | 合并应用 | 软件改名后变成两个时，右键并成一个，以后用旧名字启动也算在一起；合并前自动备份 |
 | 过滤与白名单 | 按进程名、网址或正则表达式忽略不想统计的软件和网站；也可以只统计白名单里的软件或网站 |
 | 关联进程 | 多屏工作时，让一组软件同步累计时长 |
-| 使用时长提醒 | 给应用、网站或分类设每天的分钟数，当天用到了就弹 Windows 通知 |
-| 实时显示 | 在任务栏上看正在用的应用用了多久，在桌面上放一块今天的总时长、分类和每小时用量；两个默认都关闭，在 设置 → 实时显示 里打开 |
+| 使用时长提醒 | 给应用、网站或分类设每天的分钟数，当天用到了就弹系统通知 |
+| 实时显示 | （Windows）在任务栏上看正在用的应用用了多久，在桌面上放一块今天的总时长、分类和每小时用量；两个默认都关闭，在 设置 → 实时显示 里打开 |
 | 备份与合并 | 自动备份到你选的文件夹（可以放在网盘里）；另一台电脑的记录可以合并进来，不会重复计算 |
 | 数据导出 | 把指定时间段的数据导出为 CSV（UTF-8 带 BOM，Excel 可直接打开），也可以复制成表格直接粘贴 |
-| 语言 | 简体中文和英文。新安装时跟随 Windows，可以在 设置 → 常规 里切换 |
+| 语言 | 简体中文和英文。新安装时跟随系统语言，可以在 设置 → 常规 里切换 |
 | 两种界面 | 「完整」一屏放很多图表，「[1.x 风格](#1x-风格)」是 1.x 的那几页；两种用的是同一份数据 |
 | 外观 | 浅色 / 深色 / 跟随系统，有多套配色，图表颜色取自各应用和网站的图标；可以调界面缩放、字体和圆角 |
 
@@ -126,13 +126,18 @@
 
 1. 打开 Release 页面：https://github.com/woijfwefw/Tai/releases
 2. 在最新版本的 `Assets` 里任选一个下载：
-   - `Tai_x.y.z_x64-setup.exe`：安装版，装到当前用户目录，不需要管理员权限；手动升级时直接覆盖安装，数据会保留
-   - `Tai_x.y.z_x64_portable.zip`：免安装版，解压到任意文件夹后运行 `tai-app.exe`，数据保存在 exe 同目录
-3. 启动后系统托盘里会出现 Tai 图标
+   - `Tai_x.y.z_x64-setup.exe`：Windows 安装版（x64），装到当前用户目录，不需要管理员权限；手动升级时直接覆盖安装，数据会保留
+   - `Tai_x.y.z_x64_portable.zip`：Windows 免安装版（x64），解压到任意文件夹后运行 `tai-app.exe`，数据保存在 exe 同目录
+   - Windows on Arm 设备：`Tai_arm64_x.y.z-setup.exe` 或 `Tai_arm64_x.y.z_portable.zip`
+   - macOS（Apple Silicon，M1–M5）：`Tai_macos_x.y.z_arm64.dmg`
+   - macOS（Intel）：`Tai_macos_x.y.z_x64.dmg`
+3. 启动后系统托盘（或 macOS 菜单栏）里会出现 Tai 图标
 
-以后的新版本可以直接在 Tai 里更新：设置 → 关于 → 检查更新，看完更新内容点「下载并更新」，装好后 Tai 会自动重新打开。2.7.0 之后的版本才有这个功能，2.7.0 和更早的版本需要先手动覆盖安装一次。用 Scoop 安装的见下面。
+> **macOS 首次启动说明**：打开 `.dmg` 将 `Tai.app` 拖入「应用程序」文件夹。由于开源构建暂未附加付费 Apple 开发者公证签名，首次打开若提示“无法验证开发者”，可在 **系统设置 → 隐私与安全性** 底部点击 **仍要打开**，或在终端执行 `xattr -cr /Applications/Tai.app`。基础软件与网站时长统计无需任何隐私权限；如需按窗口标题拆分明细，可在 **设置 → 记录 → 窗口标题** 中按提示开启「辅助功能」权限。
 
-#### 用 Scoop 安装
+以后的新版本可以在 Tai 里检查：设置 → 关于 → 检查更新。Windows 版点「下载并更新」会自动下载安装并重新打开（2.7.0 之后支持，更早版本需先手动覆盖安装一次）；macOS 版会打开对应 Release 页面，下载新的 `.dmg` 拖入「应用程序」覆盖即可（`~/Library/Application Support/Tai` 中的记录会完整保留）。Windows 下用 Scoop 安装的见下面。
+
+#### 用 Scoop 安装（Windows）
 
 ```powershell
 scoop bucket add tai https://github.com/woijfwefw/Tai
@@ -143,9 +148,9 @@ scoop install tai/tai
 
 winget 还在准备中，暂时不能用它安装。
 
-> 不需要以管理员身份运行 Tai，以管理员权限运行的软件也能统计。给 Tai 勾选「以管理员身份运行」后，Windows 登录时会拦下它，开机自启会失效。
+> **Windows 提示**：不需要以管理员身份运行 Tai，以管理员权限运行的软件也能统计。给 Tai 勾选「以管理员身份运行」后，Windows 登录时会拦下它，开机自启会失效。
 >
-> 2.0 需要 Microsoft Edge WebView2 运行时。Windows 10 / 11 一般已自带；安装包检测到缺少时会自动下载。
+> Windows 版需要 Microsoft Edge WebView2 运行时（Windows 10 / 11 一般已自带，安装包检测到缺少时会自动下载）；macOS 版直接使用系统自带的 WebKit。
 
 ### 2. 启用网站统计（可选）
 
@@ -165,6 +170,7 @@ winget 还在准备中，暂时不能用它安装。
 2. 第一次启动 2.0 时，会自动找到 1.x 的数据并询问是否导入（记录、图标、设置）。导入只是复制，旧版的文件不会改动
 3. 没有自动找到时，可以在 设置 → 数据 → 导入数据 里选择 1.x 的文件夹
 4. 导入后记得关掉 1.x 的开机自启，否则两个版本会同时运行（导入完成时也会提示）
+5. 若旧版 1.5.0.x 数据库存在个别日期的日总计虚高（高于当日分时记录之和），在 **设置 → 数据** 中会出现一键「校准旧版异常日总计」按钮，自动备份数据库后将异常日总计与当日分时记录对齐
 
 **合并还是替换**
 
@@ -173,7 +179,7 @@ winget 还在准备中，暂时不能用它安装。
 - **合并**：把那份数据里这里没有的记录加进来，设置保持不变。同一份数据导入多次也不会重复计算。两台电脑同一时段都在用时，时长会相加，每个应用每小时最多算 1 小时
 - **替换**：用那份数据换掉现在的全部记录和分类
 
-两种方式都会先把现在的记录备份到 `Data\backup`。
+两种方式都会先把现在的记录备份到 `Data/backup`。
 
 **备份和恢复**
 
@@ -186,16 +192,16 @@ winget 还在准备中，暂时不能用它安装。
 ### 4. 卸载
 
 1. 在 设置 → 启动 中关闭「开机自启动」（如果开了）
-2. 卸载程序，或者直接删除程序目录
+2. Windows 下卸载程序或直接删除程序目录；macOS 下将「应用程序」中的 `Tai.app` 移到废纸篓（如需连同本地记录一起删除，再删掉 `~/Library/Application Support/Tai`）
 
 ## 从源码运行（开发者）
 
 ### 环境要求
 
-- Windows 10 / 11（x64）
+- Windows 10 / 11（x64 或 Arm64），或 macOS 11+（Apple Silicon 或 Intel）
 - [Rust](https://www.rust-lang.org/tools/install)：版本由 `rust/rust-toolchain.toml` 固定，rustup 会自动安装
 - [Node.js](https://nodejs.org/) 20.19+ 或 22.12+
-- Microsoft C++ 生成工具和 WebView2，参考 [Tauri 环境准备](https://tauri.app/start/prerequisites/)
+- Windows 需 Microsoft C++ 生成工具和 WebView2；macOS 需 Xcode Command Line Tools（`xcode-select --install`），参考 [Tauri 环境准备](https://tauri.app/start/prerequisites/)
 - Tauri CLI（可选）：`cargo install tauri-cli --version 2.13.1 --locked`（更旧的版本不认识安装程序的部分设置）；不装的话把下面的 `cargo tauri` 换成 `npm run tauri`
 
 ### 克隆项目
@@ -222,7 +228,13 @@ npm run tauri dev
 开发时建议把数据目录指到一个单独的文件夹，以免影响正在使用的 Tai：
 
 ```powershell
+# Windows (PowerShell)
 $env:TAI_ROOT = "D:\tai-dev"; cargo tauri dev
+```
+
+```bash
+# macOS
+TAI_ROOT=/tmp/tai-dev npm run tauri dev
 ```
 
 ### 运行测试
@@ -240,7 +252,7 @@ cd rust/app
 cargo tauri build
 ```
 
-输出位置：`rust/target/release/bundle/nsis/Tai_<version>_x64-setup.exe`，程序本体是 `rust/target/release/tai-app.exe`
+Windows 输出位置：`rust/target/release/bundle/nsis/Tai_<version>_x64-setup.exe`，程序本体是 `rust/target/release/tai-app.exe`；macOS 输出位置：`rust/target/release/bundle/macos/Tai.app` 与 `rust/target/release/bundle/dmg/Tai_<version>_<arch>.dmg`
 
 ### 构建便携目录
 
@@ -273,7 +285,7 @@ cargo tauri build
    git push origin vx.y.z
    ```
 
-3. GitHub Actions 会自动打包，并创建一个草稿 Release，附带安装版、免安装版（各有一个 `.sha256` 校验文件）和浏览器扩展
+3. GitHub Actions 会自动打包，并创建一个草稿 Release，附带 Windows 安装版与免安装版、macOS `.dmg` 安装镜像（各有一个 `.sha256` 校验文件）和浏览器扩展
 4. 到 Release 页面检查说明和文件，没问题就点发布
 5. 发布后更新 Scoop 和 winget 的清单，步骤见 [packaging/README.md](packaging/README.md)
 
@@ -286,7 +298,7 @@ cargo tauri build
 | 目录 | 内容 |
 | --- | --- |
 | `rust/crates/tai-core` | 核心：前台窗口追踪、SQLite 存储、统计查询、配置、网站扩展的 WebSocket 服务 |
-| `rust/app/src-tauri` | Tauri 外壳：窗口、托盘、单实例、开机自启、命令接口 |
+| `rust/app/src-tauri` | Tauri 外壳：窗口、托盘 / 菜单栏、单实例、开机自启、命令接口 |
 | `rust/app/src` | 界面：Vue 3 + TypeScript |
 | `rust/app/locales` | 各语言的界面文字 |
 | `rust/app/design` | 各页面的设计说明 |
@@ -296,11 +308,11 @@ cargo tauri build
 
 ## 数据与隐私
 
-- 所有数据都保存在本机程序目录下的 `Data\data.db`（不加密的 SQLite）和 `Data\AppConfig.json` 里
+- Windows 版所有数据保存在本机程序目录下的 `Data\data.db`（不加密的 SQLite）和 `Data\AppConfig.json` 里；macOS 版保存在 `~/Library/Application Support/Tai/Data/`（`data.db` 和 `AppConfig.json`）
 - 窗口标题（如文档名、聊天窗口名）只保存在本机，可在设置里关闭，也可以排除单个应用。浏览器和密码管理器默认不记录。自动备份不含窗口标题；导出的 CSV 和分类文件可能含有
 - 时间线（每个应用从几点用到几点）只保存在本机，可在设置里关闭。自动备份和导出的 CSV 里含有时间线
 - 用自带的分类库整理时全部在本机完成，不发送也不下载任何东西。默认关闭，你不用它就什么都不做
-- 只有填了自己的 key 或自定义服务并点「让 AI 判断」，才会把没有分类的程序名、文件说明、产品名、公司名或网站域名，以及你的分类名称发给你选的服务（OpenAI、Jev 或你自己填的地址）。看域名认不出来的网站，Tai 会自己打开它的首页，把标题和简介一起发送；已经不存在的域名只发送主域名。填了 OpenAI 的 key 或自定义服务，还认不出来或没有合适分类的会再问它，并发送你的分类名称和各个分类占用时间的百分比。不发送窗口标题、文件路径、时长、内网名字和已忽略的应用、网站。key 由 Windows 加密后存在本机，不会进备份、导出和日志
+- 只有填了自己的 key 或自定义服务并点「让 AI 判断」，才会把没有分类的程序名、文件说明、产品名、公司名或网站域名，以及你的分类名称发给你选的服务（OpenAI、Jev 或你自己填的地址）。看域名认不出来的网站，Tai 会自己打开它的首页，把标题和简介一起发送；已经不存在的域名只发送主域名。填了 OpenAI 的 key 或自定义服务，还认不出来或没有合适分类的会再问它，并发送你的分类名称和各个分类占用时间的百分比。不发送窗口标题、文件路径、时长、内网名字和已忽略的应用、网站。key 在本机加密保存，不会进备份、导出和日志
 - Tai 只在四种情况下联网：开启网站统计后下载网站图标（先向网站下载，下载不到再向 DuckDuckGo 要，它会因此知道网站的域名，但不知道具体网页）；你点「检查更新」或打开「启动时检查更新」（默认关闭）时，向 GitHub 查询最新版本和更新内容；你点「下载并更新」时，从 GitHub 下载新版本；你保存 key、设置自定义服务或点「让 AI 判断」时，向 OpenAI、Jev 或你自己填的地址提问，点「让 AI 判断」时还会打开没有分类的网站的首页
 - 只有打开「允许 AI 工具查询」（默认关闭），你添加了 Tai 的 AI 工具才能读取使用时长、时间线、窗口标题和网址。Tai 只在本机回答它，它会不会再发给自己的服务商，由那个工具决定
 - 除此之外，Tai 不会收集或上传你的任何信息

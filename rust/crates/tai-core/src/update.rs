@@ -182,6 +182,19 @@ pub fn fetch_latest(source: &Source) -> Result<Release> {
     parse_release(&answer?, source)
 }
 
+/// The setup and the portable zip of `version` for this processor. The Arm64 names sort after the x64 setup, because
+/// Tai 1.x downloads the first file of a release.
+fn file_names(version: &str) -> (String, String) {
+    if cfg!(target_os = "macos") {
+        let arch = if cfg!(target_arch = "aarch64") { "arm64" } else { "x64" };
+        (format!("Tai_macos_{version}_{arch}.dmg"), format!("Tai_macos_{version}_{arch}.app.tar.gz"))
+    } else if cfg!(target_arch = "aarch64") {
+        (format!("Tai_arm64_{version}-setup.exe"), format!("Tai_arm64_{version}_portable.zip"))
+    } else {
+        (format!("Tai_{version}_x64-setup.exe"), format!("Tai_{version}_x64_portable.zip"))
+    }
+}
+
 fn parse_release(json: &str, source: &Source) -> Result<Release> {
     #[derive(Deserialize)]
     struct Latest {
@@ -220,7 +233,8 @@ fn parse_release(json: &str, source: &Source) -> Result<Release> {
             && sha256.bytes().all(|b| b.is_ascii_hexdigit());
         good.then(|| Asset { url: f.browser_download_url.clone(), size: f.size, sha256, name })
     };
-    let (setup, zip) = (file(format!("Tai_{version}_x64-setup.exe")), file(format!("Tai_{version}_x64_portable.zip")));
+    let (setup, zip) = file_names(&version);
+    let (setup, zip) = (file(setup), file(zip));
     let size = |f: &Option<Asset>| f.as_ref().map_or(0, |f| f.size);
     Ok(Release { url, notes, setup_size: size(&setup), zip_size: size(&zip), setup, zip, version })
 }
@@ -287,11 +301,11 @@ mod tests {
             })
         };
         let read = |assets: Vec<serde_json::Value>| parse_release(&serde_json::json!({ "tag_name": "v2.8.0", "assets": assets }).to_string()).unwrap();
-        let (setup, zip) = ("Tai_2.8.0_x64-setup.exe", "Tai_2.8.0_x64_portable.zip");
-        let r = read(vec![file("Tai_2.8.0_x64-setup.exe.sha256"), file(setup), file(zip), file("Tai_extension_chrome_2.8.0.zip")]);
+        let (setup, zip) = &file_names("2.8.0");
+        let r = read(vec![file(&format!("{setup}.sha256")), file(setup), file(zip), file("Tai_extension_chrome_2.8.0.zip")]);
         let s = r.setup.clone().unwrap();
-        assert_eq!((s.name.as_str(), s.size, s.sha256), (setup, 5_480_987, hash.to_lowercase()));
-        assert_eq!((r.zip.as_ref().unwrap().name.as_str(), r.setup_size, r.zip_size), (zip, 5_480_987, 5_480_987));
+        assert_eq!((&s.name, s.size, s.sha256), (setup, 5_480_987, hash.to_lowercase()));
+        assert_eq!((&r.zip.as_ref().unwrap().name, r.setup_size, r.zip_size), (zip, 5_480_987, 5_480_987));
 
         for (what, key, value) in [
             ("other host", "browser_download_url", serde_json::json!(format!("https://example.com/woijfwefw/Tai/releases/download/v2.8.0/{setup}"))),
@@ -303,7 +317,7 @@ mod tests {
             ("still uploading", "state", serde_json::json!("starter")),
             ("empty", "size", serde_json::json!(0)),
             ("too large", "size", serde_json::json!(FILE_MAX + 1)),
-            ("other name", "name", serde_json::json!("Tai_2.7.0_x64-setup.exe")),
+            ("other name", "name", serde_json::json!(file_names("2.7.0").0)),
         ] {
             let mut bad = file(setup);
             bad[key] = value;

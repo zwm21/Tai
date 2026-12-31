@@ -191,6 +191,11 @@ fn write(root: &Path, k: &Keys) -> Result<()> {
     }
     let part = to.with_extension("json.tmp");
     std::fs::write(&part, serde_json::to_string_pretty(k)?).context("write the keys")?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&part, std::fs::Permissions::from_mode(0o600));
+    }
     std::fs::rename(&part, &to).context("write the keys")
 }
 
@@ -328,14 +333,98 @@ mod seal {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+mod seal {
+    use std::io::Read;
+
+    use anyhow::{bail, Context, Result};
+    use sha2::{Digest, Sha256};
+
+    const SALT: &[u8] = b"Tai decision key macOS v1";
+
+    fn master_key() -> [u8; 32] {
+        let uuid = crate::macos::machine_uuid();
+        let uid = unsafe { libc::geteuid() };
+        let mut h = Sha256::new();
+        h.update(SALT);
+        h.update(uuid.as_bytes());
+        h.update(uid.to_le_bytes());
+        h.finalize().into()
+    }
+
+    fn keystream(key: &[u8; 32], nonce: &[u8; 16], len: usize) -> Vec<u8> {
+        let mut out = Vec::with_capacity(len);
+        let mut block = 0u64;
+        while out.len() < len {
+            let mut h = Sha256::new();
+            h.update(b"enc");
+            h.update(key);
+            h.update(nonce);
+            h.update(block.to_le_bytes());
+            let chunk = h.finalize();
+            let take = (len - out.len()).min(chunk.len());
+            out.extend_from_slice(&chunk[..take]);
+            block += 1;
+        }
+        out
+    }
+
+    fn tag(key: &[u8; 32], nonce: &[u8; 16], cipher: &[u8]) -> [u8; 32] {
+        let mut inner = Sha256::new();
+        inner.update(b"mac-in");
+        inner.update(key);
+        inner.update(nonce);
+        inner.update(cipher);
+        let inner_hash = inner.finalize();
+        let mut outer = Sha256::new();
+        outer.update(b"mac-out");
+        outer.update(key);
+        outer.update(inner_hash);
+        outer.finalize().into()
+    }
+
+    pub fn seal(plain: &[u8]) -> Result<Vec<u8>> {
+        let mut nonce = [0u8; 16];
+        std::fs::File::open("/dev/urandom")
+            .and_then(|mut f| f.read_exact(&mut nonce))
+            .context("read random nonce")?;
+        let key = master_key();
+        let ks = keystream(&key, &nonce, plain.len());
+        let cipher: Vec<u8> = plain.iter().zip(ks).map(|(p, k)| p ^ k).collect();
+        let mac = tag(&key, &nonce, &cipher);
+        let mut out = Vec::with_capacity(16 + 32 + cipher.len());
+        out.extend_from_slice(&nonce);
+        out.extend_from_slice(&mac);
+        out.extend_from_slice(&cipher);
+        Ok(out)
+    }
+
+    pub fn open(sealed: &[u8]) -> Result<Vec<u8>> {
+        if sealed.len() < 48 {
+            bail!("sealed key too short");
+        }
+        let nonce: [u8; 16] = sealed[..16].try_into().unwrap();
+        let got_mac = &sealed[16..48];
+        let cipher = &sealed[48..];
+        let key = master_key();
+        let want_mac = tag(&key, &nonce, cipher);
+        let diff = got_mac.iter().zip(want_mac.iter()).fold(0u8, |acc, (a, b)| acc | (a ^ b));
+        if diff != 0 {
+            bail!("key authentication failed");
+        }
+        let ks = keystream(&key, &nonce, cipher.len());
+        Ok(cipher.iter().zip(ks).map(|(c, k)| c ^ k).collect())
+    }
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 mod seal {
     pub fn seal(_: &[u8]) -> anyhow::Result<Vec<u8>> {
-        anyhow::bail!("only on Windows")
+        anyhow::bail!("only on Windows and macOS")
     }
 
     pub fn open(_: &[u8]) -> anyhow::Result<Vec<u8>> {
-        anyhow::bail!("only on Windows")
+        anyhow::bail!("only on Windows and macOS")
     }
 }
 

@@ -22,7 +22,7 @@ DesktopEditors | onlyoffice
 editors | | ask
 # Other office suites
 HncWord; FreeOffice; TextMaker; PlanMaker; TextMakerFree; wordperfect; Calligra
-hwp; wpwin; numbers; pages | | need hancom/office/softmaker/corel/calligra/apple/word
+hwp; wpwin; numbers; pages; keynote | | need hancom/office/softmaker/corel/calligra/apple/word
 Acrobat; AcroRd32 | Acrobat Reader; Acrobat DC; Adobe Acrobat; Adobe Acrobat Reader; Adobe Reader
 # Foxit PDF
 FoxitPDFReader; FoxitPDFEditor; FoxitPhantomPDF; FoxitPhantom; FoxitPDFEditorPro | FoxitReader
@@ -132,8 +132,9 @@ novlr.org autocrit.com noteplan.co
 Todoist; TickTick; DidaTo; dida; Microsoft.Todos; OmniFocus; Superlist; Super Productivity; Fantastical; Rainlendar2; RainlendarX; HxCalendarAppImm
 DesktopCal; Pomotodo; FocusToDo
 | 滴答清单; Microsoft To Do; Any.do; 番茄ToDo; Superproductivity; Akiflow; Sunsama; Morgen; 桌面日历; 人生日历; CalendarTask; Focus To-Do; 时间序; 指尖时光; 高效清单; 朝夕日历
-| Amazing Marvin
-Things; Calendar; Forest | Todo; Motion; Cron | ask
+| Amazing Marvin; 提醒事项
+Reminders; Calendar | | need apple
+Things; Forest | Todo; Motion; Cron | ask
 # Project management
 WINPROJ; Primavera; OmniPlan; EdrawProj; monday.com; basecamp 3; Worktile; PingCode; Leangoo; Airfocus; Productboard
 | ProjectLibre; GanttProject; Edraw Project; ClickUp; Jira Cloud; Basecamp 4; Teambition; 飞书项目; 板栗看板; Taskade; YouTrack

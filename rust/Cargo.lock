@@ -3502,7 +3502,7 @@ dependencies = [
 
 [[package]]
 name = "tai-app"
-version = "2.12.0"
+version = "2.13.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -3523,11 +3523,12 @@ dependencies = [
 
 [[package]]
 name = "tai-core"
-version = "2.12.0"
+version = "2.13.0"
 dependencies = [
  "anyhow",
  "chrono",
  "image",
+ "libc",
  "log",
  "parking_lot",
  "png 0.17.16",

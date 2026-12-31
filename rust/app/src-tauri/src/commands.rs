@@ -189,6 +189,7 @@ fn drop_category_reminders(app: AppHandle, st: State<AppState>, kind: ReminderKi
 #[serde(rename_all = "camelCase")]
 pub struct AppInfo {
     version: String,
+    platform: &'static str,
     data_dir: String,
     web_server_running: bool,
     /// Why the server did not start: "inUse" (another program holds 127.0.0.1:8908), "reserved" (Windows reserves the
@@ -208,6 +209,7 @@ pub fn app_info(app: AppHandle, st: State<AppState>, retry: Option<bool>) -> App
     }
     AppInfo {
         version: app.package_info().version.to_string(),
+        platform: std::env::consts::OS,
         data_dir: st.shared.data_dir.display().to_string(),
         web_server_running: st.web.lock().is_some(),
         web_error: st.web_error.lock().map(crate::WebError::code),
@@ -768,6 +770,64 @@ pub fn clear_timeline(st: State<AppState>) -> R<()> {
     shared(&st).db.clear_timeline().map(drop).map_err(e("clear_timeline"))
 }
 
+/// Preview days where `DailyLogModels` exceeds the capped sum of `HoursLogModels` (#461).
+#[tauri::command(async)]
+pub fn inflated_days(st: State<AppState>) -> R<InflatedDays> {
+    shared(&st).db.inflated_days().map_err(e("inflated_days"))
+}
+
+/// Align inflated 1.x `DailyLogModels` rows with `HoursLogModels` after saving a safety copy (#461).
+#[tauri::command(async)]
+pub fn repair_inflated_days(app: AppHandle, st: State<AppState>) -> R<InflatedDays> {
+    const CMD: &str = "repair_inflated_days";
+    let Some(_one) = crate::legacy::Importing::begin() else { return Err(coded(CMD, "busy", json!({}))) };
+    let _no_backup = st.backup.hold();
+    let shared = shared(&st);
+    let done = tai_core::store::repair_inflated_with_backup(&shared.db, &shared.data_dir).map_err(|x| match x {
+        tai_core::store::RepairError::NoSpace { need } => coded(CMD, "diskFull", json!({ "size": crate::backup::size_text(need) })),
+        tai_core::store::RepairError::Failed(err) => {
+            log::error!("{CMD}: {err:#}");
+            coded(CMD, "repairFailed", json!({}))
+        }
+    })?;
+    crate::tray::refresh_tooltip(&app);
+    let _ = app.emit(crate::CHANGED_EVENT, ());
+    let _ = app.emit("tai://updated", ());
+    Ok(done)
+}
+
+/// Whether the process has OS accessibility permission to read other apps' window titles (always true on Windows).
+#[tauri::command]
+pub fn accessibility_status() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        tai_core::macos::accessibility_trusted()
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        true
+    }
+}
+
+/// Prompt for macOS Accessibility permission and open System Settings › Privacy & Security › Accessibility.
+#[tauri::command]
+pub fn request_accessibility() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        let trusted = tai_core::macos::prompt_accessibility();
+        if !trusted {
+            let _ = std::process::Command::new("open")
+                .arg("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
+                .spawn();
+        }
+        trusted
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        true
+    }
+}
+
 /// What 清空已忽略应用的记录 would remove under the current ignore lists (#383).
 #[tauri::command]
 pub fn ignored_data(st: State<AppState>) -> R<IgnoredData> {
@@ -844,24 +904,43 @@ pub fn write_text_file(path: String, content: String) -> R<()> {
 
 #[tauri::command]
 pub fn open_path(path: String) -> R<()> {
-    std::process::Command::new("explorer").arg(&path).spawn().map(|_| ()).map_err(e("open_path"))
+    #[cfg(target_os = "macos")]
+    return std::process::Command::new("open").arg(&path).spawn().map(|_| ()).map_err(e("open_path"));
+    #[cfg(windows)]
+    return std::process::Command::new("explorer").arg(&path).spawn().map(|_| ()).map_err(e("open_path"));
+    #[cfg(not(any(windows, target_os = "macos")))]
+    return std::process::Command::new("xdg-open").arg(&path).spawn().map(|_| ()).map_err(e("open_path"));
 }
 
 #[tauri::command(async)]
 pub fn file_exists(path: String) -> bool {
-    std::path::Path::new(&path).is_file()
+    let p = std::path::Path::new(&path);
+    p.is_file() || (cfg!(target_os = "macos") && path.ends_with(".app") && p.is_dir())
 }
 
 #[tauri::command]
 pub fn reveal_in_folder(path: String) -> R<()> {
-    std::process::Command::new("explorer").arg(format!("/select,{path}")).spawn().map(|_| ()).map_err(e("reveal_in_folder"))
+    #[cfg(target_os = "macos")]
+    return std::process::Command::new("open").args(["-R", &path]).spawn().map(|_| ()).map_err(e("reveal_in_folder"));
+    #[cfg(windows)]
+    return std::process::Command::new("explorer").arg(format!("/select,{path}")).spawn().map(|_| ()).map_err(e("reveal_in_folder"));
+    #[cfg(not(any(windows, target_os = "macos")))]
+    {
+        let dir = std::path::Path::new(&path).parent().unwrap_or(std::path::Path::new(&path));
+        std::process::Command::new("xdg-open").arg(dir).spawn().map(|_| ()).map_err(e("reveal_in_folder"))
+    }
 }
 
 /// Open an http(s) URL in the default browser.
 #[tauri::command]
 pub fn open_url(url: String) -> R<()> {
     let url = if url.starts_with("http://") || url.starts_with("https://") { url } else { format!("http://{url}") };
-    std::process::Command::new("rundll32").args(["url.dll,FileProtocolHandler", &url]).spawn().map(|_| ()).map_err(e("open_url"))
+    #[cfg(target_os = "macos")]
+    return std::process::Command::new("open").arg(&url).spawn().map(|_| ()).map_err(e("open_url"));
+    #[cfg(windows)]
+    return std::process::Command::new("rundll32").args(["url.dll,FileProtocolHandler", &url]).spawn().map(|_| ()).map_err(e("open_url"));
+    #[cfg(not(any(windows, target_os = "macos")))]
+    return std::process::Command::new("xdg-open").arg(&url).spawn().map(|_| ()).map_err(e("open_url"));
 }
 
 #[tauri::command]

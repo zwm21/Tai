@@ -914,6 +914,157 @@ impl Db {
             .collect::<rusqlite::Result<Vec<_>>>()?;
         Ok(v)
     }
+
+    /// Preview days where `DailyLogModels` exceeds the capped sum of `HoursLogModels` on the same calendar day (#461).
+    pub fn inflated_days(&self) -> Result<InflatedDays> {
+        Ok(summarize_inflated(&find_inflated_days(&self.conn())?))
+    }
+
+    /// Align inflated `DailyLogModels` rows with the capped sum of `HoursLogModels` on the same calendar day (#461).
+    /// Summary-only days without hourly rows for that app stay untouched.
+    pub fn repair_inflated_days(&self) -> Result<InflatedDays> {
+        let mut c = self.conn();
+        let tx = c.transaction()?;
+        let found = find_inflated_days(&tx)?;
+        let out = summarize_inflated(&found);
+        if found.is_empty() {
+            return Ok(out);
+        }
+        let mut insert_day = tx.prepare("INSERT INTO DailyLogModels (Date, Time, AppModelID) VALUES (?1, ?2, ?3)")?;
+        let mut clear_excess =
+            tx.prepare("UPDATE ImportSlotModels SET Given=0 WHERE Kind=?1 AND ItemID=?2 AND Slot=?3 AND Given<>0")?;
+        for row in &found {
+            if !row.row_ids.is_empty() {
+                tx.execute(&format!("DELETE FROM DailyLogModels WHERE ID IN ({})", id_csv(&row.row_ids)), [])?;
+            }
+            insert_day.execute(params![crate::ledger::slot_text(row.day_slot), row.hourly_capped, row.app_id])?;
+            clear_excess.execute(params![crate::ledger::DAILY, row.app_id, row.day_slot])?;
+        }
+        drop((insert_day, clear_excess));
+        tx.execute_batch(RECOUNT_TOTALS)?;
+        crate::usage_days::refresh(&tx, "", None)?;
+        tx.commit()?;
+        self.apps_changed();
+        self.titles_changed();
+        self.epoch.fetch_add(1, Ordering::Relaxed);
+        drop(c);
+        log::info!(
+            "repaired inflated 1.x daily rows: {} app-day(s) across {} day(s) ({} app(s)), -{} s",
+            out.rows,
+            out.days,
+            out.apps,
+            out.excess_seconds
+        );
+        Ok(out)
+    }
+}
+
+pub(crate) const BEFORE_REPAIR: &str = "data-before-repair-";
+
+/// Why inflated daily rows could not be repaired.
+#[derive(Debug, thiserror::Error)]
+pub enum RepairError {
+    #[error("not enough disk space, {need} bytes needed")]
+    NoSpace { need: u64 },
+    #[error("{0:#}")]
+    Failed(#[from] anyhow::Error),
+}
+
+/// [`Db::repair_inflated_days`] after saving a safety copy of the database in `Data/backup` (#461).
+pub fn repair_inflated_with_backup(db: &Db, root: &std::path::Path) -> Result<InflatedDays, RepairError> {
+    if db.inflated_days()?.rows == 0 {
+        return Ok(InflatedDays::default());
+    }
+    crate::app_merge::with_backup(
+        db,
+        root,
+        BEFORE_REPAIR,
+        |need| RepairError::NoSpace { need },
+        || db.repair_inflated_days().map_err(RepairError::from),
+    )
+}
+
+/// One `(day, app)` pair where `HoursLogModels` has recorded time and `DailyLogModels` exceeds it.
+struct InflatedRow {
+    day_slot: u32,
+    app_id: i64,
+    daily_capped: i64,
+    hourly_capped: i64,
+    row_ids: Vec<i64>,
+}
+
+fn find_inflated_days(c: &Connection) -> Result<Vec<InflatedRow>> {
+    use crate::ledger::slot_of;
+    let mut valid_apps = HashSet::new();
+    {
+        let mut s = c.prepare("SELECT ID FROM AppModels WHERE ID > 0")?;
+        let mut rows = s.query([])?;
+        while let Some(r) = rows.next()? {
+            valid_apps.insert(r.get::<_, i64>(0)?);
+        }
+    }
+    let mut hour_buckets: HashMap<(i64, u32), i64> = HashMap::new();
+    {
+        let mut s = c.prepare("SELECT AppModelID, DataTime, COALESCE(Time,0) FROM HoursLogModels WHERE AppModelID > 0")?;
+        let mut rows = s.query([])?;
+        while let Some(r) = rows.next()? {
+            let app = r.get::<_, i64>(0)?;
+            if !valid_apps.contains(&app) {
+                continue;
+            }
+            let Ok(text) = r.get_ref(1)?.as_str() else { continue };
+            let Some(slot) = slot_of(text) else { continue };
+            let secs = r.get::<_, i64>(2)?.max(0);
+            if secs > 0 {
+                let v = hour_buckets.entry((app, slot)).or_default();
+                *v = (*v + secs).min(HOUR_CAP);
+            }
+        }
+    }
+    let mut hourly_by_day: HashMap<(i64, u32), i64> = HashMap::new();
+    for ((app, hour_slot), secs) in hour_buckets {
+        let day_slot = hour_slot / 100 * 100;
+        let v = hourly_by_day.entry((app, day_slot)).or_default();
+        *v = (*v + secs).min(DAY_CAP);
+    }
+
+    let mut daily_by_day: HashMap<(i64, u32), (i64, Vec<i64>)> = HashMap::new();
+    {
+        let mut s = c.prepare("SELECT ID, AppModelID, Date, COALESCE(Time,0) FROM DailyLogModels WHERE AppModelID > 0")?;
+        let mut rows = s.query([])?;
+        while let Some(r) = rows.next()? {
+            let id = r.get::<_, i64>(0)?;
+            let app = r.get::<_, i64>(1)?;
+            if !valid_apps.contains(&app) {
+                continue;
+            }
+            let Ok(text) = r.get_ref(2)?.as_str() else { continue };
+            let Some(slot) = slot_of(text) else { continue };
+            let day_slot = slot / 100 * 100;
+            let secs = r.get::<_, i64>(3)?.max(0);
+            let entry = daily_by_day.entry((app, day_slot)).or_default();
+            entry.0 += secs;
+            entry.1.push(id);
+        }
+    }
+
+    let mut out = Vec::new();
+    for ((app_id, day_slot), (raw_daily, row_ids)) in daily_by_day {
+        let Some(&hourly_capped) = hourly_by_day.get(&(app_id, day_slot)).filter(|&&h| h > 0) else { continue };
+        let daily_capped = raw_daily.min(DAY_CAP);
+        if daily_capped > hourly_capped {
+            out.push(InflatedRow { day_slot, app_id, daily_capped, hourly_capped, row_ids });
+        }
+    }
+    out.sort_by_key(|x| (x.day_slot, x.app_id));
+    Ok(out)
+}
+
+fn summarize_inflated(found: &[InflatedRow]) -> InflatedDays {
+    let days = found.iter().map(|x| x.day_slot).collect::<HashSet<_>>().len();
+    let apps = found.iter().map(|x| x.app_id).collect::<HashSet<_>>().len();
+    let excess_seconds = found.iter().map(|x| x.daily_capped - x.hourly_capped).sum();
+    InflatedDays { days, apps, rows: found.len(), excess_seconds }
 }
 
 /// The tables with time that is part of no total.
@@ -1310,5 +1461,62 @@ mod tests {
         let days = db.daily(d(2026, 3, 1), d(2026, 3, 31), None).unwrap();
         assert_eq!(days.len(), 31);
         assert_eq!(days[4].seconds, 100);
+    }
+
+    /// Issue #461: Tai 1.5.0.6 could inflate `DailyLogModels` while `HoursLogModels` stayed capped and accurate.
+    /// Repairing aligns those days with `HoursLogModels`, leaves summary-only days untouched, creates a safety backup,
+    /// and updates the ledger so merging an old backup does not bring the inflated hours back.
+    #[test]
+    fn repairs_inflated_1x_daily_rows() {
+        let dir = tempfile::tempdir().unwrap();
+        let old_path = dir.path().join("old_1x.db");
+        {
+            let old = Db::open(&old_path).unwrap();
+            let edge = old.ensure_app("msedge", "Microsoft Edge", "", "").unwrap().id;
+            // 6.24: 8h 59m (32340 s) in HoursLogModels across 9 hours, but 16h (57600 s) in DailyLogModels
+            for h in 9..17 {
+                old.conn()
+                    .execute(
+                        "INSERT INTO HoursLogModels (DataTime, Time, AppModelID) VALUES (?1, 3600, ?2)",
+                        params![format!("2026-06-24 {h:02}:00:00"), edge],
+                    )
+                    .unwrap();
+            }
+            old.conn()
+                .execute("INSERT INTO HoursLogModels (DataTime, Time, AppModelID) VALUES ('2026-06-24 17:00:00', 3540, ?1)", [edge])
+                .unwrap();
+            old.conn()
+                .execute("INSERT INTO DailyLogModels (Date, Time, AppModelID) VALUES ('2026-06-24 00:00:00', 57600, ?1)", [edge])
+                .unwrap();
+            // Summary-only day without hourly rows: must stay untouched (7200 s)
+            old.conn()
+                .execute("INSERT INTO DailyLogModels (Date, Time, AppModelID) VALUES ('2025-01-10 00:00:00', 7200, ?1)", [edge])
+                .unwrap();
+            old.conn().execute_batch(RECOUNT_TOTALS).unwrap();
+        }
+
+        let root = dir.path().join("tai2");
+        let db = Db::open(&root.join("Data").join("data.db")).unwrap();
+        db.set_host("host-a");
+        db.ensure_segment(d(2026, 12, 31), false).unwrap();
+        crate::legacy::merge_data(&db, &root, &crate::legacy::Source::File(old_path.clone())).unwrap();
+
+        assert_eq!(db.total_seconds(d(2026, 6, 24), d(2026, 6, 24)).unwrap(), 57_600);
+        let preview = db.inflated_days().unwrap();
+        assert_eq!(preview, InflatedDays { days: 1, apps: 1, rows: 1, excess_seconds: 57_600 - 32_340 });
+
+        let fixed = repair_inflated_with_backup(&db, &root).unwrap();
+        assert_eq!(fixed, preview);
+        assert_eq!(db.inflated_days().unwrap(), InflatedDays::default());
+        assert_eq!(db.total_seconds(d(2026, 6, 24), d(2026, 6, 24)).unwrap(), 32_340);
+        assert_eq!(db.total_seconds(d(2025, 1, 10), d(2025, 1, 10)).unwrap(), 7_200);
+        let edge = db.all_apps().unwrap()[0].id;
+        assert_eq!(db.app_by_id(edge).unwrap().unwrap().total_time, 32_340 + 7_200);
+
+        // Safety backup exists, and re-merging the original 1.x database does not re-add the inflated excess
+        let backups = crate::legacy::own_backups(&root, BEFORE_REPAIR);
+        assert_eq!(backups.len(), 1);
+        crate::legacy::merge_data(&db, &root, &crate::legacy::Source::File(old_path)).unwrap();
+        assert_eq!(db.total_seconds(d(2026, 6, 24), d(2026, 6, 24)).unwrap(), 32_340);
     }
 }

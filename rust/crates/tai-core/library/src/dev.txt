@@ -39,7 +39,7 @@ CodeBuddy; CodeBuddy CN
 | Comate; Lingma
 sublime_text | Sublime Text
 # Code editors
-subl; lapce; lite-xl; geany; komodo
+subl; lapce; lite-xl; geany; komodo; CotEditor; TextMate; BBEdit; Kaleidoscope
 atom; brackets | | ask
 notepad++
 notepad--; ndd
@@ -89,7 +89,8 @@ WindowsTerminal; OpenConsole | Windows Terminal
 powershell; pwsh; powershell_ise; cmd; conhost; mintty; git-bash; wsl; wslhost
 bash; kali | ubuntu; debian | ask
 # Terminals
-alacritty; wezterm-gui; ConEmu64; ConEmu; Cmder; ghostty | Fluent Terminal; WaveTerm
+alacritty; wezterm-gui; ConEmu64; ConEmu; Cmder; ghostty; iTerm2; iTerm | Fluent Terminal; WaveTerm
+Terminal | 终端 | need apple/utilities/gnome/xfce/mate/konsole
 Warp; Hyper; Tabby; rio; Wave | | ask
 # Reverse engineering
 dnSpy; ILSpy; dotPeek64; ida64; ida; idaq; idaq64; x64dbg; x32dbg; OllyDbg; ghidraRun; WinDbgX; dbgx.shell; HxD; 010Editor; ImHex; ImHexGui
@@ -114,7 +115,8 @@ Codex; OpenCode; Aider | Claude Code; cline; T3 Code; Factory; Kilo Code
 Conductor; Goose | | ask
 # Mobile development
 scrcpy; genyshell | ReactNativeDebugger; flutter; Genymotion
-expo; Flipper; adb; xcode | | ask
+expo; Flipper; adb | | ask
+Xcode | | need apple/applications
 # Local servers
 xampp-control; phpstudy_pro; phpstudy; wampmanager; laragon; MAMP; nginx; httpd | Navicat Monitor; FlyEnv
 | Herd | ask
@@ -303,7 +305,7 @@ Ssms
 profiler | | need sql/azure/microsoft
 # Database clients
 heidisql; SQLyog; SQLyogCommunity; SQLyogEnt; plsqldev; sqldeveloper; sqldeveloper64W; pgAdmin4; DB Browser for SQLite; SQLiteExpertPro64; SQLiteSpy
-TablePlus; Beekeeper Studio; DbGate; chat2db; antares; SQLynx; DataStudio
+TablePlus; Sequel Ace; Beekeeper Studio; DbGate; chat2db; antares; SQLynx; DataStudio
 | MySQLWorkbench; SQLiteStudio; beekeeper-studio; DbVisualizer; dbvis; Aqua Data Studio; DbSchema
 Toad | | ask
 # Data store clients

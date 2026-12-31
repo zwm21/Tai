@@ -1,6 +1,6 @@
 name: Release
 
-# Push a tag like v2.0.1 to build and create a DRAFT GitHub release (installer + portable zip).
+# Push a tag like v2.0.1 to build and create a DRAFT GitHub release (installer + portable zip + macOS DMG).
 # Run it manually (workflow_dispatch) for a test build: the files are uploaded as workflow artifacts only.
 on:
   push:
@@ -17,7 +17,38 @@ concurrency:
 
 jobs:
   build:
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      # One after the other: the Windows x64 build creates the draft, the other builds add their files to it.
+      # Publish the draft only after all four are done.
+      max-parallel: 1
+      matrix:
+        include:
+          - os: windows-latest
+            platform: windows
+            arch: x64
+            rust_target: ''
+            tauri_args: '--bundles nsis'
+            asset_pattern: ''
+          - os: windows-11-arm
+            platform: windows
+            arch: arm64
+            rust_target: ''
+            tauri_args: '--bundles nsis'
+            asset_pattern: 'Tai_arm64_[version][setup][ext]'
+          - os: macos-latest
+            platform: macos
+            arch: arm64
+            rust_target: aarch64-apple-darwin
+            tauri_args: '--target aarch64-apple-darwin --bundles dmg'
+            asset_pattern: 'Tai_macos_[version]_arm64[ext]'
+          - os: macos-latest
+            platform: macos
+            arch: x64
+            rust_target: x86_64-apple-darwin
+            tauri_args: '--target x86_64-apple-darwin --bundles dmg'
+            asset_pattern: 'Tai_macos_[version]_x64[ext]'
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
 
@@ -28,14 +59,22 @@ jobs:
           cache-dependency-path: rust/app/package-lock.json
 
       # rust/rust-toolchain.toml pins the exact toolchain (and clippy); rustup is preinstalled on the runner.
-      # Install it before the cache key is computed.
+      # Install it (and any cross-target on macOS) before the cache key is computed.
       - name: Install pinned toolchain
         working-directory: rust
-        run: rustup toolchain install
+        shell: bash
+        env:
+          RUST_TARGET: ${{ matrix.rust_target }}
+        run: |
+          rustup toolchain install
+          if [ -n "$RUST_TARGET" ]; then
+            rustup target add "$RUST_TARGET"
+          fi
 
       - uses: swatinem/rust-cache@v2
         with:
           workspaces: 'rust -> target'
+          shared-key: ${{ matrix.platform }}-${{ matrix.arch }}
 
       # The lockfile's resolved URLs point at a mirror; fetch from npmjs (same integrity hashes).
       - name: Install frontend dependencies
@@ -47,32 +86,35 @@ jobs:
 
       - name: Check versions
         id: version
-        shell: pwsh
+        shell: bash
         env:
           REF_TYPE: ${{ github.ref_type }}
           REF_NAME: ${{ github.ref_name }}
         run: |
-          $conf = (Get-Content rust/app/src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
-          $pkg = (Get-Content rust/app/package.json -Raw | ConvertFrom-Json).version
-          $toml = Get-Content rust/Cargo.toml -Raw
-          $m = [regex]::Match($toml, '(?ms)^\[workspace\.package\]\s*$[^\[]*?^version\s*=\s*"([^"]+)"')
-          if (-not $m.Success) { Write-Error 'rust/Cargo.toml: no version in [workspace.package]'; exit 1 }
-          $cargo = $m.Groups[1].Value
-          Write-Host "tauri.conf.json: $conf"
-          Write-Host "package.json:    $pkg"
-          Write-Host "Cargo.toml:      $cargo"
-          if ($conf -ne $pkg -or $conf -ne $cargo) {
-            Write-Error "Version mismatch (tauri.conf.json=$conf, package.json=$pkg, Cargo.toml=$cargo). Run: node rust/scripts/set-version.mjs <version>"
-            exit 1
+          node - <<'EOF'
+          const fs = require('node:fs');
+          const conf = JSON.parse(fs.readFileSync('rust/app/src-tauri/tauri.conf.json', 'utf8')).version;
+          const pkg = JSON.parse(fs.readFileSync('rust/app/package.json', 'utf8')).version;
+          const toml = fs.readFileSync('rust/Cargo.toml', 'utf8');
+          const m = toml.match(/^\[workspace\.package\][ \t]*\r?\n(?:(?!\[)[^\n]*\n)*?version[ \t]*=[ \t]*"([^"]+)"/m);
+          if (!m) { console.error('rust/Cargo.toml: no version in [workspace.package]'); process.exit(1); }
+          const cargo = m[1];
+          console.log(`tauri.conf.json: ${conf}`);
+          console.log(`package.json:    ${pkg}`);
+          console.log(`Cargo.toml:      ${cargo}`);
+          if (conf !== pkg || conf !== cargo) {
+            console.error(`Version mismatch (tauri.conf.json=${conf}, package.json=${pkg}, Cargo.toml=${cargo}). Run: node rust/scripts/set-version.mjs <version>`);
+            process.exit(1);
           }
-          if ($env:REF_TYPE -eq 'tag') {
-            $tag = $env:REF_NAME
-            if ($tag -ne "v$conf") {
-              Write-Error "Tag $tag does not match app version $conf (expected v$conf). Run: node rust/scripts/set-version.mjs $($tag.TrimStart('v'))"
-              exit 1
+          if (process.env.REF_TYPE === 'tag') {
+            const tag = process.env.REF_NAME;
+            if (tag !== `v${conf}`) {
+              console.error(`Tag ${tag} does not match app version ${conf} (expected v${conf}).`);
+              process.exit(1);
             }
           }
-          "version=$conf" >> $env:GITHUB_OUTPUT
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, `version=${conf}\n`);
+          EOF
 
       - name: Build and create draft release
         if: github.ref_type == 'tag'
@@ -81,26 +123,37 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           projectPath: rust/app
+          args: ${{ matrix.tauri_args }}
+          # Arm64 and macOS names have to sort after Tai_<version>_x64-setup.exe, see "Zip browser extensions".
+          releaseAssetNamePattern: ${{ matrix.asset_pattern }}
           tagName: ${{ github.ref_name }}
-          releaseName: 'Tai v__VERSION__'
+          releaseName: 'Tai __VERSION__'
           releaseDraft: true
           prerelease: false
           generateReleaseNotes: true
           releaseBody: |
-            - Installer: `Tai___VERSION___x64-setup.exe`. Already have Tai? Just run it, no need to uninstall first. Your records and settings are kept
-            - Portable: `Tai___VERSION___x64_portable.zip`, unzip and run
-            - Coming from 2.7.0 or an older 2.x: download it by hand this once. After that, one click inside Tai downloads and installs an update
+            - Windows installer (x64): `Tai___VERSION___x64-setup.exe`. Already have Tai? Just run it, no need to uninstall first. Your records and settings are kept
+            - Windows portable (x64): `Tai___VERSION___x64_portable.zip`, unzip and run
+            - Windows on Arm: `Tai_arm64___VERSION__-setup.exe` or `Tai_arm64___VERSION___portable.zip`
+            - macOS (Apple Silicon, M1–M5): `Tai_macos___VERSION___arm64.dmg`
+            - macOS (Intel): `Tai_macos___VERSION___x64.dmg`
+            - On macOS, the app is not notarized with an Apple Developer certificate yet: after dragging `Tai.app` to `Applications`, if macOS says it cannot verify the developer, allow it in System Settings → Privacy & Security ("Open Anyway") or run `xattr -cr /Applications/Tai.app`
+            - Coming from 2.7.0 or an older 2.x on Windows: download it by hand this once. After that, one click inside Tai downloads and installs an update
             - Coming from 1.x: Tai offers to import your old data on the first start
-            - Needs the WebView2 Runtime, the installer downloads it if it is missing
+            - On Windows, needs the WebView2 Runtime; the installer downloads it if it is missing
             - Browser extension (Chrome / Edge): install [Tai Web Time](https://chromewebstore.google.com/detail/tai-web-time/lojcjfcbehkdeflbmjjannobpongigdn) from the Chrome Web Store
 
             ---
 
-            - 安装版：下载 `Tai___VERSION___x64-setup.exe` 运行。已经装过 Tai 的直接运行就行，不用先卸载，记录和设置都会保留
-            - 免安装版：下载 `Tai___VERSION___x64_portable.zip`，解压即用
-            - 从 2.7.0 或更早的 2.x 升级：这一次需要手动下载，以后在 Tai 里点一下就能下载并安装更新
+            - Windows 安装版（x64）：下载 `Tai___VERSION___x64-setup.exe` 运行。已经装过 Tai 的直接运行就行，不用先卸载，记录和设置都会保留
+            - Windows 免安装版（x64）：下载 `Tai___VERSION___x64_portable.zip`，解压即用
+            - Windows on Arm 设备：下载 `Tai_arm64___VERSION__-setup.exe` 或 `Tai_arm64___VERSION___portable.zip`
+            - macOS（Apple Silicon，M1–M5）：下载 `Tai_macos___VERSION___arm64.dmg`
+            - macOS（Intel）：下载 `Tai_macos___VERSION___x64.dmg`
+            - macOS 首次打开提示：安装包暂未附加 Apple 开发者公证签名，将 `Tai.app` 拖入「应用程序」后若提示无法验证开发者，可在「系统设置 → 隐私与安全性」底部点击「仍要打开」，或在终端执行 `xattr -cr /Applications/Tai.app`
+            - Windows 从 2.7.0 或更早的 2.x 升级：这一次需要手动下载，以后在 Tai 里点一下就能下载并安装更新
             - 从 1.x 升级：启动后会自动提示导入旧数据
-            - 需要 WebView2 运行时，安装包会自动下载
+            - Windows 版需要 WebView2 运行时，安装包会自动下载
             - 浏览器扩展（Chrome / Edge）：在 Chrome 应用商店安装 [Tai 网页时长](https://chromewebstore.google.com/detail/tai-web-time/lojcjfcbehkdeflbmjjannobpongigdn)
 
       - name: Build
@@ -108,16 +161,20 @@ jobs:
         uses: tauri-apps/tauri-action@v1
         with:
           projectPath: rust/app
+          args: ${{ matrix.tauri_args }}
 
       # The portable build is the same release exe in a "Tai" folder; data is kept next to the exe.
-      # The installer and the zip are also staged in one folder for the workflow artifact.
-      - name: Make portable zip
-        id: portable
+      # The installer and the zip are also staged in one folder for checksums and workflow artifacts.
+      - name: Make portable zip (Windows)
+        if: matrix.platform == 'windows'
+        id: portable_win
         shell: pwsh
         env:
           VERSION: ${{ steps.version.outputs.version }}
+          ARCH: ${{ matrix.arch }}
         run: |
           $v = $env:VERSION
+          $name = if ($env:ARCH -eq 'arm64') { "Tai_arm64_${v}" } else { "Tai_${v}_x64" }
           $exe = 'rust/target/release/tai-app.exe'
           if (-not (Test-Path $exe)) { Write-Error "$exe not found"; exit 1 }
           $setup = @(Get-ChildItem 'rust/target/release/bundle/nsis/*-setup.exe' -ErrorAction SilentlyContinue)
@@ -127,19 +184,55 @@ jobs:
           Copy-Item $exe $stage
           $out = Join-Path $env:RUNNER_TEMP 'out'
           New-Item -ItemType Directory -Force $out | Out-Null
-          $zip = Join-Path $out "Tai_${v}_x64_portable.zip"
+          $zip = Join-Path $out "${name}_portable.zip"
           Compress-Archive -Path $stage -DestinationPath $zip -Force
-          Copy-Item $setup.FullName $out
+          Copy-Item $setup[0].FullName (Join-Path $out "${name}-setup.exe")
+          foreach ($f in Get-ChildItem $out -File | Where-Object Name -match '(-setup\.exe|_portable\.zip)$') {
+            $hash = (Get-FileHash $f.FullName -Algorithm SHA256).Hash.ToLower()
+            Set-Content "$($f.FullName).sha256" "$hash  $($f.Name)`n" -NoNewline
+            Write-Host "$hash  $($f.Name)"
+          }
           "out=$out" >> $env:GITHUB_OUTPUT
+
+      - name: Stage DMG and sha256 (macOS)
+        if: matrix.platform == 'macos'
+        id: portable_mac
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          ARCH: ${{ matrix.arch }}
+          RUST_TARGET: ${{ matrix.rust_target }}
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/out"
+          mkdir -p "$out"
+          dmg=""
+          for p in "rust/target/${RUST_TARGET}/release/bundle/dmg/"*.dmg "rust/target/release/bundle/dmg/"*.dmg; do
+            if [ -f "$p" ]; then
+              dmg="$p"
+              break
+            fi
+          done
+          if [ -z "$dmg" ]; then
+            echo "::error::no DMG installer found under rust/target" >&2
+            exit 1
+          fi
+          dest="Tai_macos_${VERSION}_${ARCH}.dmg"
+          cp "$dmg" "$out/$dest"
+          hash=$(shasum -a 256 "$out/$dest" | awk '{print tolower($1)}')
+          printf '%s  %s\n' "$hash" "$dest" > "$out/${dest}.sha256"
+          cat "$out/${dest}.sha256"
+          echo "out=$out" >> "$GITHUB_OUTPUT"
 
       # manifest.json sits at the root of each zip, as "load unpacked" and web-ext expect.
       # Keep these names sorting after Tai_<version>_x64-setup.exe: GitHub lists assets by name, and the 1.x updater
       # downloads the first one and unpacks it over the 1.x folder.
       - name: Zip browser extensions
+        if: matrix.platform == 'windows' && matrix.arch == 'x64'
         shell: pwsh
         env:
           VERSION: ${{ steps.version.outputs.version }}
-          OUT: ${{ steps.portable.outputs.out }}
+          OUT: ${{ steps.portable_win.outputs.out }}
         run: |
           foreach ($name in 'Chrome', 'Firefox') {
             $zip = Join-Path $env:OUT "Tai_extension_$($name.ToLower())_${env:VERSION}.zip"
@@ -147,34 +240,32 @@ jobs:
               Compress-Archive -DestinationPath $zip -Force
           }
 
-      # Scoop's autoupdate (bucket/tai.json) reads the portable zip's hash from here.
-      - name: Write sha256 files
-        shell: pwsh
-        env:
-          OUT: ${{ steps.portable.outputs.out }}
-        run: |
-          foreach ($f in Get-ChildItem $env:OUT -File | Where-Object Name -match '(-setup\.exe|_portable\.zip)$') {
-            $hash = (Get-FileHash $f.FullName -Algorithm SHA256).Hash.ToLower()
-            Set-Content "$($f.FullName).sha256" "$hash  $($f.Name)`n" -NoNewline
-            Write-Host "$hash  $($f.Name)"
-          }
-
-      # The installer itself was already uploaded by tauri-action.
-      - name: Upload the other files to release
-        if: github.ref_type == 'tag'
+      # The installer / DMG itself was already uploaded by tauri-action.
+      - name: Upload the other files to release (Windows)
+        if: github.ref_type == 'tag' && matrix.platform == 'windows'
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.ref_name }}
-          OUT: ${{ steps.portable.outputs.out }}
+          OUT: ${{ steps.portable_win.outputs.out }}
         run: |
           $files = @(Get-ChildItem $env:OUT -File | Where-Object Name -notlike '*-setup.exe').FullName
           gh release upload $env:TAG $files --clobber --repo $env:GITHUB_REPOSITORY
+
+      - name: Upload sha256 to release (macOS)
+        if: github.ref_type == 'tag' && matrix.platform == 'macos'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+          OUT: ${{ steps.portable_mac.outputs.out }}
+        run: |
+          gh release upload "$TAG" "$OUT"/*.sha256 --clobber --repo "$GITHUB_REPOSITORY"
 
       - name: Upload workflow artifacts
         if: github.ref_type != 'tag'
         uses: actions/upload-artifact@v7
         with:
-          name: Tai_${{ steps.version.outputs.version }}_x64
-          path: ${{ steps.portable.outputs.out }}
+          name: Tai_${{ steps.version.outputs.version }}_${{ matrix.platform }}_${{ matrix.arch }}
+          path: ${{ steps.portable_win.outputs.out || steps.portable_mac.outputs.out }}
           if-no-files-found: error

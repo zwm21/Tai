@@ -45,7 +45,7 @@ fn every_file_counts_once() {
         backups: [there(auto.parent().unwrap(), &[auto.clone()]), there(&t.path().join("far"), &[t.path().join("far").join("B.db"), t.path().join("far").join("gone.db")])].concat(),
     };
     let u = measure(&db, &places);
-    let icons = if cfg!(windows) { 1000 } else { 2000 };
+    let icons = if cfg!(any(windows, unix)) { 1000 } else { 2000 };
     let known = ["icons", "copies", "backups", "page", "program", "other"].map(|k| u.of(k));
     assert_eq!(known, [icons, 5000, 1000, 400, 90, 100]);
     let size = std::fs::metadata(db.path()).unwrap().len();

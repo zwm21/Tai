@@ -185,7 +185,13 @@ export function appItem(r: CatalogRow): CatalogItem {
   const name = appName(r.app);
   const proc = r.app.name;
   // Alias set → the process is useful context; otherwise only when the name does not already contain it.
-  const sub = r.app.alias?.trim() ? proc : proc && !squash(name).includes(squash(proc)) ? `${proc.toLowerCase()}.exe` : "";
+  const sub = r.app.alias?.trim()
+    ? proc
+    : proc && !squash(name).includes(squash(proc))
+      ? r.app.file.startsWith("/")
+        ? proc
+        : `${proc.toLowerCase()}.exe`
+      : "";
   return {
     kind: "app",
     id: r.app.id,

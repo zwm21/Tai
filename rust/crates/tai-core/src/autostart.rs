@@ -99,7 +99,12 @@ fn wide_text(raw: &[u8]) -> String {
     String::from_utf16_lossy(&wide).trim_end_matches('\0').to_string()
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+pub fn read_entries(name: &str) -> std::io::Result<Vec<RunEntry>> {
+    crate::macos::read_launch_agents(name)
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 pub fn read_entries(_name: &str) -> std::io::Result<Vec<RunEntry>> {
     Err(std::io::ErrorKind::Unsupported.into())
 }

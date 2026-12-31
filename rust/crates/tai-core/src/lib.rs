@@ -66,6 +66,8 @@ pub(crate) mod usage_days;
 pub mod web;
 mod web_gate;
 pub mod webserver;
+#[cfg(target_os = "macos")]
+pub mod macos;
 #[cfg(windows)]
 pub mod screens;
 #[cfg(windows)]

@@ -2,7 +2,7 @@
 
 [中文说明](#中文)
 
-The Firefox extension for website time in Tai. It works like `WebExtensions/Chrome`: it sends the time of the page in front to Tai over `ws://127.0.0.1:8908/TaiWebSentry` on the same PC.
+The Firefox extension for website time in Tai. It works like `WebExtensions/Chrome`: it sends the time of the page in front to Tai over `ws://127.0.0.1:8908/TaiWebSentry` on the same computer.
 
 First turn on “Track websites” in Tai under Settings → Websites.
 

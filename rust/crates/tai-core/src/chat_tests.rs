@@ -238,7 +238,7 @@ fn thoughts_between_marks() {
 }
 
 /// What is typed is tried, and kept as it was found.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 #[test]
 fn it_is_kept() {
     use crate::decide::{own_key, remove_key, save_key, save_own, status};

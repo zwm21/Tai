@@ -482,10 +482,32 @@ impl Eye {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+struct Eye {
+    audio: crate::macos::AudioSessions,
+}
+
+#[cfg(target_os = "macos")]
+impl Eye {
+    fn new() -> Self {
+        Self { audio: crate::macos::AudioSessions::new() }
+    }
+
+    fn look(&mut self, when: When, wanted: &HashSet<String>) -> Vec<(String, String)> {
+        match when {
+            When::Run => crate::macos::running_in_session(|name| wanted.contains(&process_key(name))),
+            When::Sound => {
+                let playing = self.audio.playing().into_iter().filter_map(crate::macos::process_identity);
+                playing.filter(|p| wanted.contains(&process_key(&p.0))).collect()
+            }
+        }
+    }
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 struct Eye;
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 impl Eye {
     fn new() -> Self {
         Self

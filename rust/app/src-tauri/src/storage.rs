@@ -28,10 +28,14 @@ fn backups(app: &AppHandle) -> Vec<(PathBuf, u64)> {
 
 fn usage(app: &AppHandle, backups: &[(PathBuf, u64)]) -> Usage {
     let st = app.state::<AppState>();
+    #[cfg(target_os = "macos")]
+    let page = app.path().app_cache_dir().ok().filter(|p| p != st.shared.data_dir.as_path());
+    #[cfg(not(target_os = "macos"))]
+    let page = app.path().app_local_data_dir().ok();
     let places = Places {
         root: &st.shared.data_dir,
         program: std::env::current_exe().ok(),
-        page: app.path().app_local_data_dir().ok(),
+        page,
         backups: backups.to_vec(),
     };
     storage::measure(&st.shared.db, &places)

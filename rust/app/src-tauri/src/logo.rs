@@ -3,6 +3,7 @@
 use tauri::image::Image;
 use tauri::{AppHandle, Manager};
 
+#[cfg(windows)]
 use crate::AppState;
 
 /// `icons/1x.ico` in the exe, see build.rs.

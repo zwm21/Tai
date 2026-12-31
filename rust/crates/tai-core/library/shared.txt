@@ -4,7 +4,7 @@ game.play: ares
 game.hub: ea
 design.cad: maxwell
 design.image: designer
-dev.code: tower
+dev.code: tower; terminal
 dev.data: rstudio
 finance.market: ths
 learn.paper: prism; arena

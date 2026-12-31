@@ -23,11 +23,11 @@ use crate::filter::Filter;
 use crate::live::{LiveNow, RunTracker};
 use crate::pending::{Pending, Write};
 use crate::reminders::{Fired, Notice};
-use crate::session::{Engine, Observation, Observed, Segment, State, TitleSpan, SUSPEND_GAP_SECS};
+use crate::session::{Engine, Observation, Observed, Segment, State, TitleSpan, SAMPLE_FROM_MS, SUSPEND_GAP_SECS};
 use crate::sort_news::SortNews;
 use crate::web_gate::WebGate;
 #[cfg(windows)]
-use crate::session::{PadWatch, SAMPLE_FROM_MS};
+use crate::session::PadWatch;
 
 /// What the tracker is doing right now (for the UI).
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
@@ -398,10 +398,78 @@ impl OsProbe {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+struct OsProbe {
+    audio: crate::macos::AudioMeter,
+    titles: crate::titles::TitleCleaner,
+    descriptions: std::collections::HashMap<String, String>,
+    browsers: HashSet<String>,
+    known: HashSet<String>,
+}
+
+#[cfg(target_os = "macos")]
+impl OsProbe {
+    fn new() -> Self {
+        Self {
+            audio: crate::macos::AudioMeter::new(),
+            titles: Default::default(),
+            descriptions: Default::default(),
+            browsers: Default::default(),
+            known: Default::default(),
+        }
+    }
+
+    fn title(&mut self, f: &crate::macos::ForegroundApp) -> Option<crate::titles::WindowTitle> {
+        let key = crate::filter::process_key(&f.process);
+        if self.known.insert(key.clone()) {
+            self.browsers = crate::macos::registered_browsers();
+        }
+        if self.browsers.contains(&key) || crate::web_insights::is_browser_process(&key) {
+            return None;
+        }
+        if !self.descriptions.contains_key(&f.exe_path) {
+            self.descriptions.insert(f.exe_path.clone(), crate::macos::file_description(&f.exe_path));
+        }
+        Some(self.titles.clean(&f.process, &self.descriptions[&f.exe_path], &crate::macos::window_title(f.pid)))
+    }
+
+    fn observe(&mut self, shared: &Shared, t: NaiveDateTime, paused: bool, sleep_watch: bool) -> Observation {
+        let plain = shared.active.read().general.is_simple();
+        let idle = crate::macos::idle_millis();
+        let fg = if paused {
+            None
+        } else {
+            let front = crate::macos::foreground_app(&shared.filter.read());
+            front.map(|f| {
+                let to = if f.is_system { None } else { shared.db.leads_to(&f.process) };
+                let to = to.as_ref().map(|(name, path)| (name.as_str(), path.as_str()));
+                let (trackable, with_title) = {
+                    let filter = shared.filter.read();
+                    let trackable = !f.is_system && filter.counts(&f.process, &f.exe_path, to);
+                    (trackable, trackable && filter.records_title(&f.process) && to.is_none_or(|t| filter.records_title(t.0)))
+                };
+                let title = if with_title { self.title(&f) } else { None };
+                Observed { process: f.process, exe_path: f.exe_path, trackable, title }
+            })
+        };
+        let idle_long = !paused && sleep_watch && idle >= SAMPLE_FROM_MS;
+        Observation {
+            now: t,
+            foreground: fg,
+            idle_ms: idle,
+            locked: crate::macos::is_session_locked(),
+            audio_playing: idle_long && self.audio.is_playing(),
+            sleep_watch,
+            paused,
+            fullscreen: idle_long && !plain && crate::macos::is_fullscreen(),
+        }
+    }
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 struct OsProbe;
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 impl OsProbe {
     fn new() -> Self {
         Self
@@ -615,7 +683,9 @@ fn ensure_app(shared: &Shared, process: &str, exe: &str) -> bool {
     }
     #[cfg(windows)]
     let crate::win::FileAbout { description, product, company } = crate::win::file_about(exe);
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    let crate::macos::FileAbout { description, product, company } = crate::macos::file_about(exe);
+    #[cfg(not(any(windows, target_os = "macos")))]
     let (description, product, company) = (String::new(), String::new(), String::new());
 
     let icon_name = icon_file_name(process, &description);
@@ -634,7 +704,19 @@ fn ensure_app(shared: &Shared, process: &str, exe: &str) -> bool {
         log::warn!("icon extraction failed for {process} ({exe})");
         String::new()
     };
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    let icon = if abs.exists() {
+        rel
+    } else if exe.is_empty() {
+        String::new()
+    } else if crate::macos::extract_icon_png(exe, &abs) {
+        log::debug!("icon extracted for {process}");
+        rel
+    } else {
+        log::warn!("icon extraction failed for {process} ({exe})");
+        String::new()
+    };
+    #[cfg(not(any(windows, target_os = "macos")))]
     let icon = { let _ = (&abs, &rel); String::new() };
 
     let db = &shared.db;
@@ -780,7 +862,12 @@ fn running_processes() -> HashSet<String> {
     crate::win::running_process_names().into_iter().map(|n| n.to_lowercase()).collect()
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+fn running_processes() -> HashSet<String> {
+    crate::macos::running_process_names().into_iter().map(|n| n.to_lowercase()).collect()
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 fn running_processes() -> HashSet<String> {
     HashSet::new()
 }

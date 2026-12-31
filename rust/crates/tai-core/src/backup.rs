@@ -185,7 +185,9 @@ fn folder_key(p: &Path) -> String {
 }
 
 fn lies_in(f: &BackupFile, folder: &Path) -> bool {
-    Path::new(&f.path).parent().is_some_and(|p| folder_key(p) == folder_key(folder))
+    f.path
+        .rfind(['\\', '/'])
+        .is_some_and(|i| folder_key(Path::new(&f.path[..i])) == folder_key(folder))
 }
 
 /// `folder` is `root` or below it. A test instance may write nowhere else.
@@ -222,7 +224,9 @@ pub fn pc_name(raw: &str) -> String {
 fn this_pc() -> String {
     #[cfg(windows)]
     return pc_name(&crate::win::computer_name());
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    return pc_name(&crate::macos::computer_name());
+    #[cfg(not(any(windows, target_os = "macos")))]
     pc_name("")
 }
 
@@ -341,7 +345,9 @@ pub fn run(db: &Db, root: &Path, cfg: &Backup, st: &mut BackupState, now: NaiveD
 pub(crate) fn free_bytes(dir: &Path) -> Option<u64> {
     #[cfg(windows)]
     return crate::win::free_bytes(dir);
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    return crate::macos::free_bytes(dir);
+    #[cfg(not(any(windows, target_os = "macos")))]
     {
         let _ = dir;
         None

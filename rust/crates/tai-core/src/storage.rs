@@ -29,7 +29,14 @@ pub(crate) fn files(dir: &Path) -> std::io::Result<Vec<DirFile>> {
     }
     let one = |e: std::fs::DirEntry| {
         let m = e.metadata().ok().filter(|m| m.is_file())?;
-        Some(DirFile { name: e.file_name().to_string_lossy().into_owned(), path: e.path(), bytes: m.len(), id: 0 })
+        #[cfg(unix)]
+        let id = {
+            use std::os::unix::fs::MetadataExt;
+            m.ino()
+        };
+        #[cfg(not(unix))]
+        let id = 0;
+        Some(DirFile { name: e.file_name().to_string_lossy().into_owned(), path: e.path(), bytes: m.len(), id })
     };
     Ok(std::fs::read_dir(dir)?.flatten().filter_map(one).collect())
 }
@@ -166,7 +173,10 @@ pub fn compact(db: &Db) -> Result<(), CleanError> {
 /// the user's.
 fn copies_in(root: &Path) -> Vec<PathBuf> {
     let of = |prefix| legacy::own_backups(root, prefix).into_iter().map(|b| b.1);
-    [legacy::BEFORE_IMPORT, app_merge::BEFORE_MERGE, resort_apply::BEFORE_RESORT].into_iter().flat_map(of).collect()
+    [legacy::BEFORE_IMPORT, app_merge::BEFORE_MERGE, resort_apply::BEFORE_RESORT, crate::store::BEFORE_REPAIR]
+        .into_iter()
+        .flat_map(of)
+        .collect()
 }
 
 /// Delete them. One that cannot be deleted does not keep the others.

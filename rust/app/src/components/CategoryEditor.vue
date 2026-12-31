@@ -4,7 +4,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from "vue";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { t, tn } from "../i18n";
-import { api, emojiIconFile, EMOJI_COUNT, iconUrl, type Category, type RulePreview, type WebCategory } from "../lib/api";
+import { api, emojiIconFile, EMOJI_COUNT, iconUrl, isMac, type Category, type RulePreview, type WebCategory } from "../lib/api";
 import { fail, loadCategories, state, toast, toastUndo } from "../lib/store";
 import { displayName } from "../lib/actions";
 import { shortName } from "../lib/catalog";
@@ -364,7 +364,7 @@ async function remove() {
             <img :src="`/emoji/${i}.png`" alt="" loading="lazy" />
           </button>
           <div class="type">
-            <Input v-model="emoji" size="sm" :placeholder="t('catEdit.emoji')" :invalid="noEmoji" />
+            <Input v-model="emoji" size="sm" :placeholder="t(isMac ? 'catEdit.emojiMac' : 'catEdit.emoji')" :invalid="noEmoji" />
             <span v-if="noEmoji" class="bad">{{ t('catEdit.emojiNone') }}</span>
           </div>
           <Button size="sm" icon="image" class="own" @click="fileInput?.click()">{{ t('catEdit.picture') }}</Button>

@@ -143,6 +143,17 @@ pub struct IgnoredData {
     pub url_rules: bool,
 }
 
+/// Days where `DailyLogModels` exceeds the capped sum of `HoursLogModels` on the same calendar day (Tai 1.x race /
+/// double-flush bug, #461). Days without hourly rows for that app are excluded so summary-only records stay intact.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InflatedDays {
+    pub days: usize,
+    pub apps: usize,
+    pub rows: usize,
+    pub excess_seconds: i64,
+}
+
 /// First and last day, both included; None = all time.
 pub type DateRange = Option<(chrono::NaiveDate, chrono::NaiveDate)>;
 

@@ -1,6 +1,7 @@
 # 浏览搜索 / Browsing & search. How a line is read: README.md in the folder above.
 
 [web.browser apps]
+Safari; Safari Technology Preview | Safari浏览器
 msedge; MicrosoftEdgeCP; msedge_beta; msedge_dev; msedge_canary; msedgewebview2 | MicrosoftEdge
 chrome; chrome_proxy | Google Chrome; chromium; ungoogled-chromium
 # Firefox family

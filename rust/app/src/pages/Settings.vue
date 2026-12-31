@@ -14,7 +14,7 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 import { lang, langs, t, tn } from "../i18n";
 import T from "../i18n/T";
 import { clockText, compareNames, dateText, hourText } from "../i18n/fmt";
-import { api, type AppInfo, type Config } from "../lib/api";
+import { api, dataGen, isMac, type AppInfo, type Config, type InflatedDays } from "../lib/api";
 import { logError } from "../lib/errlog";
 import { UI_MODES, simple } from "../lib/mode";
 import { askEdit } from "../components/overview/board";
@@ -296,8 +296,8 @@ const SECTIONS = [
   { id: "about", icon: "info" },
 ] as const satisfies readonly { id: string; icon: string }[];
 type SectionId = (typeof SECTIONS)[number]["id"];
-/** 概览: how many items the one of 极简 shows. */
-const sections = computed(() => SECTIONS.filter((s) => s.id !== "overview" || simple.value));
+/** 概览: how many items the one of 极简 shows; 实时显示: Windows-only desktop/taskbar GDI overlays. */
+const sections = computed(() => SECTIONS.filter((s) => (s.id !== "overview" || simple.value) && (s.id !== "live" || !isMac)));
 /** Section accent colours (palette vars → live re-theme). */
 const SECTION_ACCENT: Record<SectionId, string> = {
   general: "var(--chart-7)",
@@ -413,6 +413,9 @@ onMounted(async () => {
   refreshInfo();
   countTitles();
   findTimeline();
+  findInflated();
+  checkAx();
+  window.addEventListener("focus", checkAx);
   if (!cfg.value) {
     try {
       const c = await api.config();
@@ -432,6 +435,7 @@ onBeforeRouteLeave(async () => {
   await nextTick();
 });
 onBeforeUnmount(() => {
+  window.removeEventListener("focus", checkAx);
   scroller?.removeEventListener("scroll", onScroll);
   cancelAnimationFrame(raf);
   clearTimeout(flashTimer);
@@ -535,7 +539,50 @@ async function clearTitles() {
 function setTitles(on: boolean) {
   const b = cfg.value!.Behavior;
   b.IsWindowTitleEnabled = on;
-  if (on) b.IsTitleNoticeShown = true;
+  if (on) {
+    b.IsTitleNoticeShown = true;
+    checkAx();
+  }
+}
+/** macOS Accessibility permission for reading other apps' window titles. */
+const axTrusted = ref(true);
+function checkAx() {
+  if (!isMac) return;
+  api.accessibilityStatus().then((v) => (axTrusted.value = v), () => {});
+}
+async function grantAx() {
+  try {
+    axTrusted.value = await api.requestAccessibility();
+  } catch (e) {
+    fail(e);
+  }
+}
+/** Inflated 1.x daily rows (#461). */
+const inflated = ref<InflatedDays | null>(null);
+const repairingDays = ref(false);
+const findInflated = () => api.inflatedDays().then((v) => (inflated.value = v), () => {});
+watch([dataGen, () => state.tick], findInflated);
+async function repairDays() {
+  const cur = inflated.value;
+  if (!cur || !cur.rows) return;
+  const ok = await confirm(
+    t("set.repairDays"),
+    tn("set.repairDays.ask", cur.days, { dur: dur(cur.excessSeconds) }),
+    { ok: t("set.repairDays.btn") },
+  );
+  if (!ok) return;
+  repairingDays.value = true;
+  try {
+    const fixed = await api.repairInflatedDays();
+    await findInflated();
+    state.tick++;
+    reloadUsage();
+    toast(tn("set.repairDays.done", fixed.days));
+  } catch (e) {
+    fail(e);
+  } finally {
+    repairingDays.value = false;
+  }
 }
 /** From when to when each app was used: deleting all of it. */
 const hasTimeline = ref(false);
@@ -601,8 +648,13 @@ async function copyDir() {
 function openDir() {
   if (info.value) api.openPath(info.value.dataDir).catch(fail);
 }
-/** `<data root>\Log` (the data dir is the root: Data/, Log/, AppIcons/ ... sit side by side). */
-const logDir = computed(() => (info.value ? `${info.value.dataDir.replace(/[\\/]+$/, "")}\\Log` : ""));
+/** `<data root>/Log` (the data dir is the root: Data/, Log/, AppIcons/ ... sit side by side). */
+const logDir = computed(() => {
+  if (!info.value) return "";
+  const base = info.value.dataDir.replace(/[\\/]+$/, "");
+  const sep = base.includes("\\") ? "\\" : "/";
+  return `${base}${sep}Log`;
+});
 function openLogDir() {
   if (logDir.value) api.openPath(logDir.value).catch(fail);
 }
@@ -903,7 +955,7 @@ const saveText = computed(() => t(saving.value ? "set.saving" : savedFlash.value
         </SettingSection>
 
         <!-- 实时显示 -->
-        <SettingSection v-if="live" id="live" :accent="SECTION_ACCENT.live" :title="t('set.sec.live')" :description="t('set.desc.live')" :footer="t('set.foot.live')">
+        <SettingSection v-if="live && !isMac" id="live" :accent="SECTION_ACCENT.live" :title="t('set.sec.live')" :description="t('set.desc.live')" :footer="t('set.foot.live')">
           <SettingRow icon="timer" :label="t('set.live.strip')" :description="t('set.live.strip.d')" :keywords="t('set.live.strip.kw')">
             <template #control><Switch :model-value="live.Strip" size="sm" @update:model-value="(v) => setLive({ Strip: v })" /></template>
           </SettingRow>
@@ -1053,6 +1105,18 @@ const saveText = computed(() => t(saving.value ? "set.saving" : savedFlash.value
             <template #control><Switch :model-value="cfg.Behavior.IsWindowTitleEnabled" size="sm" @update:model-value="setTitles" /></template>
           </SettingRow>
           <SettingRow
+            v-if="isMac && cfg.Behavior.IsWindowTitleEnabled && !axTrusted"
+            icon="shield"
+            tone="danger"
+            :label="t('set.ax')"
+            :description="t('set.ax.d')"
+            :keywords="t('set.titles.kw')"
+          >
+            <template #control>
+              <Button size="sm" variant="primary" @click="grantAx">{{ t("set.ax.grant") }}</Button>
+            </template>
+          </SettingRow>
+          <SettingRow
             v-if="cfg.Behavior.IsWindowTitleEnabled"
             icon="shield"
             :label="t('set.noTitles')"
@@ -1190,6 +1254,17 @@ const saveText = computed(() => t(saving.value ? "set.saving" : savedFlash.value
           <SettingRow v-if="hasTimeline" icon="timeline" tone="danger" :label="t('set.clearTimeline')" :description="t('set.clearTimeline.d')" :keywords="t('set.timeline.kw')">
             <template #control>
               <Button size="sm" variant="destructive" icon="trash" :loading="clearingTimeline" @click="clearTimeline">{{ t("common.clear") }}</Button>
+            </template>
+          </SettingRow>
+          <SettingRow
+            v-if="inflated && inflated.rows > 0"
+            icon="refresh"
+            :label="t('set.repairDays')"
+            :description="tn('set.repairDays.d', inflated.days, { dur: dur(inflated.excessSeconds) })"
+            :keywords="t('set.repairDays.kw')"
+          >
+            <template #control>
+              <Button size="sm" variant="primary" icon="refresh" :loading="repairingDays" @click="repairDays">{{ t("set.repairDays.btn") }}</Button>
             </template>
           </SettingRow>
           <SettingRow icon="history" :label="t('set.backup')" :keywords="t('set.backup.kw')">

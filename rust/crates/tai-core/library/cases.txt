@@ -64,6 +64,12 @@ app	plex	D:\Tools\plex.exe				suggest	media.video
 app	plex	D:\Tools\Media Player\plex.exe				apply	media.video
 app	jd	C:\Users\Taobao\Desktop\jd.exe				suggest	life.shop
 app	PAGES	D:\apple.exe				suggest	office.docs
+app	Safari	/Applications/Safari.app	Safari	Safari	Apple Inc.	apply	web.browser
+app	Finder	/System/Library/CoreServices/Finder.app	Finder	Finder	Apple Inc.	apply	system.os
+app	Terminal	/System/Applications/Utilities/Terminal.app	Terminal	Terminal	Apple Inc.	apply	dev.code
+app	terminal	C:\Program Files\MetaTrader 5\terminal.exe	MetaTrader 5	MetaTrader 5	MetaQuotes Ltd.	apply	finance.market
+app	Xcode	/Applications/Xcode.app	Xcode	Xcode	Apple Inc.	apply	dev.code
+app	Keynote	/Applications/Keynote.app	Keynote	Keynote	Apple Inc.	apply	office.docs
 # 5. The name of a known product: only suggested
 app	launcher42	D:\x\launcher42.exe	Visual Studio Code			suggest	dev.code
 app	launcher42	D:\x\launcher42.exe		微信	Tencent	suggest	comm.chat

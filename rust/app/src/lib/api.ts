@@ -105,6 +105,7 @@ export interface AppWindows {
 }
 export interface AppInfo {
   version: string;
+  platform?: string;
   dataDir: string;
   webServerRunning: boolean;
   /** Why the extension server did not start: `inUse` = another program holds 127.0.0.1:8908, `reserved` = Windows
@@ -115,6 +116,8 @@ export interface AppInfo {
 }
 /** What 清空已忽略应用的记录 removes: apps with time + their seconds, sites with time + seconds (#383). */
 export interface IgnoredData { apps: number; appSeconds: number; /** Not part of `appSeconds`. */ backgroundSeconds: number; sites: number; siteSeconds: number; urlRules: boolean }
+/** Days where 1.x `DailyLogModels` exceeds the capped sum of `HoursLogModels` (#461). */
+export interface InflatedDays { days: number; apps: number; rows: number; excessSeconds: number }
 
 /** What a database can hold beyond time per hour and day. */
 export type LegacyDetail = "titles" | "timeline" | "background";
@@ -883,6 +886,7 @@ export type SeriesKind = "hour" | "day" | "month";
 export type ListName = "ignoreProcess" | "ignoreUrl" | "whiteList" | "urlWhiteList" | "titleIgnore";
 
 export const isTauri = "__TAURI_INTERNALS__" in window;
+export const isMac = typeof navigator !== "undefined" && /Mac/i.test(navigator.platform || navigator.userAgent);
 
 function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   return invoke<T>(cmd, args);
@@ -1083,6 +1087,10 @@ export const api = {
   clearTitles: (appId?: number) => change<void>("clear_titles", { appId }),
   hasTimeline: () => call<boolean>("has_timeline"),
   clearTimeline: () => change<void>("clear_timeline"),
+  inflatedDays: () => call<InflatedDays>("inflated_days"),
+  repairInflatedDays: () => change<InflatedDays>("repair_inflated_days"),
+  accessibilityStatus: () => call<boolean>("accessibility_status"),
+  requestAccessibility: () => call<boolean>("request_accessibility"),
   exportData: (dir: string, start: string, end: string) => call<string[]>("export_data", { dir, start, end }),
   /** Tab-separated text for the clipboard: a header line, then one row per app / site (`daily`: per day too). */
   usageTable: (start: string, end: string, daily: boolean) => call<string>("usage_table", { start, end, daily }),

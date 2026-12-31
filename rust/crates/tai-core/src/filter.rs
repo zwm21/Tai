@@ -22,6 +22,14 @@ pub const DEFAULT_IGNORE_PROCESS: &[&str] = &[
     "LockApp",
     "dwm",
     "SystemSettingsAdminFlows",
+    "Dock",
+    "WindowServer",
+    "loginwindow",
+    "SystemUIServer",
+    "ControlCenter",
+    "NotificationCenter",
+    "UserNotificationCenter",
+    "ScreenSaverEngine",
 ];
 
 const DEFAULT_IGNORE_URL: &[&str] = &["^chrome://(.*)", "^edge://(.*)", "^view-source:(.*)", "^about:(.*)", "^moz-extension://(.*)"];
@@ -121,6 +129,8 @@ const TITLE_PRIVATE: &[&str] = &[
     "roboform",
     "nordpass",
     "proton pass",
+    "keychain access",
+    "passwords",
     "credentialuibroker",
     "consent",
     "logonui",

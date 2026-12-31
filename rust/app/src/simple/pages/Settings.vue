@@ -3,15 +3,15 @@
 // of 1.x.
 import { computed, onMounted, ref, watch } from "vue";
 import { open } from "@tauri-apps/plugin-dialog";
-import { lang, langs, t } from "../../i18n";
+import { lang, langs, t, tn } from "../../i18n";
 import T from "../../i18n/T";
 import { themeName } from "../../components/settings/names";
-import { api, type AppInfo } from "../../lib/api";
+import { api, dataGen, type AppInfo, type InflatedDays } from "../../lib/api";
 import { openLegacyImport } from "../../lib/legacy";
 import { UI_MODES } from "../../lib/mode";
 import { findOldStart, oldStart, stopOldStart } from "../../lib/oldStart";
 import { fail, state } from "../../lib/store";
-import { rangeOf, today, ymd } from "../../lib/time";
+import { dur, rangeOf, today, ymd } from "../../lib/time";
 import { checkNow, openUpdate } from "../../lib/update";
 import { accent } from "../color";
 import { useConfig } from "../config";
@@ -95,6 +95,26 @@ async function write() {
   try {
     await api.exportData(dir, ...r);
     done(t("simple.set.outDone"));
+  } catch (e) {
+    fail(e);
+  } finally {
+    busy.value = false;
+  }
+}
+const inflated = ref<InflatedDays | null>(null);
+const findInflated = () => api.inflatedDays().then((v) => (inflated.value = v), () => {});
+onMounted(findInflated);
+watch([dataGen, () => state.tick], findInflated);
+async function repairDays() {
+  const cur = inflated.value;
+  if (!cur || !cur.rows) return;
+  if (!(await ask(t("set.repairDays"), tn("set.repairDays.ask", cur.days, { dur: dur(cur.excessSeconds) })))) return;
+  busy.value = true;
+  try {
+    const fixed = await api.repairInflatedDays();
+    await findInflated();
+    state.tick++;
+    done(tn("set.repairDays.done", fixed.days));
   } catch (e) {
     fail(e);
   } finally {
@@ -193,6 +213,11 @@ const guide = computed(() => `${REPO}/blob/master/${lang.value === "zh-CN" ? "RE
       </Group>
       <Group :title="t('legacy.title.manual')">
         <Line :name="t('legacy.title.manual')" :text="t('set.import.d')"><Btn :width="100" @click="openLegacyImport">{{ t("set.import.button") }}</Btn></Line>
+      </Group>
+      <Group v-if="inflated && inflated.rows > 0" :title="t('set.repairDays')">
+        <Line :name="t('set.repairDays')" :text="tn('set.repairDays.d', inflated.days, { dur: dur(inflated.excessSeconds) })">
+          <Btn :width="100" :disabled="busy" @click="repairDays">{{ t("set.repairDays.btn") }}</Btn>
+        </Line>
       </Group>
     </div>
 
