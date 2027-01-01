@@ -65,6 +65,8 @@ pub(crate) struct Run {
     pub exe_path: String,
     pub since: NaiveDateTime,
     pub until: NaiveDateTime,
+    /// Explicitly reported external task (#464): continues counting while the screen is locked.
+    pub while_locked: bool,
 }
 
 /// The runs that the looks of one kind have found, by [`process_key`].
@@ -89,7 +91,7 @@ impl Looks {
             }
             match self.runs.get_mut(&key) {
                 Some(r) if now >= r.until && (now - r.until).num_seconds() <= self.when.bridge() => r.until = now,
-                _ => drop(self.runs.insert(key, Run { process, exe_path, since: now, until: now })),
+                _ => drop(self.runs.insert(key, Run { process, exe_path, since: now, until: now, while_locked: false })),
             }
         }
         // A program that is gone has ended. Sound can come back: until then its run stays as it was, and grows no more.
@@ -113,6 +115,8 @@ pub(crate) struct Active {
     pub app: String,
     pub since: NaiveDateTime,
     pub until: NaiveDateTime,
+    /// Explicitly reported external task (#464): continues counting while the screen is locked.
+    pub while_locked: bool,
 }
 
 /// What the engine says after a tick.
@@ -154,16 +158,21 @@ const WITH_FRONT: i64 = 45;
 /// Without time in front, after this many seconds.
 const ALONE: i64 = 300;
 
-/// Which seconds are background time. Pausing, locking and sleeping stop it, being away does not.
+/// Which seconds are background time. Pausing and sleeping stop all of it; locking stops passive runs while keeping
+/// explicitly reported tasks (#464); being away stops neither.
 #[derive(Debug)]
 pub(crate) struct Clock {
     open: HashMap<String, Open>,
-    /// From when on an app that was in front is not any more.
+    /// From when on an app that was in front (or closed an earlier run) may be counted again.
     free: HashMap<String, NaiveDateTime>,
     /// Nothing before this moment counts.
     floor: NaiveDateTime,
-    /// Paused or locked at the last tick.
+    /// Nothing passive (`!while_locked`) before this moment counts (updated on screen lock / unlock).
+    unlocked_at: NaiveDateTime,
+    /// Paused or in error at the last tick.
     off: bool,
+    /// Screen was locked at the last tick.
+    locked: bool,
     last: Option<NaiveDateTime>,
     ready: Vec<Span>,
     given: NaiveDateTime,
@@ -175,7 +184,9 @@ impl Default for Clock {
             open: HashMap::new(),
             free: HashMap::new(),
             floor: NaiveDateTime::MIN,
+            unlocked_at: NaiveDateTime::MIN,
             off: false,
+            locked: false,
             last: None,
             ready: Vec::new(),
             given: NaiveDateTime::MIN,
@@ -184,30 +195,51 @@ impl Default for Clock {
 }
 
 impl Clock {
-    /// One tick. `front_written`: it gave time in front. Returns what is to be stored now.
-    pub fn tick(&mut self, now: NaiveDateTime, front: &Front, active: &[Active], front_written: bool) -> Vec<Span> {
+    /// One tick. `front_written`: it gave time in front. `flush_now`: a reported task paused or ended.
+    /// Returns what is to be stored now.
+    pub fn tick(
+        &mut self,
+        now: NaiveDateTime,
+        front: &Front,
+        active: &[Active],
+        front_written: bool,
+        flush_now: bool,
+    ) -> Vec<Span> {
         let last = self.last.replace(now);
         if front.gap || last.is_some_and(|l| now < l) {
             self.stop(last.unwrap_or(now), now);
         }
-        if matches!(front.state, State::Paused | State::Locked | State::Error) {
+        if matches!(front.state, State::Paused | State::Error) {
             self.stop(now, now);
             self.off = true;
+            self.locked = false;
             return self.give(now);
         }
         if std::mem::take(&mut self.off) {
             self.floor = now;
+            self.unlocked_at = now;
+        }
+
+        let is_locked = front.state == State::Locked;
+        let just_locked = is_locked && !self.locked;
+        if is_locked {
+            self.locked = true;
+            self.unlocked_at = now;
+        } else if std::mem::take(&mut self.locked) {
+            self.unlocked_at = now;
         }
 
         let ready = &mut self.ready;
+        let free_map = &mut self.free;
         self.open.retain(|app, o| {
-            let run = active.iter().find(|a| a.app == *app && a.since == o.run);
+            let run = active.iter().find(|a| a.app == *app && a.since == o.run && (!is_locked || a.while_locked));
             if let Some(a) = run {
                 o.to = o.to.max(a.until.min(now));
             }
             let goes_on = run.is_some() && front.app.as_ref() != Some(app);
             if !goes_on {
                 put(ready, app, o);
+                free_map.entry(app.clone()).and_modify(|t| *t = (*t).max(o.to)).or_insert(o.to);
             }
             goes_on
         });
@@ -217,16 +249,21 @@ impl Clock {
             let free = front.asleep.filter(|_| front.state == State::Away).map_or(now, |t| t.max(*from));
             self.free.insert(app.clone(), free);
         }
-        for a in active.iter().filter(|a| front.app.as_ref() != Some(&a.app)) {
-            let (floor, free) = (self.floor, self.free.get(&a.app).copied());
+        for a in active.iter().filter(|a| (!is_locked || a.while_locked) && front.app.as_ref() != Some(&a.app)) {
+            let floor = if a.while_locked { self.floor } else { self.floor.max(self.unlocked_at) };
+            let free = self.free.get(&a.app).copied();
             self.open.entry(a.app.clone()).or_insert_with(|| {
                 let from = a.since.max(floor).max(free.unwrap_or(floor));
                 Open { run: a.since, from, to: from.max(a.until.min(now)) }
             });
         }
 
+        if is_locked && self.open.is_empty() && (just_locked || !self.ready.is_empty()) {
+            return self.give(now);
+        }
+
         let waited = now.signed_duration_since(self.given).num_seconds();
-        if !(0..ALONE).contains(&waited) || (front_written && waited >= WITH_FRONT) {
+        if flush_now || !(0..ALONE).contains(&waited) || (front_written && waited >= WITH_FRONT) {
             self.give(now)
         } else {
             Vec::new()
@@ -252,6 +289,7 @@ impl Clock {
         }
         self.free.clear();
         self.floor = again;
+        self.unlocked_at = again;
     }
 
     fn give(&mut self, now: NaiveDateTime) -> Vec<Span> {
@@ -317,6 +355,73 @@ impl Db {
         let ignored = apps.iter().filter(|a| filter.is_app_ignored(&a.name, &a.file)).map(|a| a.id).collect();
         Ok(BackDays { days: days.into_iter().filter(|d| known.contains(&d.id)).collect(), apps, ignored })
     }
+
+    /// `(app_id, usage_hour_str, capped_seconds)` from `BackgroundLogModels` in `[start, end]`, for MCP queries (#464).
+    /// Unlike [`Db::background_days`], every recorded second (`> 0`) is returned.
+    pub(crate) fn background_hours_in(&self, start: NaiveDate, end: NaiveDate, app_id: Option<i64>) -> anyhow::Result<Vec<(i64, String, i64)>> {
+        let c = self.conn();
+        let extra = match app_id {
+            Some(id) => format!("AND AppModelID = {id}"),
+            None => format!("AND AppModelID <> 0{}", self.stats_excl(&c, "AppModelID")?),
+        };
+        let mut s = c.prepare(&format!(
+            "SELECT AppModelID, {}, MIN(SUM(COALESCE(Time,0)), {HOUR_CAP}) t FROM {BACKGROUND}
+             WHERE {} {extra} GROUP BY AppModelID, {BACKGROUND}.DataTime HAVING t > 0
+             ORDER BY 2, 3 DESC, 1",
+            usage_sql("DataTime"),
+            usage_in("DataTime")
+        ))?;
+        let rows = s
+            .query_map([date_start(start), date_end(end)], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(rows)
+    }
+
+    /// All-time background summary per app: `app_id -> (first_day, last_used_usage_hm, distinct_days, total_seconds)`.
+    pub(crate) fn background_all_time(&self) -> anyhow::Result<HashMap<i64, (String, String, i64, i64)>> {
+        let c = self.conn();
+        let excl = self.stats_excl(&c, "AppModelID")?;
+        let mut s = c.prepare(&format!(
+            "SELECT AppModelID, {}, MIN(SUM(COALESCE(Time,0)), {HOUR_CAP}) t FROM {BACKGROUND}
+             WHERE AppModelID <> 0{excl} GROUP BY AppModelID, {BACKGROUND}.DataTime HAVING t > 0",
+            usage_sql("DataTime")
+        ))?;
+        let mut per_day: HashMap<(i64, String), i64> = HashMap::new();
+        let mut last_usage: HashMap<i64, NaiveDateTime> = HashMap::new();
+        let mut q = s.query([])?;
+        while let Some(r) = q.next()? {
+            let id: i64 = r.get(0)?;
+            let usage_dt: String = r.get(1)?;
+            let secs: i64 = r.get(2)?;
+            if let Some(day) = usage_dt.get(..10) {
+                let e = per_day.entry((id, day.to_string())).or_insert(0);
+                *e = (*e + secs).min(crate::store::DAY_CAP);
+            }
+            if let Some(dt) = crate::db::parse_dt(&usage_dt) {
+                let end_dt = dt + chrono::Duration::seconds(secs.clamp(0, HOUR_CAP));
+                last_usage.entry(id).and_modify(|cur| *cur = (*cur).max(end_dt)).or_insert(end_dt);
+            }
+        }
+        let mut out: HashMap<i64, (String, String, i64, i64)> = HashMap::new();
+        for ((id, day), secs) in per_day {
+            out.entry(id)
+                .and_modify(|cur| {
+                    if day < cur.0 {
+                        cur.0 = day.clone();
+                    }
+                    cur.2 += 1;
+                    cur.3 += secs;
+                })
+                .or_insert_with(|| {
+                    let last = last_usage
+                        .get(&id)
+                        .map(|dt| dt.format("%Y-%m-%d %H:%M").to_string())
+                        .unwrap_or_else(|| format!("{day} 00:00"));
+                    (day, last, 1, secs)
+                });
+        }
+        Ok(out)
+    }
 }
 
 // ------------------------------------------------------------------ looking
@@ -356,51 +461,96 @@ pub(crate) struct Watch {
 }
 
 impl Watch {
-    /// The picked apps that run or play, each once. `stopped`: paused or locked, nobody looks then. Fast, called every
-    /// second by the tracker.
-    pub fn runs(&mut self, shared: &Shared, stopped: bool) -> Vec<(String, Run)> {
-        let picked = shared.active.read().behavior.background_apps.clone();
-        if stopped || picked.is_empty() {
+    /// The picked apps that run or play, plus any active reported tasks (#464), each once.
+    /// `paused`: recording is paused by the user (stops everything). `locked`: screen is locked (stops passive lookers,
+    /// while active reported tasks continue). Fast, called every second by the tracker.
+    pub fn runs(&mut self, shared: &Shared, now: NaiveDateTime, paused: bool, locked: bool) -> (Vec<(String, Run)>, bool) {
+        if paused {
             self.lookers.clear();
-            return Vec::new();
+            return (Vec::new(), false);
         }
+        let (picked, task_on) = {
+            let c = shared.active.read();
+            (c.behavior.background_apps.clone(), c.task_api.is_enabled)
+        };
+        if !task_on && (locked || picked.is_empty()) {
+            self.lookers.clear();
+            return (Vec::new(), false);
+        }
+
         let names = shared.db.names();
-        let mut found = Vec::new();
+        let mut found: Vec<(String, Run)> = Vec::new();
         let mut done = HashSet::new();
-        for when in [When::Run, When::Sound] {
-            // app -> what its programs are called
-            let mut apps: Vec<(String, HashSet<String>)> = Vec::new();
-            for p in picked.iter().filter(|p| When::of(p) == Some(when) && !p.process.is_empty()) {
-                let app = app_name(&names, &p.process);
-                if done.insert(app.clone()) {
-                    let mut all = HashSet::from([process_key(&p.process), process_key(&app)]);
-                    if let Who::App(id) = names.who(&p.process) {
-                        all.extend(names.aliases.iter().filter(|a| a.1 == id).map(|a| process_key(&a.0)));
+        let mut flush = false;
+
+        if task_on {
+            let (task_runs, task_flush) = shared.tasks.active_runs(now, crate::task_api::system_pid_alive);
+            flush = task_flush;
+            let mut merged: HashMap<String, Run> = HashMap::new();
+            for tr in task_runs {
+                let app = app_name(&names, &tr.process);
+                merged
+                    .entry(app)
+                    .and_modify(|cur| {
+                        cur.since = cur.since.min(tr.since);
+                        cur.until = cur.until.max(tr.until);
+                        if cur.exe_path.is_empty() && !tr.exe_path.is_empty() {
+                            cur.exe_path = tr.exe_path.clone();
+                        }
+                    })
+                    .or_insert(Run {
+                        process: tr.process,
+                        exe_path: tr.exe_path,
+                        since: tr.since,
+                        until: tr.until,
+                        while_locked: true,
+                    });
+            }
+            for (app, run) in merged {
+                done.insert(app.clone());
+                found.push((app, run));
+            }
+        }
+
+        if locked || picked.is_empty() {
+            self.lookers.clear();
+        } else {
+            for when in [When::Run, When::Sound] {
+                // app -> what its programs are called
+                let mut apps: Vec<(String, HashSet<String>)> = Vec::new();
+                for p in picked.iter().filter(|p| When::of(p) == Some(when) && !p.process.is_empty()) {
+                    let app = app_name(&names, &p.process);
+                    if done.insert(app.clone()) {
+                        let mut all = HashSet::from([process_key(&p.process), process_key(&app)]);
+                        if let Who::App(id) = names.who(&p.process) {
+                            all.extend(names.aliases.iter().filter(|a| a.1 == id).map(|a| process_key(&a.0)));
+                        }
+                        apps.push((app, all));
                     }
-                    apps.push((app, all));
                 }
-            }
-            if apps.is_empty() {
-                self.lookers.remove(&when);
-                continue;
-            }
-            let wanted = apps.iter().flat_map(|a| a.1.iter().cloned()).collect();
-            let Some(slot) = self.slot(when, wanted) else { continue };
-            let looks = slot.looks.lock();
-            for (app, all) in apps {
-                // Of several programs of one app the one that has run the longest.
-                if let Some(r) = all.iter().filter_map(|n| looks.runs.get(n)).min_by_key(|r| r.since) {
-                    found.push((app, r.clone()));
+                if apps.is_empty() {
+                    self.lookers.remove(&when);
+                    continue;
+                }
+                let wanted = apps.iter().flat_map(|a| a.1.iter().cloned()).collect();
+                let Some(slot) = self.slot(when, wanted) else { continue };
+                let looks = slot.looks.lock();
+                for (app, all) in apps {
+                    // Of several programs of one app the one that has run the longest.
+                    if let Some(r) = all.iter().filter_map(|n| looks.runs.get(n)).min_by_key(|r| r.since) {
+                        found.push((app, r.clone()));
+                    }
                 }
             }
         }
+
         found.retain(|(app, r)| {
             let to = shared.db.leads_to(&r.process);
             let to = to.as_ref().map(|(name, path)| (name.as_str(), path.as_str()));
             let filter = shared.filter.read();
             filter.counts(&r.process, &r.exe_path, to) && !filter.is_app_ignored(app, "")
         });
-        found
+        (found, flush)
     }
 
     /// The thread of this kind, started when there is none. None after it failed.

@@ -43,6 +43,7 @@ import DateRange from "../components/settings/DateRange.vue";
 import LinkGroups from "../components/settings/LinkGroups.vue";
 import SettingsGlance from "../components/settings/SettingsGlance.vue";
 import BackgroundApps from "../components/settings/BackgroundApps.vue";
+import TaskApiRow from "../components/settings/TaskApiRow.vue";
 import ReminderRules from "../components/settings/ReminderRules.vue";
 import RuleStats from "../components/settings/RuleStats.vue";
 import SortSection from "../components/settings/SortSection.vue";
@@ -145,7 +146,12 @@ async function refreshInfo(manual = false) {
   infoBusy.value = true;
   try {
     info.value = await api.info(manual);
-    if (manual) toast(t(info.value.webServerRunning ? "set.srv.toastOn" : "set.srv.toastOff"), info.value.webServerRunning ? "info" : "error");
+    if (manual) {
+      const ok =
+        (!cfg.value?.General.IsWebEnabled || info.value.webServerRunning) &&
+        (!cfg.value?.TaskApi.IsEnabled || info.value.taskServerRunning);
+      toast(t(ok ? "set.srv.toastOn" : "set.srv.toastOff"), ok ? "info" : "error");
+    }
   } catch (e) {
     if (manual) fail(e);
   } finally {
@@ -1035,6 +1041,7 @@ const saveText = computed(() => t(saving.value ? "set.saving" : savedFlash.value
             </template>
           </SettingRow>
           <BackgroundApps v-model="cfg.Behavior.BackgroundApps" />
+          <TaskApiRow v-model="cfg.TaskApi.IsEnabled" :info="info" :busy="infoBusy" @refresh="refreshInfo(true)" />
           <SettingRow icon="sunrise" :label="t('set.dayStart')" :description="t('set.dayStart.d')" :keywords="t('set.dayStart.kw')">
             <template #control>
               <Select :model-value="dayStart" :options="dayStarts" size="sm" :width="88" placement="bottom-end" @update:model-value="pickDayStart" />

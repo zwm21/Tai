@@ -71,6 +71,10 @@ pub struct Shared {
     pub(crate) paused_at: Mutex<Option<NaiveDateTime>>,
     /// Called after segments are written (UI refresh hook).
     pub on_update: Mutex<Option<Box<dyn Fn() + Send + Sync>>>,
+    /// Called when external task state changes via [`crate::task_api`].
+    pub on_tasks: Mutex<Option<Box<dyn Fn() + Send + Sync>>>,
+    /// Reported external tasks / AI agent sessions (#464).
+    pub tasks: crate::task_api::TaskRegistry,
     /// Called from the tracker thread whenever [`Status`] changes (state or process).
     pub on_status: Mutex<Option<StatusHook>>,
     /// Called from the tracker thread with `"sleep"` when counting stops (Away / Locked / Paused) and `"wake"` when
@@ -118,6 +122,8 @@ impl Shared {
             paused: AtomicBool::new(false),
             paused_at: Mutex::new(None),
             on_update: Mutex::new(None),
+            on_tasks: Mutex::new(None),
+            tasks: crate::task_api::TaskRegistry::new(),
             on_status: Mutex::new(None),
             on_web: Mutex::new(None),
             on_reminder: Mutex::new(None),
@@ -203,13 +209,24 @@ impl Shared {
                 log::warn!("the day starts at {}: {e:#}", crate::timeutil::day_start());
             }
         }
+        let task_off = !a.task_api.is_enabled;
         *self.filter.write() = Filter::new(&a.behavior);
         *self.active.write() = a;
         *self.config.write() = c;
+        if task_off {
+            self.tasks.clear();
+            self.notify_task_change();
+        }
     }
 
     pub fn icons_dir(&self) -> PathBuf {
         self.data_dir.join("AppIcons")
+    }
+
+    pub(crate) fn notify_task_change(&self) {
+        if let Some(f) = self.on_tasks.lock().as_ref() {
+            f();
+        }
     }
 
     fn notify(&self) {
@@ -502,7 +519,7 @@ fn run(shared: Arc<Shared>, stop: Arc<AtomicBool>) {
             }
             probe.observe(sh, t, paused, sleep_watch)
         },
-        |sh, stopped| watch.runs(sh, stopped),
+        |sh, t, paused, locked| watch.runs(sh, t, paused, locked),
     );
     log::info!("tracker stopped");
 }
@@ -538,7 +555,7 @@ fn run_loop(
     stop: &AtomicBool,
     every: Duration,
     mut observe: impl FnMut(&Shared, NaiveDateTime, bool, bool) -> Observation,
-    mut look: impl FnMut(&Shared, bool) -> Vec<(String, Run)>,
+    mut look: impl FnMut(&Shared, NaiveDateTime, bool, bool) -> (Vec<(String, Run)>, bool),
 ) {
     let mut engine = Engine::new();
     let mut clock = Clock::default();
@@ -579,7 +596,7 @@ fn run_loop(
             if let Some(f) = &obs.foreground {
                 shared.saw_in_front(t, &f.process);
             }
-            let runs_behind = look(shared, paused || engine.state() == State::Locked);
+            let (runs_behind, flush_back) = look(shared, obs.now, paused, obs.locked);
             let front = obs.foreground.as_ref().filter(|f| f.trackable).map(|f| (&f.process, &f.exe_path));
             for (process, exe_path) in front.into_iter().chain(runs_behind.iter().map(|(_, r)| (&r.process, &r.exe_path))) {
                 if !refreshed.contains(process) && retry_app.is_none_or(|at| t >= at) {
@@ -604,8 +621,11 @@ fn run_loop(
                 asleep: engine.asleep_since(),
                 gap: engine.last_gap().is_some(),
             };
-            let active: Vec<Active> = runs_behind.into_iter().map(|(app, r)| Active { app, since: r.since, until: r.until }).collect();
-            let back = clock.tick(obs.now, &front, &active, !segs.is_empty());
+            let active: Vec<Active> = runs_behind
+                .into_iter()
+                .map(|(app, r)| Active { app, since: r.since, until: r.until, while_locked: r.while_locked })
+                .collect();
+            let back = clock.tick(obs.now, &front, &active, !segs.is_empty(), flush_back);
             if let Some((from, to)) = engine.last_gap() {
                 log::info!("suspend gap: {from} -> {to} ({} min)", (to - from).num_minutes());
             }
@@ -907,7 +927,7 @@ mod tests {
 
     /// Without apps to time in the background.
     fn run_loop(shared: &Shared, stop: &AtomicBool, every: Duration, observe: impl FnMut(&Shared, NaiveDateTime, bool, bool) -> Observation) {
-        super::run_loop(shared, stop, every, observe, |_, _| vec![]);
+        super::run_loop(shared, stop, every, observe, |_, _, _, _| (vec![], false));
     }
 
     #[test]
@@ -1135,10 +1155,16 @@ mod tests {
                 let fg = Observed { process: "work".into(), exe_path: r"C:\nowhere\work.exe".into(), trackable: true, title: None };
                 Observation { now: t0 + chrono::Duration::seconds(n), foreground: Some(fg), idle_ms: 0, locked: false, audio_playing: false, sleep_watch, paused, fullscreen: false }
             },
-            |_, stopped| {
-                assert!(!stopped);
-                let run = Run { process: "music".into(), exe_path: r"C:\nowhere\music.exe".into(), since: t0, until: t0 + chrono::Duration::hours(1) };
-                vec![("music".into(), run)]
+            |_, _, paused, locked| {
+                assert!(!paused && !locked);
+                let run = Run {
+                    process: "music".into(),
+                    exe_path: r"C:\nowhere\music.exe".into(),
+                    since: t0,
+                    until: t0 + chrono::Duration::hours(1),
+                    while_locked: false,
+                };
+                (vec![("music".into(), run)], false)
             },
         );
         let music = shared.db.app_by_name("music").unwrap().expect("known from the first look");
@@ -1408,5 +1434,79 @@ mod tests {
     fn icon_names_match_csharp() {
         assert_eq!(icon_file_name("Code", "Visual Studio Code"), "CodeVisualStudioCode.png");
         assert_eq!(icon_file_name("a", "x/y:z?"), "axyz.png");
+    }
+
+    /// #464 end to end: multiple parallel AI agents report start / pause / resume / stop through `Shared::tasks` while
+    /// Word is in the foreground (and across a screen lock), and their effective active durations are written to
+    /// `BackgroundLogModels` without inflating screen time.
+    #[test]
+    fn the_loop_times_parallel_agents_via_task_registry() {
+        use crate::task_api::TaskRequest;
+        let mut cfg = Config::default();
+        cfg.task_api.is_enabled = true;
+        let shared = Shared::new(Arc::new(Db::open_in_memory().unwrap()), std::env::temp_dir(), cfg);
+        let mut watch = Watch::default();
+        let stop = AtomicBool::new(false);
+        let (mut n, t0) = (0i64, now() - chrono::Duration::seconds(200));
+
+        let send = |sh: &Shared, t: NaiveDateTime, app: &str, action: &str, id: &str| {
+            sh.tasks
+                .apply(
+                    TaskRequest {
+                        app: app.into(),
+                        action: action.into(),
+                        id: Some(id.into()),
+                        ttl: Some(600),
+                        ..Default::default()
+                    },
+                    t,
+                )
+                .unwrap();
+        };
+
+        super::run_loop(
+            &shared,
+            &stop,
+            Duration::from_millis(1),
+            |sh, _, paused, sleep_watch| {
+                let t = t0 + chrono::Duration::seconds(n);
+                match n {
+                    0 => {
+                        send(sh, t, "Claude", "start", "s1");
+                        send(sh, t, "Codex", "start", "c1");
+                    }
+                    // Claude pauses waiting for user confirmation from n=20..40
+                    20 => send(sh, t, "Claude", "pause", "s1"),
+                    40 => send(sh, t, "Claude", "resume", "s1"),
+                    60 => {
+                        send(sh, t, "Claude", "stop", "s1");
+                        send(sh, t, "Codex", "stop", "c1");
+                    }
+                    _ => {}
+                }
+                let locked = (30..50).contains(&n);
+                let fg = (!locked).then(|| Observed {
+                    process: "WINWORD".into(),
+                    exe_path: r"C:\nowhere\WINWORD.EXE".into(),
+                    trackable: true,
+                    title: None,
+                });
+                n += 1;
+                stop.store(n > 65, Ordering::SeqCst);
+                Observation { now: t, foreground: fg, idle_ms: 0, locked, audio_playing: false, sleep_watch, paused, fullscreen: false }
+            },
+            |sh, t, paused, locked| watch.runs(sh, t, paused, locked),
+        );
+
+        let claude = shared.db.app_by_name("Claude").unwrap().expect("Claude row created");
+        let codex = shared.db.app_by_name("Codex").unwrap().expect("Codex row created");
+        assert_eq!((claude.total_time, codex.total_time), (0, 0), "never inflates foreground screen time");
+
+        let back_of = |id: i64| -> i64 {
+            shared.db.conn().query_row("SELECT COALESCE(SUM(Time),0) FROM BackgroundLogModels WHERE AppModelID=?1", [id], |r| r.get(0)).unwrap()
+        };
+        // Claude worked 0..20 (20s) + 40..60 (20s, first 10s while screen was locked!) = 40s; Codex worked 0..60 = 60s
+        assert_eq!(back_of(claude.id), 40);
+        assert_eq!(back_of(codex.id), 60);
     }
 }

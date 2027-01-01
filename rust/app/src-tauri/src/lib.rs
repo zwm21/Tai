@@ -38,6 +38,7 @@ use parking_lot::Mutex;
 use tai_core::i18n::tr;
 use tai_core::icon_files::stamp;
 use tai_core::session::State as TrackState;
+use tai_core::task_api::TaskServer;
 use tai_core::tracker::{Shared, Status, Tracker};
 use tai_core::webserver::WebServer;
 use tai_core::config::{Live, LivePatch};
@@ -61,12 +62,15 @@ pub struct AppState {
     pub config_write: Mutex<()>,
     pub tracker: Mutex<Option<Tracker>>,
     pub web: Mutex<Option<WebServer>>,
+    pub task_server: Mutex<Option<TaskServer>>,
     pub tray_items: Mutex<Option<TrayItems>>,
     /// Last known main-window geometry, kept up to date from resize events (#392), so it can still be saved at
     /// `RunEvent::Exit` / system shutdown when the window can no longer be asked.
     pub geometry: Mutex<WindowGeometry>,
     /// Why the extension server is not running: None = running / switched off. Shown in Settings › 网站统计.
     pub web_error: Mutex<Option<WebError>>,
+    /// Why the local task timing server is not running: None = running / switched off.
+    pub task_error: Mutex<Option<WebError>>,
     pub tray: Mutex<tray::TrayState>,
     /// Start time of the previous run when it did not exit cleanly (crash, killed, power loss).
     pub unclean_exit: OnceLock<String>,
@@ -114,6 +118,8 @@ pub struct WindowGeometry {
 }
 
 pub const STATUS_EVENT: &str = "tai://status";
+/// External task list changed (`start` / `work` / `pause` / `resume` / `stop`).
+pub const TASKS_EVENT: &str = "tai://tasks";
 /// Apps were merged or records imported: past days, categories and settings are not what the page has read.
 pub const CHANGED_EVENT: &str = "tai://changed";
 /// Payload: whether the main window can be seen (false = in the tray or minimized). lib/store.ts stops refreshing
@@ -397,6 +403,40 @@ pub fn apply_web_server(app: &AppHandle, on: bool) {
     }
 }
 
+/// Start/stop the local HTTP task timing server (`127.0.0.1:<port>`). A sandbox (`TAI_ROOT`) never takes the default port.
+pub fn apply_task_server(app: &AppHandle, on: bool, port: u16) {
+    let on = on && !is_sandbox();
+    let st = app.state::<AppState>();
+    let mut srv = st.task_server.lock();
+    if on && srv.as_ref().is_some_and(|s| s.port() != port) {
+        if let Some(mut s) = srv.take() {
+            s.stop();
+        }
+    }
+    if on && srv.is_none() {
+        match TaskServer::start_on(st.shared.clone(), port) {
+            Ok(s) => {
+                *srv = Some(s);
+                *st.task_error.lock() = None;
+            }
+            Err(e) => {
+                let why = match e.kind() {
+                    std::io::ErrorKind::AddrInUse => WebError::PortInUse,
+                    std::io::ErrorKind::PermissionDenied => WebError::PortReserved,
+                    _ => WebError::Other,
+                };
+                log::error!("task timing server start failed on port {port} ({why:?}): {e}");
+                *st.task_error.lock() = Some(why);
+            }
+        }
+    } else if !on {
+        *st.task_error.lock() = None;
+        if let Some(mut s) = srv.take() {
+            s.stop();
+        }
+    }
+}
+
 /// `taiicon://localhost/<relative path>` serves icons from the data root only.
 /// On Windows the webview URL form is `http://taiicon.localhost/<path>`.
 fn icon_protocol(root: &Path, req: &Request<Vec<u8>>) -> Response<Cow<'static, [u8]>> {
@@ -494,6 +534,9 @@ pub fn run() {
     if std::env::args().nth(1).is_some_and(|a| a == tai_core::mcp::ARG) {
         return tai_core::mcp::run(&root, env!("CARGO_PKG_VERSION"), lang::pick);
     }
+    if std::env::args().nth(1).is_some_and(|a| a == tai_core::task_api::ARG) {
+        std::process::exit(tai_core::task_api::run_cli(&root));
+    }
     diagnostics::init_log(&root);
     log::info!("Tai {} starting, root {}", env!("CARGO_PKG_VERSION"), root.display());
     diagnostics::enable_crash_restart();
@@ -549,9 +592,11 @@ pub fn run() {
             config_write: Mutex::new(()),
             tracker: Mutex::new(None),
             web: Mutex::new(None),
+            task_server: Mutex::new(None),
             tray_items: Mutex::new(None),
             geometry: Mutex::new(WindowGeometry::default()),
             web_error: Mutex::new(None),
+            task_error: Mutex::new(None),
             tray: Mutex::default(),
             unclean_exit: OnceLock::new(),
             backup: backup::Job::new(&root),
@@ -588,6 +633,10 @@ pub fn run() {
             *shared.on_reminder.lock() = Some(Box::new(move |n| notify::show(&h5, n)));
             let h6 = handle.clone();
             *shared.on_sorted.lock() = Some(Box::new(move |news| notify::sorted(&h6, news)));
+            let h7 = handle.clone();
+            *shared.on_tasks.lock() = Some(Box::new(move || {
+                let _ = h7.emit(TASKS_EVENT, ());
+            }));
 
             let cfg = shared.active.read().clone();
             // Before anything is recorded.
@@ -602,6 +651,7 @@ pub fn run() {
             }
             *app.state::<AppState>().tracker.lock() = Some(Tracker::start(shared.clone()));
             apply_web_server(&handle, cfg.general.is_web_enabled && !is_sandbox());
+            apply_task_server(&handle, cfg.task_api.is_enabled, cfg.task_api.effective_port());
 
             // Keep the OS autostart entry in sync with the setting (logged either way). Not with stand-in defaults: they
             // are not the user's choice, and following Task Manager would save them over the unread file.
@@ -738,6 +788,8 @@ pub fn run() {
             commands::reminder_state,
             commands::app_info,
             commands::mcp_setup,
+            commands::task_api_setup,
+            commands::active_tasks,
             commands::app_usage,
             commands::app_usage_in_hour,
             commands::app_summary,
@@ -935,6 +987,9 @@ pub fn run() {
             live::quit();
             let st = handle.state::<AppState>();
             st.backup.close();
+            if let Some(mut ts) = st.task_server.lock().take() {
+                ts.stop();
+            }
             if let Some(mut w) = st.web.lock().take() {
                 w.stop();
             }

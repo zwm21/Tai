@@ -24,7 +24,8 @@ use windows::Win32::System::RemoteDesktop::{
 };
 use windows::Win32::System::SystemInformation::GetTickCount64;
 use windows::Win32::System::Threading::{
-    GetCurrentProcessId, OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+    GetCurrentProcessId, GetExitCodeProcess, OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32,
+    PROCESS_QUERY_LIMITED_INFORMATION,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -411,6 +412,23 @@ pub fn process_path(pid: u32) -> Option<String> {
         }
         Some(String::from_utf16_lossy(&buf[..len as usize]))
     }
+}
+
+/// Whether `pid` still refers to a running process (handles open process handles that have already exited).
+pub(crate) fn pid_alive(pid: u32) -> bool {
+    if pid == 0 {
+        return false;
+    }
+    const STILL_ACTIVE: u32 = 259;
+    unsafe {
+        if let Ok(h) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) {
+            let mut code = 0u32;
+            let ok = GetExitCodeProcess(h, &mut code).is_ok();
+            let _ = CloseHandle(h);
+            return ok && code == STILL_ACTIVE;
+        }
+    }
+    process_name_by_pid(pid).is_some()
 }
 
 fn class_name(hwnd: HWND) -> String {

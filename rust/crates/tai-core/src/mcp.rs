@@ -307,16 +307,16 @@ const TOOLS: [Tool; 4] = [
     Tool {
         name: "get_usage",
         title: "Usage time",
-        about: "How long apps, websites or categories were used in a range of days, the most used first; or the time per day or per hour, in total or of one app or website. Days and hours without time are left out. Without dates: today.",
+        about: "How long apps, websites or categories were used in a range of days, the most used first; or the time per day or per hour, in total or of one app or website; or background work time (apps or AI agents working behind other windows, not part of screen time). Days and hours without time are left out. Without dates: today.",
         args: || {
             let mut p = range_args();
             p["by"] = json!({
                 "type": "string",
-                "enum": ["app", "website", "category", "website_category", "day", "hour"],
+                "enum": ["app", "website", "category", "website_category", "day", "hour", "background", "background_hour"],
                 "default": "app",
-                "description": "What a row is. hour needs a range of one day. With website each sub-domain is a row of its own. Website time is a part of the browser's time, so do not add it to the time of apps."
+                "description": "What a row is. hour and background_hour need a range of one day. background lists background work time per app (or per day when app is set); background_hour lists background work time per clock hour so parallel apps or AI agents can be compared. Background time is not part of screen time. With website each sub-domain is a row of its own. Website time is a part of the browser's time, so do not add it to the time of apps."
             });
-            p["app"] = json!({ "type": "string", "description": "Only this app (name or process name). Only with by = day or hour." });
+            p["app"] = json!({ "type": "string", "description": "Only this app (name or process name). Only with by = day, hour, background or background_hour." });
             p["website"] = json!({ "type": "string", "description": "Only this website (domain or name), a main domain with its sub-domains. Only with by = day or hour." });
             (p, &[])
         },
@@ -399,6 +399,8 @@ enum By {
     WebsiteCategory,
     Day,
     Hour,
+    Background,
+    BackgroundHour,
 }
 
 #[derive(Deserialize, Default)]
@@ -467,20 +469,45 @@ fn hour_text(stored: &str) -> String {
     parse_dt(stored).map_or_else(|| stored.into(), |t| clock_time(t).format("%Y-%m-%d %H:00").to_string())
 }
 
+/// Per-app background seconds in `[start, end]`, each app-day capped at `DAY_CAP`.
+fn back_app_totals(r: &Records, start: NaiveDate, end: NaiveDate) -> Result<HashMap<i64, i64>> {
+    let mut per_day: HashMap<(i64, String), i64> = HashMap::new();
+    for (id, dt, secs) in r.db.background_hours_in(start, end, None)? {
+        if let Some(d) = dt.get(..10) {
+            let e = per_day.entry((id, d.to_string())).or_insert(0);
+            *e = (*e + secs).min(crate::store::DAY_CAP);
+        }
+    }
+    let mut out: HashMap<i64, i64> = HashMap::new();
+    for ((id, _), secs) in per_day {
+        *out.entry(id).or_insert(0) += secs;
+    }
+    Ok(out)
+}
+
 fn usage(r: &Records, v: Value) -> Result<Found> {
     let a: UsageArgs = args(v)?;
     let (start, end) = range(a.start.as_deref(), a.end.as_deref())?;
     let mut head = json!({ "start": start, "end": end });
     let per_time = matches!(a.by, By::Day | By::Hour);
-    ensure!(per_time || (a.app.is_none() && a.website.is_none()), "app and website go with by = day or by = hour only. Use search to find one of them.");
+    let allows_app = matches!(a.by, By::Day | By::Hour | By::Background | By::BackgroundHour);
+    ensure!(
+        (allows_app || a.app.is_none()) && (per_time || a.website.is_none()),
+        "app goes with by = day, by = hour, by = background or by = background_hour only; website goes with by = day or by = hour only. Use search to find one of them."
+    );
     ensure!(a.app.is_none() || a.website.is_none(), "Either app or website, not both.");
     let named = |name: String, category: String, secs: i64| json!({ "name": name, "category": category, "seconds": secs, "time": span(secs) });
     let (total, rows) = match a.by {
         By::App => {
             let cats = r.categories()?;
+            let back = back_app_totals(r, start, end)?;
             let rows = r.db.app_usage(start, end, None, 0)?.into_iter().map(|u| {
                 let mut row = named(app_name(&u.app), category(&cats, u.app.category_id), u.seconds);
                 row["process"] = u.app.name.into();
+                if let Some(&bg) = back.get(&u.app.id).filter(|&&s| s > 0) {
+                    row["backgroundSeconds"] = bg.into();
+                    row["backgroundTime"] = span(bg).into();
+                }
                 row
             });
             (r.db.total_seconds(start, end)?, rows.collect())
@@ -536,11 +563,90 @@ fn usage(r: &Records, v: Value) -> Result<Found> {
             };
             (list.iter().map(|b| b.1).sum(), list.iter().map(row).collect())
         }
+        By::Background => {
+            if let Some(q) = a.app.as_deref() {
+                let app = r.app(q)?;
+                head["app"] = app_name(&app).into();
+                head["note"] = "Background time is counted while the app works behind other windows and is not part of screen time.".into();
+                let mut per_day: HashMap<String, i64> = HashMap::new();
+                for (_, dt, secs) in r.db.background_hours_in(start, end, Some(app.id))? {
+                    if let Some(d) = dt.get(..10) {
+                        let e = per_day.entry(d.to_string()).or_insert(0);
+                        *e = (*e + secs).min(crate::store::DAY_CAP);
+                    }
+                }
+                let mut list: Vec<(String, i64)> = per_day.into_iter().filter(|b| b.1 > 0).collect();
+                list.sort();
+                let total: i64 = list.iter().map(|b| b.1).sum();
+                let rows = list.into_iter().map(|(d, secs)| json!({ "day": d, "seconds": secs, "time": span(secs) })).collect();
+                (total, rows)
+            } else {
+                head["note"] = "Background time is not part of screen time; multiple apps or AI agents can run in parallel.".into();
+                let cats = r.categories()?;
+                let totals = back_app_totals(r, start, end)?;
+                let mut items: Vec<(i64, App)> = r
+                    .apps()?
+                    .into_iter()
+                    .filter_map(|app| totals.get(&app.id).copied().filter(|&s| s > 0).map(|s| (s, app)))
+                    .collect();
+                items.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.id.cmp(&b.1.id)));
+                let total: i64 = items.iter().map(|x| x.0).sum();
+                let rows = items
+                    .into_iter()
+                    .map(|(secs, app)| {
+                        let mut row = named(app_name(&app), category(&cats, app.category_id), secs);
+                        row["process"] = app.name.into();
+                        row
+                    })
+                    .collect();
+                (total, rows)
+            }
+        }
+        By::BackgroundHour => {
+            ensure!(start == end, "by = background_hour needs one day: start and end have to be the same.");
+            if let Some(q) = a.app.as_deref() {
+                let app = r.app(q)?;
+                head["app"] = app_name(&app).into();
+                head["note"] = "Background time per clock hour (not part of screen time).".into();
+                let mut list: Vec<(String, i64)> =
+                    r.db.background_hours_in(start, end, Some(app.id))?.into_iter().map(|(_, dt, s)| (dt, s)).collect();
+                list.sort();
+                let total: i64 = list.iter().map(|b| b.1).sum();
+                let rows = list.into_iter().map(|(dt, secs)| json!({ "hour": hour_text(&dt), "seconds": secs, "time": span(secs) })).collect();
+                (total, rows)
+            } else {
+                head["note"] = "Background time per clock hour across parallel apps or AI agents (not part of screen time).".into();
+                let cats = r.categories()?;
+                let apps: HashMap<i64, App> = r.apps()?.into_iter().map(|app| (app.id, app)).collect();
+                let mut raw: Vec<(String, i64, &App)> = r
+                    .db
+                    .background_hours_in(start, end, None)?
+                    .into_iter()
+                    .filter_map(|(id, dt, secs)| apps.get(&id).map(|app| (dt, secs, app)))
+                    .collect();
+                raw.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| b.1.cmp(&a.1)).then_with(|| a.2.id.cmp(&b.2.id)));
+                let total: i64 = raw.iter().map(|x| x.1).sum();
+                let rows = raw
+                    .into_iter()
+                    .map(|(dt, secs, app)| {
+                        json!({
+                            "hour": hour_text(&dt),
+                            "name": app_name(app),
+                            "process": app.name,
+                            "category": category(&cats, app.category_id),
+                            "seconds": secs,
+                            "time": span(secs),
+                        })
+                    })
+                    .collect();
+                (total, rows)
+            }
+        }
     };
     head["totalSeconds"] = total.into();
     head["totalTime"] = span(total).into();
     let mut out = Found::new(head, rows);
-    if per_time {
+    if per_time || (matches!(a.by, By::Background | By::BackgroundHour) && a.app.is_some()) {
         // short ones, of which all are needed
         out.limit = usize::MAX;
     }
@@ -640,11 +746,52 @@ fn search(r: &Records, v: Value) -> Result<Found> {
     let (later, none) = (today + chrono::Duration::days(1), today);
     let last = |t: &str| NaiveDateTime::parse_from_str(t, "%Y-%m-%d %H:%M").map_or_else(|_| t.to_string(), |t| clock_time(t).format("%Y-%m-%d %H:%M").to_string());
     let (cats, web_cats) = (r.categories()?, r.web_categories()?);
+    let mut bg_all = r.db.background_all_time()?;
     let mut found: Vec<(i64, Value)> = Vec::new();
     for x in r.db.app_catalog(later, none, later, none, None, r.config.stats_filter().as_ref())? {
         let name = app_name(&x.app);
+        let bg = bg_all.remove(&x.app.id);
         if !x.ignored && (name_key(&name).contains(&q) || name_key(&x.app.name).contains(&process)) {
-            found.push((x.total, json!({ "kind": "app", "name": name, "process": x.app.name, "category": category(&cats, x.app.category_id), "firstDay": x.first_day, "lastUsed": last(&x.last_used), "days": x.days, "seconds": x.total, "time": span(x.total) })));
+            let mut row = json!({
+                "kind": "app",
+                "name": name,
+                "process": x.app.name,
+                "category": category(&cats, x.app.category_id),
+                "firstDay": x.first_day,
+                "lastUsed": last(&x.last_used),
+                "days": x.days,
+                "seconds": x.total,
+                "time": span(x.total),
+            });
+            if let Some((_, _, _, bg_secs)) = bg.filter(|b| b.3 > 0) {
+                row["backgroundSeconds"] = bg_secs.into();
+                row["backgroundTime"] = span(bg_secs).into();
+            }
+            found.push((x.total, row));
+        }
+    }
+    if !bg_all.is_empty() {
+        for app in r.apps()? {
+            let Some((first_day, last_used, days, bg_secs)) = bg_all.remove(&app.id).filter(|b| b.3 > 0) else { continue };
+            let name = app_name(&app);
+            if name_key(&name).contains(&q) || name_key(&app.name).contains(&process) {
+                found.push((
+                    bg_secs,
+                    json!({
+                        "kind": "app",
+                        "name": name,
+                        "process": app.name,
+                        "category": category(&cats, app.category_id),
+                        "firstDay": first_day,
+                        "lastUsed": last(&last_used),
+                        "days": days,
+                        "seconds": 0,
+                        "time": span(0),
+                        "backgroundSeconds": bg_secs,
+                        "backgroundTime": span(bg_secs),
+                    }),
+                ));
+            }
         }
     }
     for x in r.db.site_catalog(later, none, later, none, None, None)? {

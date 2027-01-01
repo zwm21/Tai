@@ -50,7 +50,8 @@ impl Pc {
         if !s.paused && !s.locked && s.t % every == 0 {
             looks.add(now, s.on.iter().map(|p| (p.to_string(), String::new())).collect());
         }
-        let mut active: Vec<Active> = looks.runs.values().map(|r| Active { app: r.process.clone(), since: r.since, until: r.until }).collect();
+        let mut active: Vec<Active> =
+            looks.runs.values().map(|r| Active { app: r.process.clone(), since: r.since, until: r.until, while_locked: r.while_locked }).collect();
         active.sort_by(|a, b| a.app.cmp(&b.app));
 
         let was = self.engine.open_from().map(|(p, t)| (p.to_string(), t));
@@ -71,7 +72,7 @@ impl Pc {
             asleep: self.engine.asleep_since(),
             gap: self.engine.last_gap().is_some(),
         };
-        let spans = self.clock.tick(now, &front, &active, !segs.is_empty());
+        let spans = self.clock.tick(now, &front, &active, !segs.is_empty(), false);
         self.keep(segs, spans, s.t);
     }
 
@@ -351,4 +352,68 @@ fn days_for_the_list() {
     let r = db.background_days(next, next, &rule).unwrap();
     assert_eq!(r.days, [BackDay { day: next.to_string(), id: 1, seconds: h }], "from midnight on");
     assert!(db.background_days(day - chrono::Duration::days(1), day - chrono::Duration::days(1), &rule).unwrap().apps.is_empty());
+}
+
+/// Reported external tasks (#464): continue counting across screen lock, pause when in front or manually paused,
+/// stop on suspend gap, and flush immediately when paused/stopped.
+#[test]
+fn reported_tasks_count_while_locked_and_flush_on_stop() {
+    let mut engine = Engine::new();
+    let mut clock = Clock::default();
+    let mut front_rows = Vec::new();
+    let mut back_rows = Vec::new();
+
+    for t in 0..=400 {
+        let now = at(t);
+        let locked = (100..200).contains(&t);
+        let paused = (250..260).contains(&t);
+        let fg_app = if locked { None } else if t < 50 { Some("Claude") } else { Some("WINWORD") };
+
+        let was = engine.open_from().map(|(p, ts)| (p.to_string(), ts));
+        let segs = engine.tick(&Observation {
+            now,
+            foreground: fg_app.map(|p| Observed { process: p.into(), exe_path: String::new(), trackable: true, title: None }),
+            idle_ms: 0,
+            locked,
+            audio_playing: false,
+            sleep_watch: true,
+            paused,
+            fullscreen: false,
+        });
+        let front = Front {
+            state: engine.state(),
+            app: engine.current_process().map(str::to_owned),
+            was,
+            asleep: engine.asleep_since(),
+            gap: engine.last_gap().is_some(),
+        };
+
+        let mut active = vec![Active { app: "music".into(), since: at(0), until: now, while_locked: false }];
+        if t < 300 {
+            active.push(Active { app: "Claude".into(), since: at(0), until: now, while_locked: true });
+        }
+        let spans = clock.tick(now, &front, &active, !segs.is_empty(), t == 300);
+        if t == 300 {
+            assert!(!spans.is_empty(), "task stop at t=300 flushes immediately");
+        }
+        front_rows.extend(segs.into_iter().map(|s| (s.process, secs(s.start), s.seconds)));
+        back_rows.extend(spans.into_iter().map(|s| (s.app, secs(s.start), s.seconds)));
+    }
+    back_rows.extend(clock.finish(at(400)).into_iter().map(|s| (s.app, secs(s.start), s.seconds)));
+    front_rows.extend(engine.finish(at(400)).into_iter().map(|s| (s.process, secs(s.start), s.seconds)));
+
+    let claude_front = Pc::of(&front_rows, "Claude");
+    let claude_back = Pc::of(&back_rows, "Claude");
+    let music_back = Pc::of(&back_rows, "music");
+
+    // Claude: 0..50 in foreground -> 50..250 in background (including 100..200 locked!) -> 250..260 paused -> 260..300 background
+    assert!(claude_front.is_disjoint(&claude_back));
+    assert_eq!(claude_front, range(0, 50));
+    assert!(claude_back.is_superset(&range(100, 200)), "Claude keeps counting while screen is locked");
+    assert!(claude_back.is_disjoint(&range(250, 260)), "manual pause stops reported tasks too");
+    assert!(claude_back.is_disjoint(&range(300, 401)), "stopped at t=300");
+
+    // Passive music: must NOT count during screen lock (100..200) or pause (250..260)
+    assert!(music_back.is_disjoint(&range(100, 200)));
+    assert!(music_back.is_disjoint(&range(250, 260)));
 }

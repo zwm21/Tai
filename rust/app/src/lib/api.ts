@@ -111,6 +111,10 @@ export interface AppInfo {
   /** Why the extension server did not start: `inUse` = another program holds 127.0.0.1:8908, `reserved` = Windows
    *  reserves the port (Hyper-V / WSL) or access is denied, `other` = see the log; null = running or switched off. */
   webError: "inUse" | "reserved" | "other" | null;
+  taskServerRunning: boolean;
+  taskPort: number;
+  taskError: "inUse" | "reserved" | "other" | null;
+  activeTasks: number;
   /** Test instance (TAI_ROOT): never starts the extension server. */
   sandbox: boolean;
 }
@@ -418,6 +422,16 @@ export interface Live { Strip: boolean; ScreenLine: boolean; Panel: boolean; Loc
 /** `IsSilent`: no notification for what was sorted. */
 export interface Sorting { IsEnabled: boolean; IsSilent: boolean; Set: string; Own: string[]; CountSites: boolean }
 export interface McpSetup { json: string; claude: string; codex: string }
+export interface TaskSetup { cli: string; claude: string; codex: string; http: string }
+export interface ActiveTask {
+  app: string;
+  id: string;
+  status: "working" | "paused";
+  since: string;
+  activeSeconds: number;
+  ttlSeconds: number;
+  pid?: number;
+}
 export interface Config {
   Links: Link[];
   /** New in 2.0. */
@@ -429,6 +443,8 @@ export interface Config {
   Sorting: Sorting;
   /** AI tools can ask Tai what it has recorded. */
   Mcp: { IsEnabled: boolean };
+  /** Local task timing interface for external scripts and AI agents (#464). */
+  TaskApi: { IsEnabled: boolean; Port: number };
   /** The overview as the user has arranged it (components/overview/board.ts); none = as it comes. `saveConfig` does not
    *  change it. */
   Overview?: unknown;
@@ -921,6 +937,8 @@ export const api = {
   /** `retry`: start the extension server again first when it should run but does not. */
   /** What to enter in an AI tool: the configuration most of them read, and the commands of two. */
   mcpSetup: () => call<McpSetup>("mcp_setup"),
+  taskApiSetup: () => call<TaskSetup>("task_api_setup"),
+  activeTasks: () => call<ActiveTask[]>("active_tasks"),
   info: (retry = false) => call<AppInfo>("app_info", { retry }),
 
   /** `includeIgnored`: also apps left out of statistics (「统计里不算已忽略的应用」), for the 明细 charts. */

@@ -399,6 +399,49 @@ fn only_when_it_is_on() {
     assert_eq!(std::fs::read_dir(empty.path()).unwrap().count(), 0);
 }
 
+#[test]
+fn background_usage_and_parallel_agents() {
+    with_lang("en", || {
+        let (dir, db) = tai();
+        db.ensure_app("Claude", "", "", "").unwrap();
+        db.ensure_app("Codex", "", "", "").unwrap();
+        // Parallel background work on 2026-01-05 09:00 while Code was in front
+        db.record_background_duration("Claude", 1500, at("05 09:00:00")).unwrap();
+        db.record_background_duration("Codex", 900, at("05 09:00:00")).unwrap();
+        db.record_background_duration("Claude", 600, at("06 10:00:00")).unwrap();
+        db.record_background_duration("Code", 120, at("05 10:00:00")).unwrap();
+
+        let s = server(&dir);
+        let r = ask(&s, "get_usage", json!({ "start": "2026-01-05", "end": "2026-01-06", "by": "background" })).unwrap();
+        assert_eq!(
+            rows(&r, &["name", "process", "seconds", "time"]),
+            [
+                "Claude | Claude | 2100 | 0:35:00",
+                "Codex | Codex | 900 | 0:15:00",
+                "Visual Studio Code | Code | 120 | 0:02:00",
+            ]
+        );
+        assert_eq!(r["totalSeconds"], 3120);
+
+        let r = ask(&s, "get_usage", json!({ "start": "2026-01-05", "end": "2026-01-06", "by": "background", "app": "Claude" })).unwrap();
+        assert_eq!(rows(&r, &["day", "seconds"]), ["2026-01-05 | 1500", "2026-01-06 | 600"]);
+
+        let r = ask(&s, "get_usage", json!({ "start": "2026-01-05", "end": "2026-01-05", "by": "background_hour" })).unwrap();
+        assert_eq!(
+            rows(&r, &["hour", "name", "seconds"]),
+            [
+                "2026-01-05 09:00 | Claude | 1500",
+                "2026-01-05 09:00 | Codex | 900",
+                "2026-01-05 10:00 | Visual Studio Code | 120",
+            ]
+        );
+
+        // Background-only agent is discoverable via search too
+        let r = ask(&s, "search", json!({ "query": "claude" })).unwrap();
+        assert_eq!(rows(&r, &["name", "seconds", "backgroundSeconds"]), ["Claude | 0 | 2100"]);
+    });
+}
+
 /// Tai goes on writing while AI tools ask, and nothing of the files changes by it.
 #[test]
 fn it_only_reads() {

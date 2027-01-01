@@ -54,6 +54,7 @@ pub mod site_share;
 mod start_page;
 pub mod storage;
 pub mod store;
+pub mod task_api;
 pub mod timeline;
 pub mod timeutil;
 pub mod title_store;

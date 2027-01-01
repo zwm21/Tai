@@ -884,6 +884,7 @@ pub fn merged_config(src_dir: &Path, current: &Config) -> Option<Config> {
         },
         reminders: current.reminders.clone(),
         mcp: current.mcp.clone(),
+        task_api: current.task_api.clone(),
         backup: current.backup.clone(),
         live: current.live.clone(),
         sorting: current.sorting.clone(),

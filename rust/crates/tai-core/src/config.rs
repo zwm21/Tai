@@ -470,6 +470,31 @@ pub struct Mcp {
     pub is_enabled: bool,
 }
 
+/// Local task timing interface for external scripts and AI agents (`task_api.rs`, #464). Off by default.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct TaskApi {
+    pub is_enabled: bool,
+    pub port: u16,
+}
+
+impl Default for TaskApi {
+    fn default() -> Self {
+        Self { is_enabled: false, port: crate::task_api::DEFAULT_PORT }
+    }
+}
+
+impl TaskApi {
+    /// Port on `127.0.0.1`; `0` in a hand-edited file falls back to [`crate::task_api::DEFAULT_PORT`].
+    pub fn effective_port(&self) -> u16 {
+        if self.port == 0 { crate::task_api::DEFAULT_PORT } else { self.port }
+    }
+
+    fn text(&self) -> String {
+        if self.is_enabled { format!("on (port {})", self.effective_port()) } else { "off".into() }
+    }
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "PascalCase", default)]
 pub struct Config {
@@ -481,6 +506,7 @@ pub struct Config {
     pub live: Live,
     pub sorting: Sorting,
     pub mcp: Mcp,
+    pub task_api: TaskApi,
     /// The overview as the user has arranged it ([`crate::overview`]); null = as it comes. Whatever is in it, the rest of
     /// the file stays readable.
     #[serde(skip_serializing_if = "serde_json::Value::is_null")]
@@ -572,7 +598,7 @@ impl Config {
         let on = |v: bool| if v { "on" } else { "off" };
         let told = |v: bool, told: bool| if v && !told { "on (notice pending)" } else { on(v) };
         format!(
-            "web stats {}, sleep watch {} ({} min), whitelist {} ({} entries), url whitelist {} ({} entries), ignored apps {}, ignored urls {}, overlay apps {}, background apps {}, day starts at {}, office hours {}-{}, window titles {} ({} apps excluded), timeline {}, hide ignored in stats {}, links {} ({} active), reminders {} ({} on), auto backup {}, live strip {} (second line {}), desktop panel {}, live locked {}, sorting {}, questions of AI tools {}, autostart {}, tray icon {}, pages {}, overview {}, language {}, zoom {}%, font {}, corners {}{}, update check {}, log level {}",
+            "web stats {}, sleep watch {} ({} min), whitelist {} ({} entries), url whitelist {} ({} entries), ignored apps {}, ignored urls {}, overlay apps {}, background apps {}, task timing {}, day starts at {}, office hours {}-{}, window titles {} ({} apps excluded), timeline {}, hide ignored in stats {}, links {} ({} active), reminders {} ({} on), auto backup {}, live strip {} (second line {}), desktop panel {}, live locked {}, sorting {}, questions of AI tools {}, autostart {}, tray icon {}, pages {}, overview {}, language {}, zoom {}%, font {}, corners {}{}, update check {}, log level {}",
             on(g.is_web_enabled),
             on(b.is_sleep_watch),
             b.away_ms() / 60_000,
@@ -584,6 +610,7 @@ impl Config {
             b.ignore_url_list.len(),
             b.overlay_process_list.len(),
             b.background_apps.len(),
+            self.task_api.text(),
             b.day_start(),
             b.work_hours().0,
             b.work_hours().1,
@@ -746,6 +773,10 @@ impl Config {
         if oa != na {
             out.push(format!("auto backup {oa} -> {na}"));
         }
+        let (ot, nt) = (old.task_api.text(), self.task_api.text());
+        if ot != nt {
+            out.push(format!("task timing {ot} -> {nt}"));
+        }
         if old.backup.folder != self.backup.folder {
             out.push("backup folder changed".into());
         }
@@ -781,6 +812,8 @@ mod tests {
             backup: Backup { is_enabled: true, folder: "D:\\b".into(), every_days: 7, keep_count: 3 },
             live: Live { strip: true, screen_line: true, panel: true, locked: true },
             sorting: Sorting { is_enabled: true, set: "simple".into(), ..Default::default() },
+            mcp: Mcp { is_enabled: true },
+            task_api: TaskApi { is_enabled: true, port: 9900 },
             ..Default::default()
         };
         c.general = General { theme: 1, theme_color: "#ff0000".into(), is_web_enabled: true, start_page: 2, language: "en".into(), ..c.general };
@@ -802,6 +835,7 @@ mod tests {
         assert!(!b.records_titles() && !b.records_timeline() && b.background_apps.is_empty() && b.overlay_process_list.is_empty() && !b.is_url_white_list);
         assert_eq!((b.away_ms(), b.day_start()), (300_000, 0));
         assert!(a.reminders.is_empty() && !a.backup.is_enabled && a.live == Live::default() && a.sorting.for_new().is_none() && a.stats_filter().is_none());
+        assert!(!a.mcp.is_enabled && !a.task_api.is_enabled && a.task_api == TaskApi::default());
         assert_eq!((g.check_update_on_start, g.show_tray_icon, g.zoom_percent(), g.font_family.as_str()), (false, true, 100, ""));
         assert!(c.summary().contains("pages simple (functions of 2.x off), "), "{}", c.summary());
         assert_eq!(a.active(), a);
@@ -817,7 +851,8 @@ mod tests {
             l.sort_unstable();
             l.join(" ")
         };
-        assert_eq!(sorted(&keys(&v)), sorted("Links General Behavior Reminders Backup Live Sorting Mcp"));
+        assert_eq!(sorted(&keys(&v)), sorted("Links General Behavior Reminders Backup Live Sorting Mcp TaskApi"));
+        assert_eq!(sorted(&keys(&v["TaskApi"])), sorted("IsEnabled Port"));
         assert_eq!(
             sorted(&keys(&v["General"])),
             sorted(
@@ -970,6 +1005,18 @@ mod tests {
         // what a later version may write does not cost the other settings
         let later: Config = serde_json::from_str(r#"{"Behavior":{"AwayMinutes":7,"BackgroundApps":[{"Process":"a","When":"new","More":1},{}]}}"#).unwrap();
         assert_eq!((later.behavior.away_minutes, later.behavior.background_apps.len()), (7, 2));
+    }
+
+    #[test]
+    fn task_api_settings() {
+        let c: Config = serde_json::from_str("{}").unwrap();
+        assert_eq!((c.task_api.is_enabled, c.task_api.effective_port()), (false, crate::task_api::DEFAULT_PORT));
+        let zero: Config = serde_json::from_str(r#"{"TaskApi":{"IsEnabled":true,"Port":0}}"#).unwrap();
+        assert_eq!((zero.task_api.is_enabled, zero.task_api.effective_port()), (true, crate::task_api::DEFAULT_PORT));
+        let on: Config = serde_json::from_str(r#"{"TaskApi":{"IsEnabled":true,"Port":18909}}"#).unwrap();
+        assert_eq!(on.task_api.effective_port(), 18909);
+        assert_eq!(on.switch_diff(&c), ["task timing off -> on (port 18909)"]);
+        assert!(on.summary().contains("task timing on (port 18909), "), "{}", on.summary());
     }
 
     #[test]

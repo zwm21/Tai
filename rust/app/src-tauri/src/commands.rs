@@ -103,6 +103,9 @@ pub fn save_config(app: AppHandle, st: State<AppState>, mut config: Config) -> R
     if was.backup != now.backup {
         st.backup.poke();
     }
+    if was.task_api != now.task_api {
+        crate::apply_task_server(&app, now.task_api.is_enabled, now.task_api.effective_port());
+    }
     Ok(())
 }
 
@@ -195,24 +198,42 @@ pub struct AppInfo {
     /// Why the server did not start: "inUse" (another program holds 127.0.0.1:8908), "reserved" (Windows reserves the
     /// port / access denied), "other"; None = running or switched off.
     web_error: Option<&'static str>,
+    task_server_running: bool,
+    task_port: u16,
+    task_error: Option<&'static str>,
+    active_tasks: usize,
     /// Test instance (`TAI_ROOT`): never starts the extension server.
     sandbox: bool,
 }
 
-/// `retry`: when web stats are on and the server is not running, try to start it again first (设置 › 服务状态 ›
-/// 刷新, after the user freed the port).
+/// `retry`: when web stats (or external task timing) are on and the server is not running, try to start it again first
+/// (设置 › 服务状态 › 刷新, after the user freed the port).
 #[tauri::command]
 pub fn app_info(app: AppHandle, st: State<AppState>, retry: Option<bool>) -> AppInfo {
-    if retry.unwrap_or(false) && !crate::is_sandbox() && st.web.lock().is_none() && st.shared.config.read().general.is_web_enabled {
-        log::info!("web server: retry start (manual refresh)");
-        crate::apply_web_server(&app, true);
+    if retry.unwrap_or(false) && !crate::is_sandbox() {
+        if st.web.lock().is_none() && st.shared.config.read().general.is_web_enabled {
+            log::info!("web server: retry start (manual refresh)");
+            crate::apply_web_server(&app, true);
+        }
+        let task_cfg = st.shared.active.read().task_api.clone();
+        if st.task_server.lock().is_none() && task_cfg.is_enabled {
+            log::info!("task timing server: retry start (manual refresh)");
+            crate::apply_task_server(&app, true, task_cfg.effective_port());
+        }
     }
+    let running_port = st.task_server.lock().as_ref().map(|s| s.port());
+    let cfg_port = st.shared.config.read().task_api.effective_port();
+    let now = chrono::Local::now().naive_local();
     AppInfo {
         version: app.package_info().version.to_string(),
         platform: std::env::consts::OS,
         data_dir: st.shared.data_dir.display().to_string(),
         web_server_running: st.web.lock().is_some(),
         web_error: st.web_error.lock().map(crate::WebError::code),
+        task_server_running: running_port.is_some(),
+        task_port: running_port.unwrap_or(cfg_port),
+        task_error: st.task_error.lock().map(crate::WebError::code),
+        active_tasks: st.shared.tasks.count(now),
         sandbox: crate::is_sandbox(),
     }
 }
@@ -222,6 +243,25 @@ pub fn app_info(app: AppHandle, st: State<AppState>, retry: Option<bool>) -> App
 pub fn mcp_setup(st: State<AppState>) -> R<tai_core::mcp::Setup> {
     let exe = std::env::current_exe().map_err(e("mcp_setup"))?;
     Ok(tai_core::mcp::setup(&exe, crate::is_sandbox().then_some(st.shared.data_dir.as_path())))
+}
+
+/// Snippets for connecting AI agent hooks, CLI scripts or HTTP clients to the external task timing interface (#464).
+#[tauri::command]
+pub fn task_api_setup(st: State<AppState>) -> R<tai_core::task_api::TaskSetup> {
+    let exe = std::env::current_exe().map_err(e("task_api_setup"))?;
+    let port = st
+        .task_server
+        .lock()
+        .as_ref()
+        .map(|s| s.port())
+        .unwrap_or_else(|| st.shared.config.read().task_api.effective_port());
+    Ok(tai_core::task_api::setup(&exe, crate::is_sandbox().then_some(st.shared.data_dir.as_path()), port))
+}
+
+/// Currently active and paused external tasks (#464).
+#[tauri::command]
+pub fn active_tasks(st: State<AppState>) -> Vec<tai_core::task_api::ActiveTask> {
+    st.shared.tasks.snapshot(chrono::Local::now().naive_local())
 }
 
 // ------------------------------------------------------------------ apps

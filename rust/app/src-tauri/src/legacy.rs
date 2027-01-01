@@ -157,7 +157,10 @@ fn import(app: &AppHandle, dir: &Path, mode: ImportMode) -> R<ImportSummary> {
     // Until the end: a backup in between would keep half of it.
     let _no_backup = st.backup.hold();
 
-    // Stop writers: the web server first, then the tracker (flushes the open session).
+    // Stop writers: the web and task servers first, then the tracker (flushes the open session).
+    if let Some(mut ts) = st.task_server.lock().take() {
+        ts.stop();
+    }
     let web = st.web.lock().take();
     if web.is_some_and(|mut w| !w.stop_and_wait(Duration::from_secs(3))) {
         log::warn!("legacy import: a browser extension is still connected");
@@ -168,6 +171,8 @@ fn import(app: &AppHandle, dir: &Path, mode: ImportMode) -> R<ImportSummary> {
     let restart = |web: bool| {
         *st.tracker.lock() = Some(Tracker::start(shared.clone()));
         crate::apply_web_server(app, web && !is_sandbox());
+        let active = shared.active.read().clone();
+        crate::apply_task_server(app, active.task_api.is_enabled, active.task_api.effective_port());
     };
 
     let current = shared.config.read().clone();
