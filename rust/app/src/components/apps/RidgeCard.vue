@@ -27,7 +27,7 @@ const props = withDefaults(
     /** ⋯ 显示后台程序 / 显示本机地址: hidden items take part when on. */
     showBackground?: boolean;
   }>(),
-  { showBackground: false },
+  { showBackground: true },
 );
 const router = useRouter();
 

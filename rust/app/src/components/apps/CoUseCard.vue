@@ -25,7 +25,7 @@ const props = withDefaults(
     /** ⋯ 显示后台程序 / 显示本机地址. */
     showBackground?: boolean;
   }>(),
-  { showBackground: false },
+  { showBackground: true },
 );
 const router = useRouter();
 

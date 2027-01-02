@@ -31,7 +31,7 @@ const props = withDefaults(
     listTotal?: number;
     listStale?: number;
   }>(),
-  { showBackground: false },
+  { showBackground: true },
 );
 const router = useRouter();
 const ww = useWindowWidth();

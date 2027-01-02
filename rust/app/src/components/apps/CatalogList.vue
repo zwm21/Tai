@@ -95,7 +95,7 @@ import { useWindowWidth } from "./useWindowWidth";
 
 const props = withDefaults(defineProps<{ sel: Sel; range?: CatalogRange | null; syncUrl?: boolean }>(), { range: null, syncUrl: true });
 const tabModel = defineModel<CatalogTab>("tab", { default: "apps" });
-const showBackground = defineModel<boolean>("showBackground", { default: false });
+const showBackground = defineModel<boolean>("showBackground", { default: true });
 const emit = defineEmits<{
   changed: [];
   /** the current tab's visible total (tab count, ignores 分类) and its 很久没用 count — for the lifeline footer */

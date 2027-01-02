@@ -481,6 +481,56 @@ fn sites_by_hand(c: &Connection) -> Result<HashMap<String, i64>> {
     Ok(out)
 }
 
+/// 当前所有已拥有有效网站分类的站点（包含手动归类、分类库归类与 AI 归类）：小写域名 -> 分类 ID。
+fn categorized_sites(c: &Connection) -> Result<HashMap<String, i64>> {
+    let mut s = c.prepare(
+        "SELECT LOWER(COALESCE(s.Domain,'')), s.CategoryID FROM WebSiteModels s JOIN WebSiteCategoryModels c ON c.ID=s.CategoryID ORDER BY s.ID",
+    )?;
+    let mut rows = s.query([])?;
+    let mut out = HashMap::new();
+    while let Some(r) = rows.next()? {
+        let d: String = r.get(0)?;
+        if !d.is_empty() {
+            out.insert(d, r.get(1)?);
+        }
+    }
+    Ok(out)
+}
+
+/// 判断 `domain` 是否属于可注册主域名（[`main_domain`]）之下的子域名（根域名以及 `foo.github.io`、`bar.pages.dev` 等多租户公共托管后缀返回 false）。
+fn has_ancestor_candidate(domain: &str) -> bool {
+    let host = domain.trim().split(':').next().unwrap_or("").to_ascii_lowercase();
+    let main = main_domain(&host);
+    !main.is_empty() && host != main && host.ends_with(&format!(".{main}"))
+}
+
+/// 对于内置分类库不认识的子域名（例如 `ops.core.caporia.ai`），逐级向上继承最近一个已归类父域名（`core.caporia.ai` -> `caporia.ai` / `www.caporia.ai`）的分类，且在多租户托管后缀边界处停止，避免跨租户误继承。
+fn propose_ancestor(known: &HashMap<String, i64>, domain: &str) -> Option<(Found, Goal)> {
+    let host = domain.trim().split(':').next().unwrap_or("").to_ascii_lowercase();
+    let main = main_domain(&host);
+    if main.is_empty() || host == main || !host.ends_with(&format!(".{main}")) {
+        return None;
+    }
+    let mut cur = host.as_str();
+    while let Some((_, parent)) = cur.split_once('.') {
+        for cand in [parent.to_string(), format!("www.{parent}")] {
+            if cand != host {
+                if let Some(&category) = known.get(&cand) {
+                    return Some((
+                        Found { class: "", sure: true, reason: format!("follow:{cand}") },
+                        Goal { key: String::new(), category },
+                    ));
+                }
+            }
+        }
+        if parent == main {
+            break;
+        }
+        cur = parent;
+    }
+    None
+}
+
 /// The proposal of the library for a website. When the user has put the main domain into a category, and the library
 /// takes both for the same, that category goes before its own.
 fn propose_site(lib: &Library, targets: &[Target], by_hand: &HashMap<String, i64>, domain: &str) -> Option<(Found, Goal)> {
@@ -703,6 +753,7 @@ struct Open {
     app_rules: RuleSet,
     site_rules: RuleSet,
     by_hand: HashMap<String, i64>,
+    known_sites: HashMap<String, i64>,
     apps: Vec<App>,
     sites: Vec<OpenSite>,
 }
@@ -731,6 +782,7 @@ impl Db {
             app_rules: RuleSet::load(&c, RuleKind::App, None)?,
             site_rules: RuleSet::load(&c, RuleKind::Site, None)?,
             by_hand: sites_by_hand(&c)?,
+            known_sites: categorized_sites(&c)?,
             apps,
             sites,
         })
@@ -895,6 +947,7 @@ impl Db {
             let proposal = match o.site_rules.best_site(domain) {
                 Some(r) => Some(of_rule(r.category_id)),
                 None => propose_site(lib, targets, &o.by_hand, domain)
+                    .or_else(|| propose_ancestor(&o.known_sites, domain))
                     .or_else(|| propose_local(targets, domain))
                     .map(|(f, goal)| (f.sure, f.class.to_string(), f.reason, goal)),
             };
@@ -1008,11 +1061,22 @@ impl Db {
         let Some(sorter) = self.sorter.read().clone() else { return Ok(()) };
         let lib = sorter.library();
         // First what costs nothing.
-        if !lib.site(domain).is_some_and(|f| f.sure) {
+        let found = lib.site(domain);
+        let is_local = found.is_none() && crate::filter::is_local_site(domain);
+        if let Some(f) = &found {
+            if !f.sure {
+                return Ok(());
+            }
+        } else if !is_local && !has_ancestor_candidate(domain) {
             return Ok(());
         }
-        let by_hand = sites_by_hand(tx)?;
-        self.sort_new(tx, &sorter, (ItemKind::Site, id, domain), |targets| propose_site(lib, targets, &by_hand, domain))
+        let by_hand = if found.is_some() { sites_by_hand(tx)? } else { HashMap::new() };
+        let known = if found.is_none() && !is_local { categorized_sites(tx)? } else { HashMap::new() };
+        self.sort_new(tx, &sorter, (ItemKind::Site, id, domain), |targets| {
+            propose_site(lib, targets, &by_hand, domain)
+                .or_else(|| propose_ancestor(&known, domain))
+                .or_else(|| is_local.then(|| propose_local(targets, domain)).flatten())
+        })
     }
 
     fn sort_new(
@@ -1035,7 +1099,7 @@ impl Db {
         if done {
             log::info!("new {} {id} sorted: {} ({})", kind.name(), pick.class, pick.reason.split(':').next().unwrap_or_default());
             self.sorted.store(true, std::sync::atomic::Ordering::Relaxed);
-            if !sort_news::is_private(found.class) {
+            if !sort_news::is_private(found.class) && !matches!(pick.reason.as_str(), "local" | "browser") {
                 self.fresh.lock().push(Fresh { kind, id, name: name.into() });
             }
         }

@@ -115,7 +115,7 @@ export const LS_KEYS = {
   tab: "apps.tab",
   sort: "apps.sort",
   /** {showHidden, showIgnored} per tab. */
-  prefs: "apps.prefs",
+  prefs: "apps.prefs.v2",
   colsApps: "apps.cols.apps",
   colsSites: "apps.cols.sites",
   narrowTabs: "apps.narrowTabs",
@@ -618,7 +618,7 @@ export function sameListQuery(a: Record<string, unknown>, b: Record<string, unkn
 
 export function loadPrefs(tab: CatalogTab): CatalogPrefs {
   const all = lsGet<Partial<Record<CatalogTab, CatalogPrefs>>>(LS_KEYS.prefs) ?? {};
-  return { showHidden: !!all[tab]?.showHidden, showIgnored: !!all[tab]?.showIgnored };
+  return { showHidden: all[tab]?.showHidden ?? true, showIgnored: !!all[tab]?.showIgnored };
 }
 export function savePrefs(tab: CatalogTab, p: CatalogPrefs) {
   const all = lsGet<Partial<Record<CatalogTab, CatalogPrefs>>>(LS_KEYS.prefs) ?? {};

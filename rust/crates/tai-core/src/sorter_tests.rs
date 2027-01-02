@@ -599,6 +599,22 @@ fn sub_domains() {
         assert_eq!(db.sorted_by(SITE, www).unwrap().unwrap().reason, "follow:bilibili.com");
         let p = plan(&db, &Choice::default());
         assert_eq!(p.items.iter().map(|i| (i.about.as_str(), i.sure, i.goal.category)).collect::<Vec<_>>(), [("something.bilibili.com", false, mine)]);
+
+        // 本机地址（127.0.0.1:*、localhost:*）以及已归类私有父域名下的新子域名（core.caporia.ai -> ops.core.caporia.ai）
+        // 在首次访问时应自动完成归类；多租户公共托管后缀（foo.github.io、bar.pages.dev）不应跨租户继承。
+        let db = Db::open_in_memory().unwrap();
+        let ai_web = web_cat(&db, "AI", "#112233");
+        let parent = site(&db, "core.caporia.ai");
+        db.set_site_category(&[parent], ai_web).unwrap();
+        on(&db);
+        let [local_ip, local_host, sub, gh_page, cf_page] =
+            ["127.0.0.1:3773", "localhost:5173", "ops.core.caporia.ai", "stlin256.github.io", "mydouyin.pages.dev"].map(|d| site(&db, d));
+        assert_eq!(at(&db, SITE, local_ip), "Development & data");
+        assert_eq!(at(&db, SITE, local_host), "Development & data");
+        assert_eq!(at(&db, SITE, sub), "AI");
+        assert_eq!(db.sorted_by(SITE, sub).unwrap().unwrap().reason, "follow:core.caporia.ai");
+        assert_eq!(at(&db, SITE, gh_page), "");
+        assert_eq!(at(&db, SITE, cf_page), "");
     });
 }
 
